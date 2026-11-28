@@ -4,8 +4,10 @@
 
 ## Context
 
-AEP-062 adds model-agnostic hard budgets for invocations, input and output
-tokens, elapsed time, and optional monetary cost. AEP-081 defines how one
+AEP-062 has implemented model-agnostic hard budgets, atomic reservations,
+retry/resume accounting, reconciliation, and inspection in
+`execution_budgets.py`. Extend this ledger rather than replace it.
+AEP-081 defines how one
 eligible Model is selected from an ordered candidate policy. AEP-082 adds the
 OpenRouter adapter. Those pieces are not sufficient until a candidate attempt
 and its budget charge are the same durable decision.
@@ -43,32 +45,42 @@ the issue-to-PR workflow declares explicit budgets.
   candidates against immutable constraints, and performs hard-budget preflight
   for each candidate before any ModelInvocation or provider request exists.
 * The admission order is explicit and deterministic: resolve policy, filter
-  candidates, check remaining budget for the next candidate, record the
-  selection decision, atomically reserve budget, then dispatch. A failure in any
-  step dispatches no provider call and leaves no ambiguous reservation.
-* Budgets are anchored to the WorkflowExecution, TaskExecution attempt, or
-  other AEP-062 scope, never to a selected Model reference. Switching models does
+  candidates, then atomically check remaining budget, record the selection
+  decision, and reserve the candidate allowance before dispatch. Failure
+  dispatches no provider call and leaves no ambiguous reservation. Candidate
+  checks use one ledger state under the store writer fence, not repeated
+  mutating preflight calls for rejected candidates.
+* Budgets retain AEP-062's WorkflowExecution, Task-identity across retries,
+  Agent, and execution-override scopes, never a selected Model scope. Switching models does
   not reset, split, or create a new aggregate budget.
-* Every candidate attempt, including fallback, retry, and resumed work, is a
-  distinct ModelInvocation that consumes the same documented workflow and task
-  invocation, token, duration, and cost budgets.
+* Preserve invocation identity: one ModelInvocation may contain multiple
+  same-model provider retries. Reserve granted attempts before dispatch and
+  reconcile `attemptCount`, actual usage, and unreconciled attempts using
+  AEP-062. Rejected pre-dispatch candidates consume no provider invocation
+  units. New dispatched work is a new ModelInvocation; recovery honors pair
+  claims and never duplicates uncertain dispatch.
 * Model-level limits intersect with workflow and task budgets; the most
   restrictive applicable limit wins. A selection policy cannot widen a hard
   limit or exempt a candidate from it.
 * With `budgetFallback: DENY`, a highest-priority candidate that cannot fit the
   remaining budget blocks the attempt with `BUDGET_INSUFFICIENT`; the system does
-  not silently downgrade to a lower-priority model.
+  not silently downgrade to a lower-priority model. Highest priority means the
+  first otherwise eligible candidate, not necessarily the first list entry.
 * With `budgetFallback: LOWER_PRIORITY_ONLY`, a lower-priority candidate may be
   selected only when it is eligible on every other constraint and fits the
   remaining budget. The decision records `BUDGET_CONSTRAINED` and each rejected
   higher-priority candidate with its minimum requirement.
-* When no candidate fits, the attempt ends with the stable
+* Under `LOWER_PRIORITY_ONLY`, when otherwise eligible candidates exist but
+  none fits, the attempt ends with the stable
   `BUDGET_INSUFFICIENT_FOR_ALL_CANDIDATES` blocked reason. The evidence includes
   each candidate's minimum requirement and the budget rule responsible.
+  No otherwise eligible candidate instead produces
+  `MODEL_SELECTION_NO_ELIGIBLE_CANDIDATE`. Preserve the underlying budget rule
+  and scope alongside the selection-level reason.
 * A monetary budget fails closed before dispatch when the selected candidate's
   cost is `UNAVAILABLE` or its pinned price source is missing. A budget that
-  does not enforce monetary cost may proceed and must record cost as
-  unavailable.
+  does not enforce monetary cost may proceed; record known actual cost when
+  available and otherwise record `UNAVAILABLE`.
 * Actual provider usage reconciles the reservation after each invocation. An
   overrun is recorded as budget evidence, is charged to the attempt, and blocks
   further governed work; it is never hidden by resetting a counter.
@@ -77,9 +89,10 @@ the issue-to-PR workflow declares explicit budgets.
 * Exact-limit behavior is well defined: consuming exactly the configured limit
   succeeds and leaves zero remaining; any next governed invocation is blocked.
 * Retry and resume consumption follows the AEP-062 rule. A resumed execution
-  reuses durable selection decisions only when the policy, candidate versions,
-  price catalog, budget scope, and remaining budget are still valid; otherwise
-  it records a new decision and re-checks admission.
+  retains its ledger. Recovery of an already claimed invocation uses its
+  recorded selection and reservation without re-admitting or redispatching it.
+  New work rechecks admission against remaining budget and pinned policy,
+  candidate, and pricing identities, creating new linked evidence.
 * Each of `.ai/agents/issue-analyzer.yaml`, `.ai/agents/planner.yaml`,
   `.ai/agents/code-generator.yaml`, and `.ai/agents/pr-writer.yaml` declares an
   explicit `modelSelectionRef` and is version-bumped. Their policies express
@@ -90,15 +103,19 @@ the issue-to-PR workflow declares explicit budgets.
   policies and any OpenRouter-backed `.ai/models/*.yaml` candidates with
   explicit versions, capability metadata, and pinned pricing where a monetary
   budget or cost ceiling applies. `latest` is never used.
-* `.ai/workflows/issue-to-pr.yaml` declares a workflow-level execution budget,
+* `.ai/workflows/issue-to-pr.yaml` declares a workflow-level `spec.budget`,
   and the cognitive Tasks declare applicable task-level limits where they are
   narrower. The existing `inputContextTokenBudget` remains independent of
   output-token and aggregate workflow budgets.
 * Selection and budget evidence remain linked to the same TaskExecution and
-  AgentInvocation, and replay reuses the recorded decision and consumption
-  unless an explicit override creates new evidence.
+  AgentInvocation. Replay preserves the source decision as provenance and uses
+  its recorded Model choice by default, but starts a new ledger under AEP-062;
+  it never copies source consumption or reservations. New provider dispatch
+  requires admission even when the Model choice is reused. Explicit selection
+  overrides create new decisions without rewriting source evidence.
 * Tests cover exact-limit success, pre-invocation rejection, post-invocation
-  exhaustion, per-Agent policy differences, fallback consuming budget,
+  exhaustion, per-Agent policy differences, budget fallback charging only the
+  dispatched candidate,
   budget-denied fallback, no eligible candidate, missing cost metadata,
   concurrent reservation, overrun recording, retry accounting, resume reuse,
   and failure to widen a higher-scope limit.
@@ -115,6 +132,30 @@ the issue-to-PR workflow declares explicit budgets.
 * Cross-registration budget pooling.
 
 ## Implementation Notes
+
+### Candidate Fit And Existing Admission
+
+Use AEP-062's allowance calculation: bound output tokens and retry attempts by
+remaining budget and Model limits. A candidate fits if a safe positive allowance
+can be reserved; its full configured maximum need not fit. Record configured
+and effective output/attempt bounds. Do not introduce an undeclared minimum
+useful output size. Monetary admission requires pinned conservative pricing
+even when exact cost is reported later. Missing price is not zero; known actual
+cost may still be recorded without monetary limits.
+
+### Production Configuration And Recovery
+
+Document candidate order separately for each Agent; list order is authored
+priority, not a price sort. Use exact Model versions and OpenRouter endpoint
+restrictions from AEP-082. Budget fallback happens before dispatch; provider
+failures do not advance to another model in this series. Retries remain bounded
+attempts on the selected Model.
+
+Extend the existing cross-process budget transaction to commit selection and
+reservation together. Keep source decisions immutable and link superseding
+decisions. Distinguish resume within one ledger from replay into a new ledger.
+Update dependent Resource versions, reference graphs, and the self-hosting
+expected inventory together when changing the production bundle.
 
 Treat the selection decision and the budget reservation as two linked records
 written in the same admission step. If the active runtime store cannot provide

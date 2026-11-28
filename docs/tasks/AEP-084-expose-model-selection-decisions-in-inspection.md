@@ -5,14 +5,15 @@
 ## Context
 
 AEP-056 provides execution inspection and explanation over persisted runtime
-objects. AEP-062 requires that inspection show configured limits, consumed and
-remaining amounts, and the budget rule responsible for a blocked Task. With
+objects. AEP-062 already exposes configured limits, consumed, reserved, and
+remaining amounts, cost status, and blocked-budget rules in `inspection_cli.py`.
+Extend those views rather than introducing another budget renderer. With
 AEP-081 and AEP-083, operators also need to see why a particular model ran, why
 another was rejected, what it cost, and whether the provider actually used the
 selected model.
 
-Without a first-class view, the selection decision exists only as a runtime
-object. Operators would have to correlate ModelSelectionDecision, ResolvedAgent,
+Once selection is implemented, without a first-class view operators would
+have to correlate ModelSelectionDecision, ResolvedAgent,
 AgentInvocation, ModelInvocation, and budget records manually, which defeats the
 explanation contract.
 
@@ -36,7 +37,7 @@ the default output redacted and deterministic.
 
 * `show` for a TaskExecution, AgentInvocation, or WorkflowExecution includes the
   linked `ModelSelectionDecision` when one exists: policy reference, ordered
-  candidates, selected Model reference, selection reason, and price-catalog
+  candidates, selected Model reference, selection reason, and pinned pricing
   identity.
 * Every rejected candidate is displayed with its stable reason and the
   constraint that rejected it. The output distinguishes capability, context
@@ -44,10 +45,13 @@ the default output redacted and deterministic.
 * `explain` renders the causal chain from selection policy through budget
   admission, reservation, ModelInvocation, actual provider usage, and
   post-invocation reconciliation.
-* The view shows requested Model reference, selected Model reference, upstream
-  provider model identity, and any divergence between them. A hidden or
-  unreported provider substitution is visible as evidence rather than inferred.
-* Budget display includes each configured limit, consumed amount, remaining
+* The view distinguishes declared default Model, selected Model, requested
+  upstream slug, gateway (`openrouter` or `openai`), configured inference
+  endpoint, and reported actual model/provider identity. Display reported
+  divergence and explicitly unavailable identities; missing identity alone
+  does not prove substitution.
+* Budget display preserves each configured limit, consumed amount, reserved
+  amount, remaining
   amount, and the stable budget rule that blocked or allowed the attempt. It
   covers invocation, input token, output token, duration, and cost dimensions
   where configured.
@@ -67,7 +71,9 @@ the default output redacted and deterministic.
   The same persisted evidence produces byte-identical machine output apart from
   explicit volatile fields such as generation timestamps.
 * The view works for successful selection, no eligible candidate, budget
-  blocked, provider fallback, retry, resume, replay, and missing cost metadata.
+  blocked, budget fallback, same-model provider retries, resume, replay, and
+  missing cost metadata. It does not imply support for deferred provider-error
+  cross-model fallback or hidden OpenRouter provider failover.
 * Tests cover an ordered multi-candidate selection, a rejected candidate for
   each constraint class, a budget-constrained lower-priority choice, a
   no-eligible-candidate block, requested versus actual model divergence,
@@ -84,6 +90,13 @@ the default output redacted and deterministic.
 * Cross-registration access control changes.
 
 ## Implementation Notes
+
+Preserve the public CLI commands (`aep executions show` and `aep explain`) and
+additive JSON compatibility. Show candidates in authored order, configured
+versus effective output/attempt bounds, provider attempts within a
+ModelInvocation, and pricing snapshots identified by exact Model reference.
+Resume retains its ledger; replay starts a new ledger linked to source
+selection without inheriting source consumption. Tests distinguish these cases.
 
 Read only from immutable runtime evidence. Resolve linked objects through their
 existing IDs rather than re-deriving selection from current Resources, because
