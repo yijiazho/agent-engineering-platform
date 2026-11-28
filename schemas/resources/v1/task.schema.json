@@ -15,6 +15,41 @@
       "required": ["objective", "outputs"],
       "allOf": [
         {
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "requiredContext": {
+                    "contains": {
+                      "const": "python-definitions"
+                    }
+                  }
+                },
+                "required": [
+                  "requiredContext"
+                ]
+              },
+              {
+                "properties": {
+                  "optionalContext": {
+                    "contains": {
+                      "const": "python-definitions"
+                    }
+                  }
+                },
+                "required": [
+                  "optionalContext"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "definitionRetrieval"
+            ]
+          }
+        },
+        {
           "if": { "required": ["agentRef"] },
           "then": { "required": ["inputContextTokenBudget"] }
         },
@@ -29,6 +64,99 @@
         }
       ],
       "properties": {
+        "definitionRetrieval": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "maxIdentifiers",
+            "maxResults",
+            "maxDefinitionBytes",
+            "maxTotalBytes"
+          ],
+          "properties": {
+            "version": {
+              "const": "1"
+            },
+            "mode": {
+              "enum": [
+                "ISSUE",
+                "ID",
+                "NAME",
+                "QUALIFIED_NAME"
+              ],
+              "default": "ISSUE"
+            },
+            "identifiers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxIdentifiers": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "default": 16
+            },
+            "maxResults": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "maxDefinitionBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 262144,
+              "default": 16384
+            },
+            "maxTotalBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576,
+              "default": 65536
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "mode": {
+                    "enum": [
+                      "ID",
+                      "NAME",
+                      "QUALIFIED_NAME"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "then": {
+                "required": [
+                  "identifiers"
+                ]
+              },
+              "else": {
+                "not": {
+                  "required": [
+                    "identifiers"
+                  ]
+                }
+              }
+            }
+          ]
+        },
         "objective": { "type": "string", "minLength": 1 },
         "agentRef": { "$ref": "./resource-definitions.schema.json#/$defs/agentRef" },
         "inputs": { "$ref": "./resource-definitions.schema.json#/$defs/jsonSchema" },

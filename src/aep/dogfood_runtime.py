@@ -1127,6 +1127,13 @@ def _pinned_workspace_reader(
     root = workspace.resolve()
 
     class PinnedWorkspaceReader:
+        def read_definition(self, path: str, revision: str, start_line: int,
+                            end_line: int, **options: Any) -> str:
+            from aep.python_definitions import read_definition
+            if revision != expected_revision:
+                raise ValueError("definition revision mismatch")
+            return read_definition(root, revision, path, start_line, end_line, **options)
+
         def __call__(self, path: str, revision: str, max_bytes: int) -> str:
             return self.inspect(
                 path, revision, max_bytes=max_bytes,

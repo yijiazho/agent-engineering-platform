@@ -20,6 +20,11 @@ The initial MVP focuses on a GitHub-centered engineering loop:
 
 ## Design Principles
 
+Repository knowledge automatically indexes Python definitions from committed revisions.
+Tasks can request bounded definition evidence through the Context Builder's
+`python-definitions` category; see [Python definition indexing](docs/architecture/python-definition-index.md)
+for configuration, supported syntax, limits, and provenance.
+
 * Declarative Resources define desired AI behavior.
 * Runtime objects capture observed execution state.
 * Workflows orchestrate; Agents reason.

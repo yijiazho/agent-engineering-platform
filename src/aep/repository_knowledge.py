@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from hashlib import sha256
@@ -15,9 +15,13 @@ import subprocess
 from types import MappingProxyType
 from typing import Any, Final
 
+from aep.python_definitions import (
+    ANALYZER, MAX_SOURCE_BYTES, Definition, Diagnostic, DefinitionQuery, digest, extract,
+)
+
 
 SNAPSHOT_API_VERSION: Final = "aep.dev/repository-knowledge/v1"
-SCANNER_VERSION: Final = "aep-mvp-scanner/1.0"
+SCANNER_VERSION: Final = "aep-python-scanner/2.0"
 
 DEFAULT_IGNORED_DIRECTORIES: Final = frozenset(
     {
@@ -149,6 +153,9 @@ class RepositoryKnowledgeSnapshot:
     documentation: tuple[RepositoryFile, ...]
     dependency_manifests: tuple[DependencyManifest, ...]
     test_command_hints: tuple[TestCommandHint, ...]
+    definitions: tuple[Definition, ...] = ()
+    definition_diagnostics: tuple[Diagnostic, ...] = ()
+    definition_analyzer: str = ANALYZER
 
 
 class RepositoryScanError(Exception):
@@ -219,6 +226,15 @@ class MvpRepositoryScanner:
             revision=revision,
             scanned_at=timestamp,
         )
+        definitions: list[Definition] = []
+        diagnostics: list[Diagnostic] = []
+        for path, raw in _python_blobs(root, revision, paths):
+            if raw is None:
+                diagnostics.append(Diagnostic(path, "SOURCE_SIZE_LIMIT"))
+                continue
+            records, failures = extract(path, raw)
+            definitions.extend(records)
+            diagnostics.extend(failures)
         snapshot_version = _snapshot_version(
             revision=revision,
             scanner_version=self._scanner_version,
@@ -226,6 +242,12 @@ class MvpRepositoryScanner:
             manifests=manifests,
             hints=hints,
         )
+        snapshot_version = digest({"inventory": snapshot_version,
+            "analyzer": ANALYZER,
+            "maxSourceBytes": MAX_SOURCE_BYTES,
+            "ignoredDirectories": sorted(self._ignored_directories),
+            "definitions": [asdict(item) for item in definitions],
+            "diagnostics": [asdict(item) for item in diagnostics]})
 
         return RepositoryKnowledgeSnapshot(
             api_version=SNAPSHOT_API_VERSION,
@@ -237,6 +259,8 @@ class MvpRepositoryScanner:
             documentation=documentation,
             dependency_manifests=manifests,
             test_command_hints=hints,
+            definitions=tuple(definitions),
+            definition_diagnostics=tuple(diagnostics),
         )
 
     def _validate_repository_root(self, root: Path) -> None:
@@ -384,6 +408,57 @@ def _run_git(root: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
 
 def _decode_git_output(value: bytes) -> str:
     return value.decode("utf-8", errors="surrogateescape")
+
+
+def _python_blobs(root: Path, revision: str, paths: tuple[str, ...]) -> Iterable[tuple[str, bytes | None]]:
+    """Stream committed blobs through one Git process; input uses object IDs only."""
+    candidates = {path for path in paths if PurePosixPath(path).suffix in {".py", ".pyi"}}
+    if not candidates:
+        return
+    tree = _run_git(root, "ls-tree", "-r", "-z", "--full-tree", revision)
+    if tree.returncode:
+        raise RepositoryScanError("cannot read Python source tree")
+    entries = {}
+    for entry in tree.stdout.split(b"\0"):
+        if entry:
+            metadata, _, path = entry.partition(b"\t")
+            name = _decode_git_output(path)
+            if name in candidates:
+                entries[name] = metadata.split()[2]
+    process = subprocess.Popen(("git", "-C", str(root), "cat-file", "--batch"),
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    assert process.stdin is not None and process.stdout is not None
+    try:
+        for path in sorted(entries, key=lambda item: (item.casefold(), item)):
+            object_id = entries[path]
+            process.stdin.write(object_id + b"\n")
+            process.stdin.flush()
+            header = process.stdout.readline().split()
+            if len(header) != 3 or header[:2] != [object_id, b"blob"]:
+                raise RepositoryScanError("invalid Python blob response")
+            remaining = int(header[2])
+            oversized = remaining > MAX_SOURCE_BYTES
+            content = bytearray()
+            while remaining:
+                chunk = process.stdout.read(min(65536, remaining))
+                if not chunk:
+                    raise RepositoryScanError("incomplete Python blob response")
+                if not oversized:
+                    content.extend(chunk)
+                remaining -= len(chunk)
+            if process.stdout.read(1) != b"\n":
+                raise RepositoryScanError("invalid Python blob delimiter")
+            yield path, None if oversized else bytes(content)
+        process.stdin.close()
+        if process.wait() != 0:
+            raise RepositoryScanError("Python blob batch failed")
+    finally:
+        if process.poll() is None:
+            process.kill()
+        process.wait()
+        process.stdout.close()
+        if not process.stdin.closed:
+            process.stdin.close()
 
 
 def _detect_language(path: str) -> str | None:
@@ -716,8 +791,21 @@ class CandidateFileQuery:
         _validate_limit(self.limit)
 
 
+@dataclass(frozen=True)
+class DefinitionQueryResult:
+    results: tuple[KnowledgeResult, ...]
+    ambiguous_identifiers: tuple[str, ...]
+    truncated: bool
+    repository_revision: str
+    snapshot_version: str
+    diagnostics: tuple[Diagnostic, ...] = ()
+
+
 class RepositoryKnowledgeProvider(ABC):
     """Stable query boundary used by the Context Builder."""
+
+    def lookup_definitions(self, query: DefinitionQuery) -> DefinitionQueryResult:
+        raise NotImplementedError("provider does not support Python definitions")
 
     @abstractmethod
     def lookup_file(self, query: FileQuery) -> tuple[KnowledgeResult, ...]:
@@ -754,6 +842,47 @@ class InMemoryRepositoryKnowledgeProvider(RepositoryKnowledgeProvider):
             raise ValueError("snapshot must be a RepositoryKnowledgeSnapshot")
         self._snapshot = snapshot
         self._records = self._snapshot_records(snapshot)
+
+    def lookup_definitions(self, query: DefinitionQuery) -> DefinitionQueryResult:
+        snapshot = self._snapshot
+        matches: list[tuple[Definition, tuple[str, ...]]] = []
+        counts = dict.fromkeys(query.identifiers, 0)
+        for definition in snapshot.definitions:
+            if query.path is not None and query.path != definition.path:
+                continue
+            identity = definition.identity(snapshot.snapshot_version)
+            reasons = tuple(term for term in dict.fromkeys(query.identifiers) if (
+                term == identity if query.mode == "ID" else
+                term == definition.qualified_name if query.mode == "QUALIFIED_NAME" else
+                term == definition.name if query.mode == "NAME" else
+                term in {definition.name, definition.qualified_name}))
+            if reasons:
+                matches.append((definition, reasons))
+                for term in reasons:
+                    counts[term] += 1
+        matches.sort(key=lambda item: (item[0].path, item[0].line,
+            item[0].column, item[0].kind, item[0].qualified_name))
+        parent_ids = {item.key: item.identity(snapshot.snapshot_version)
+                      for item in snapshot.definitions}
+        results = []
+        for definition, reasons in matches[:query.limits.max_results]:
+            identity = definition.identity(snapshot.snapshot_version)
+            attributes = asdict(definition)
+            attributes.pop("parent_key")
+            attributes["enclosingDefinitionId"] = parent_ids.get(definition.parent_key)
+            attributes["selectionReasons"] = list(reasons)
+            results.append(KnowledgeResult(identity, KnowledgeKind.SYMBOL, 0,
+                attributes, QueryProvenance(snapshot.repository_revision,
+                    snapshot.snapshot_version, snapshot.created_at,
+                    snapshot.scanner_version,
+                    SourceLocation(definition.path, definition.start_line,
+                                   definition.end_line, definition.qualified_name),
+                    (f"snapshot:{snapshot.snapshot_version}",
+                     f"definition-{query.mode}:{identity}"))))
+        return DefinitionQueryResult(tuple(results),
+            tuple(term for term, count in counts.items() if count > 1),
+            len(matches) > query.limits.max_results, snapshot.repository_revision,
+            snapshot.snapshot_version, snapshot.definition_diagnostics)
 
     @staticmethod
     def _is_test_file(path: str) -> bool:

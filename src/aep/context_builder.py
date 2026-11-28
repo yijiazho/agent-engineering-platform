@@ -49,6 +49,7 @@ SUPPORTED_CONTEXT: Final = frozenset(
         "issue",
         "repository-inventory",
         "candidate-files",
+        "python-definitions",
         "planning-evidence",
         "editable-targets",
         "documentation",
@@ -320,6 +321,13 @@ class ContextBuilder:
             )
 
         terms = _search_terms(task_data, event)
+        definition_report = None
+        if "python-definitions" in required | optional:
+            target = mandatory if "python-definitions" in required else optional_candidates
+            definition_elements = self._definition_context(
+                task_spec, event, repository_revision, knowledge_graph_version)
+            definition_report = definition_elements[0]["content"]["definitionRetrieval"]
+            target.extend(("python-definitions", element) for element in definition_elements)
         requested_repository = sorted(
             (required | optional)
             & {
@@ -859,6 +867,14 @@ class ContextBuilder:
             "selected": selected_names,
             "discarded": discarded,
         }
+        if definition_report is not None:
+            final_report = _json_copy(definition_report)
+            selected_ids = {item.get("content", {}).get("id") for item in elements}
+            for outcome in final_report["outcomes"]:
+                prepared_id = outcome.get("coveringDefinitionId", outcome["definitionId"])
+                if outcome["reason"] in {"MATERIALIZED", "COVERED"} and prepared_id not in selected_ids:
+                    outcome["reason"] = "TOKEN_BUDGET"
+            selection["definitionRetrieval"] = final_report
         breakdown = _token_breakdown(selected_categories, elements)
         package_seed = {
             "createdAt": created_at,
@@ -1030,6 +1046,102 @@ class ContextBuilder:
         raise RequiredContextError(
             "planning-evidence requires predicate declarations from prior ISSUE_ANALYSIS"
         )
+
+    def _definition_context(
+        self, task_spec: JsonMapping, event: JsonMapping | None,
+        revision: str, snapshot: str | None,
+    ) -> list[dict[str, Any]]:
+        from dataclasses import asdict
+        from aep.python_definitions import DefinitionLimits, DefinitionQuery, issue_identifiers
+        config = task_spec.get("definitionRetrieval")
+        if not isinstance(config, Mapping):
+            raise ContextInputValidationError("python-definitions requires definitionRetrieval")
+        fields = {"version", "maxIdentifiers", "maxResults", "maxDefinitionBytes", "maxTotalBytes"}
+        if not fields <= config.keys() or set(config) - fields - {"identifiers", "mode", "path"}:
+            raise ContextInputValidationError("invalid definitionRetrieval fields")
+        try:
+            limits = DefinitionLimits(config["version"], config["maxIdentifiers"],
+                config["maxResults"], config["maxDefinitionBytes"], config["maxTotalBytes"])
+            mode = config.get("mode", "ISSUE")
+            identifier_truncation = False
+            if mode == "ISSUE":
+                if "identifiers" in config:
+                    raise ValueError("ISSUE mode derives identifiers from issue fields")
+                issue = (event or {}).get("issue", {})
+                text = "\n".join(str(issue.get(field) or "") for field in ("title", "body"))
+                identifiers, identifier_truncation = issue_identifiers(text, limits.max_identifiers)
+            else:
+                values = config.get("identifiers")
+                if not isinstance(values, (list, tuple)) or not values:
+                    raise ValueError("explicit definition lookup requires identifiers")
+                identifiers = tuple(values)
+            query = DefinitionQuery(identifiers, mode, config.get("path"), limits)
+        except (TypeError, ValueError) as error:
+            raise ContextInputValidationError(str(error)) from error
+        response = self._repository_knowledge.lookup_definitions(query)
+        if response.repository_revision != revision or response.snapshot_version != snapshot:
+            raise ContextInputValidationError("definition response revision/snapshot mismatch")
+        _require_result_binding(response.results, revision, snapshot)
+        report = {"version": "1", "extractorVersion": "python-identifiers/1",
+            "mode": mode, "identifiers": list(identifiers), "path": query.path,
+            "limits": asdict(limits), "identifierTruncation": identifier_truncation,
+            "candidateTruncation": response.truncated,
+            "ambiguousIdentifiers": list(response.ambiguous_identifiers),
+            "diagnostics": [asdict(item) for item in response.diagnostics[:limits.max_results]],
+            "diagnosticsTruncation": len(response.diagnostics) > limits.max_results,
+            "outcomes": []}
+        selected = []
+        used = 0
+        # Covering spans precede nested spans, with stable path/position ordering.
+        ordered = sorted(response.results, key=lambda result: (
+            result.provenance.source.path, result.provenance.source.start_line,
+            -result.provenance.source.end_line, result.id))
+        for result in ordered:
+            attributes = result.attributes
+            source = result.provenance.source
+            reasons = list(attributes["selectionReasons"])
+            outcome = {"definitionId": result.id, "path": source.path,
+                "startLine": source.start_line, "endLine": source.end_line,
+                "selectionReasons": reasons}
+            covering = next((item for item in selected if
+                item["content"]["source"]["path"] == source.path and
+                item["content"]["source"]["startLine"] <= source.start_line and
+                item["content"]["source"]["endLine"] >= source.end_line), None)
+            if covering is not None:
+                outcome.update(reason="COVERED", coveringDefinitionId=covering["content"]["id"])
+                covering["content"]["definitionSelectionReasons"] = sorted(set(
+                    covering["content"]["definitionSelectionReasons"] + reasons))
+            elif attributes["byte_count"] > limits.max_definition_bytes:
+                outcome["reason"] = "DEFINITION_BYTE_LIMIT"
+            elif used + attributes["byte_count"] > limits.max_total_bytes:
+                outcome["reason"] = "TOTAL_BYTE_LIMIT"
+            else:
+                reader = getattr(self._repository_file_reader, "read_definition", None)
+                if not callable(reader):
+                    raise RequiredContextError("python-definitions requires a revision-bound definition reader")
+                content = reader(source.path, revision, source.start_line, source.end_line,
+                    max_bytes=limits.max_definition_bytes, blob_digest=attributes["blob_digest"],
+                    source_digest=attributes["source_digest"])
+                raw = content.encode("utf-8")
+                if (len(raw) != attributes["byte_count"] or
+                        "sha256:" + sha256(raw).hexdigest() != attributes["source_digest"]):
+                    raise ContextInputValidationError("definition reader returned mismatched evidence")
+                used += len(raw)
+                element = _knowledge_element("repository", result)
+                element["content"].update(text=content, definitionSelectionReasons=reasons)
+                selected.append(element)
+                outcome["reason"] = "MATERIALIZED"
+            report["outcomes"].append(outcome)
+        summary = {"type": "repository", "content": {"definitionRetrieval": report},
+            "provenance": {"actor": "repository-knowledge-query",
+                "repositoryRevision": revision, "knowledgeGraphVersion": snapshot,
+                "resourceRefs": []}}
+        if not response.results:
+            fallback = self._query_repository("candidate-files", _search_terms({"spec": task_spec}, event))
+            _require_result_binding(fallback, revision, snapshot)
+            report["fallback"] = "BOUNDED_FILE_RETRIEVAL"
+            selected.extend(_knowledge_element("repository", item) for item in fallback)
+        return [summary, *selected]
 
     def _query_repository(
         self, requirement: str, terms: tuple[str, ...]

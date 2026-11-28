@@ -24,9 +24,9 @@ or `Blocked` as implementation state changes.
 
 | Status | Count |
 | ------ | ----: |
-| Completed | 63 |
+| Completed | 64 |
 | In Progress | 2 |
-| Not Started | 19 |
+| Not Started | 18 |
 | Blocked | 0 |
 | Total | 84 |
 
@@ -206,7 +206,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 62 | [AEP-060: Build Evaluation Suites for AI Regression Testing](tasks/AEP-060-build-evaluation-suites-for-ai-regression-testing.md) | Completed |
 | 63 | [AEP-061: Implement Versioned AI Configuration Experiments](tasks/AEP-061-implement-versioned-ai-configuration-experiments.md) | Completed |
 | 64 | [AEP-062: Add First-Class Execution Budgets](tasks/AEP-062-add-first-class-execution-budgets.md) | Completed |
-| 65 | [AEP-063: Build Symbol-Aware Repository Knowledge Graph](tasks/AEP-063-build-symbol-aware-repository-knowledge-graph.md) | Not Started |
+| 65 | [AEP-063: Build Python Definition Indexing And Bounded Context Retrieval](tasks/AEP-063-build-symbol-aware-repository-knowledge-graph.md) | Completed |
 | 66 | [AEP-064: Add Pull Request Review Workflow](tasks/AEP-064-add-pull-request-review-workflow.md) | Not Started |
 | 67 | [AEP-065: Integrate GitHub Actions Checks as Validation Evidence](tasks/AEP-065-integrate-github-actions-checks-as-validation-evidence.md) | Not Started |
 | 68 | [AEP-069: Build Revision-Bound Semantic Repository Index](tasks/AEP-069-build-revision-bound-semantic-repository-index.md) | Not Started |
@@ -295,7 +295,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | AEP-060 | AEP-025, AEP-026, AEP-027, AEP-033, AEP-051, AEP-052, AEP-056, AEP-057 | Completed |
 | AEP-061 | AEP-052, AEP-055, AEP-057, AEP-060 | Completed |
 | AEP-062 | AEP-010, AEP-011, AEP-014, AEP-042, AEP-045, AEP-046, AEP-051, AEP-056, AEP-058 | Completed |
-| AEP-063 | AEP-015, AEP-016, AEP-017, AEP-039, AEP-045 | Not Started |
+| AEP-063 | AEP-015, AEP-016, AEP-017, AEP-039, AEP-045 | Completed |
 | AEP-064 | AEP-007, AEP-010, AEP-013, AEP-017, AEP-024, AEP-025, AEP-028, AEP-038, AEP-041, AEP-056, AEP-058 | Not Started |
 | AEP-065 | AEP-019, AEP-020, AEP-024, AEP-027, AEP-028, AEP-041, AEP-051, AEP-056 | Not Started |
 | AEP-066 | AEP-002, AEP-013, AEP-017, AEP-018, AEP-020, AEP-025, AEP-026, AEP-029, AEP-030, AEP-031, AEP-033, AEP-036, AEP-039, AEP-040, AEP-051, AEP-053, AEP-054, AEP-055 | Completed |
@@ -335,7 +335,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | Repository Integration And Dogfooding | AEP-038, AEP-039, AEP-040, AEP-041, AEP-042, AEP-043, AEP-044, AEP-046, AEP-047, AEP-052 | In Progress |
 | Operations And Governance Expansion | AEP-056, AEP-057, AEP-058, AEP-059, AEP-062 | In Progress |
 | Evaluation And Experimentation | AEP-060, AEP-061 | Completed |
-| Repository Intelligence Expansion | AEP-063, AEP-069, AEP-070 | Not Started |
+| Repository Intelligence Expansion | AEP-063, AEP-069, AEP-070 | In Progress |
 | Workflow And CI Expansion | AEP-064, AEP-065 | Not Started |
 | Distributed Storage And Execution | AEP-073, AEP-074, AEP-075, AEP-076 | Not Started |
 | Small-Scale Deployment And Recovery | AEP-077, AEP-078 | Not Started |
