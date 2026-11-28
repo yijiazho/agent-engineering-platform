@@ -7,9 +7,11 @@
 All four Agent resources under `.ai/agents/` currently bind
 `Model/default-reasoning@1.1.0`, whose Model declares `provider: openai` and
 `model: gpt-5`. AEP-042 made the live adapter provider-specific and AEP-046
-coordinates one provider's rate limits. AEP-062 will add hard execution
-budgets, but it deliberately treats a Model as an already-resolved, stable
-identity.
+coordinates OpenAI rate limits per model and configured quota. AEP-062 has
+implemented hard execution budgets, atomic reservations, reconciliation, and
+inspection, but treats a Model as an already-resolved, stable identity.
+Agents can already declare different static `modelRef` values; ordered candidate
+selection and provider dispatch are the missing capabilities.
 
 Operators want different Agents to be able to use different models and
 eventually route through OpenRouter. If selection happens inside a prompt, from
@@ -28,8 +30,9 @@ in.
 
 ## Deliverable
 
-Add a versioned `ModelSelectionPolicy` Resource, optional Model capability and
-pricing metadata, an optional Agent binding to the policy, and a
+Add a versioned `ModelSelectionPolicy` Resource, optional Model capability
+metadata, extensions to existing pinned USD pricing, an optional Agent binding
+to the policy, and a
 `ModelSelectionDecision` runtime object with deterministic resolution and
 load-time validation. This task defines the contract and resolution only; it
 does not add a provider adapter, budget enforcement, or CLI rendering.
@@ -56,13 +59,15 @@ does not add a provider adapter, budget enforcement, or CLI rendering.
   monetary cost per invocation, allowed and denied providers, and explicit
   budget-fallback behavior (`DENY` or `LOWER_PRIORITY_ONLY`). The default is
   `DENY`.
-* A policy that declares a monetary constraint must reference a versioned,
-  pinned price catalog or carry complete declarative pricing. It must not
-  require a live provider price lookup at selection time.
+* A monetary policy uses complete declarative pricing on each eligible
+  versioned Model. Reuse `spec.pricing` with its existing USD currency,
+  input/output rates, `source`, and `effectiveAt`; require source and effective
+  time for cost-constrained selection. Price identity is the exact Model
+  reference plus its recorded pricing snapshot. No separate PriceCatalog
+  Resource or live price lookup is introduced.
 * The Model Resource schema supports optional capability metadata
   (`contextWindow`, `maxOutputTokens`, `structuredOutput`, `toolCalling`,
-  `reasoning`) and optional pricing metadata (input and output price per
-  million tokens, currency, effective time, and source/version identity).
+  `reasoning`) and retains existing optional `spec.pricing` metadata.
   Existing Models without these fields remain valid when no policy requires
   them.
 * The Agent Resource supports optional `spec.modelSelectionRef`.
@@ -73,6 +78,11 @@ does not add a provider adapter, budget enforcement, or CLI rendering.
   constraints in declared order; the first eligible candidate wins. No runtime
   score, price sort, random choice, provider availability, latency observation,
   or Agent output may reorder candidates.
+* The policy author supplies priority through list order, highest first.
+  `modelRef` must be present but need not be first. Non-budget constraints may
+  skip ineligible candidates; budget rejection may advance only under
+  `LOWER_PRIORITY_ONLY`. Determinism concerns selection from identical recorded
+  inputs, not reproducibility of model output.
 * Every rejected candidate records a stable reason such as
   `CAPABILITY_MISSING`, `CONTEXT_WINDOW_TOO_SMALL`, `PROVIDER_DISALLOWED`,
   `PRICE_UNAVAILABLE`, `BUDGET_INSUFFICIENT`, `MODEL_CONFIGURATION_INVALID`, or
@@ -86,7 +96,7 @@ does not add a provider adapter, budget enforcement, or CLI rendering.
   dispatches no invocation.
 * A `ModelSelectionDecision` runtime object records the policy reference, the
   ordered candidates, evaluated constraints, rejected candidates and reasons,
-  selected Model reference, selection reason, price-catalog identity, referenced
+  selected Model reference, selection reason, pinned pricing identity, referenced
   budget snapshot when supplied, and creation time. It is immutable once
   terminal.
 * `ResolvedAgent` records the effective selected `modelRef`, the declared
@@ -97,10 +107,14 @@ does not add a provider adapter, budget enforcement, or CLI rendering.
   never treated as AEP policy.
 * Replay uses the recorded selection decision by default. An explicit selection
   override creates a new decision and cannot rewrite historical evidence.
-* Load-time validation rejects missing or unversioned references, candidates
-  whose provider has no registered adapter, capability or pricing metadata that
-  contradicts declared constraints, duplicate candidates, and a policy that
-  requires cost without a pinned price source.
+* Load-time validation rejects missing or unversioned references, malformed or
+  internally inconsistent metadata, duplicate candidates, and a default Model
+  absent from the list. Runtime composition validates adapter support against
+  its configured registry; credential-free Resource loading constructs no
+  provider clients. Well-formed candidates failing effective capability,
+  context, provider, or pricing constraints are recorded as ineligible at
+  resolution rather than invalidating the whole list. A monetary policy with
+  no candidate carrying complete pinned pricing is invalid.
 * Tests cover static single-Model fallback, ordered selection, capability
   rejection, context-window rejection, provider allow and deny, missing price,
   no eligible candidate, duplicate candidate, default candidate absent from the
@@ -118,6 +132,37 @@ does not add a provider adapter, budget enforcement, or CLI rendering.
 * Provider-side fallback that hides attempts from AEP accounting.
 
 ## Implementation Notes
+
+### Authoring Candidate Priority
+
+The following is a conceptual policy fragment, not an existing Resource:
+
+```yaml
+strategy: DECLARED_ORDER
+budgetFallback: DENY
+candidates:
+  - {kind: Model, name: preferred-coder, version: 1.0.0}
+  - {kind: Model, name: economical-coder, version: 1.0.0}
+```
+
+Each Agent can reference a different policy and order. AEP-083 chooses the
+production candidates and documents why each order suits its Agent; these names
+are placeholders. Quality preferences are expressed through authored order,
+not a runtime quality score.
+
+### Existing Implementation Boundaries
+
+Extend `agent_resolver.py`, Resource discovery/reference validation, runtime
+schemas, and replay persistence. Reuse `execution_budgets.py` pricing and scope
+semantics. Higher-scope selection constraint fields are new contracts to define
+here; existing `spec.budget` fields remain the budget configuration. Pricing
+must conservatively cover the permitted endpoint and requested token classes;
+unsupported pricing cannot satisfy a cost ceiling.
+
+Provider-error-driven cross-model fallback is deferred. This series selects
+before dispatch, supports explicit budget fallback, and retries only the same
+selected Model under its bounded retry policy. Provider failure never silently
+advances the candidate list.
 
 Use a single explicit strategy, `DECLARED_ORDER`. Do not introduce a numeric
 scoring model or a live optimization loop. Price and capability metadata are

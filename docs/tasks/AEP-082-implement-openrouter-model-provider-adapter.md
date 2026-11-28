@@ -50,7 +50,9 @@ Resources, and credential-free adapter tests.
 * The adapter sends exactly the requested Model's `spec.model` slug for one
   ModelInvocation. OpenRouter-side automatic model fallback lists are rejected
   unless a later task defines how each hidden attempt is separately evidenced
-  and budgeted. An AEP candidate fallback is always a new ModelInvocation.
+  and budgeted. Pre-dispatch budget fallback creates only the selected Model's
+  invocation; rejected candidates create no invocation. Provider-error-driven
+  cross-model fallback is deferred and would require a new ModelInvocation.
 * OpenRouter's response is normalized into the existing ModelResponse contract:
   output, input and output token usage, optional cached or reasoning token
   details, latency, provider request or generation identity, finish reason, and
@@ -60,7 +62,8 @@ Resources, and credential-free adapter tests.
   `ESTIMATED` only for an explicitly declared estimation rule, and
   `UNAVAILABLE` when no reliable value exists. Unavailable cost is never
   persisted or displayed as zero.
-* Structured output is validated against the requested schema before dispatch.
+* The requested structured-output schema is validated before dispatch, and
+  returned output is validated against that schema after the response.
   A model that does not support the required structured-output contract fails
   with a stable terminal configuration error and is never silently downgraded.
 * Provider failures map to stable classifications: authentication and
@@ -73,14 +76,17 @@ Resources, and credential-free adapter tests.
   Resource. The adapter does not add a second retry loop or exceed
   `retryPolicy`. Existing ModelInvocation pair claims prevent ambiguous replay
   after restart.
-* Rate-limit admission is keyed by provider, API endpoint, and upstream model
-  rather than one process-global OpenAI bucket. Safe OpenRouter rate-limit
+* Extend the existing per-model and quota coordinator isolation so admission
+  is keyed by gateway provider, API endpoint, upstream model, and configured
+  quota. Safe OpenRouter rate-limit
   headers and reset hints are persisted without raw bodies.
 * Tests cover a successful structured response, normalized usage, cached or
   reasoning token fields when present, exact and configured and unavailable
   cost, insufficient credit, rate limiting with and without `Retry-After`,
   transient server failure, schema rejection, unsupported model, timeout,
-  retry bounds, adapter registry selection, and credential redaction.
+  retry bounds, adapter registry selection, routing-field enforcement,
+  single-endpoint restrictions, missing actual identity, rejection of model
+  fallback lists, and credential redaction.
 * Documentation describes OpenRouter configuration, credential handling,
   supported request parameters, cost fidelity, failure mapping, and a sample
   Model Resource. The sample uses a placeholder credential reference only.
@@ -95,6 +101,51 @@ Resources, and credential-free adapter tests.
 
 ## Implementation Notes
 
+### OpenRouter API And Routing Contract
+
+Use OpenRouter's Responses API (`POST /api/v1/responses`), matching the existing
+AEP Responses request shape. OpenRouter also supports Chat Completions; this
+task does not implement both endpoints. `AEP_OPENROUTER_API_URL` is the API base
+URL, defaulting to `https://openrouter.ai/api/v1`; append `/responses` exactly
+once. Authenticate with the secret file's value as a Bearer token.
+
+Send one `model` slug, assembled input, `text.format` with strict `json_schema`,
+and budget-clamped `max_output_tokens`. Reject `models` fallback arrays,
+automatic model routers, floating/latest aliases, and substitution settings.
+Do not forward arbitrary Model parameters over adapter-owned model, routing,
+schema, or output-limit fields.
+
+Distinguish three identities: AEP `spec.provider: openrouter` names the gateway;
+`spec.model` names the requested upstream model; OpenRouter's request `provider`
+object controls the inference endpoint serving it. AEP's candidate list is never
+sent as OpenRouter's `models` list or `provider.order`.
+
+For this initial integration, add typed Model routing configuration for
+OpenRouter and require exactly one approved inference endpoint for each
+OpenRouter-backed Model. Translate it to `provider.only: [<endpoint-slug>]`,
+`allow_fallbacks: false`, and `require_parameters: true`. Use an exact endpoint
+slug when the provider exposes variants. Reject multi-endpoint routing,
+provider sorting, and conflicting routing parameters. Broader provider routing
+and hidden failover are deferred until attempt evidence and pricing can safely
+account for them. Endpoint support can change; capability metadata does not
+replace request-level parameter enforcement or response validation.
+
+Persist requested model slug, returned model identity, reported inference
+provider identity when available, and request/generation ID. Missing actual
+identity is explicitly unavailable; never infer it from the requested endpoint.
+A versioned AEP Model pins configuration, not the upstream provider's weights.
+
+Preserve the current retry boundary: one ModelInvocation may contain multiple
+same-model provider attempts under one bounded adapter loop. Persist attempt
+metadata and report `attemptCount` to the budget reconciler. Do not layer SDK
+retries underneath it. Cross-model fallback after provider errors is deferred.
+
+The existing `ModelResponse.cost_source` supports all four fidelity labels.
+Reuse it and AEP-062 reconciliation. Pinned pricing is needed before monetary
+admission even when exact provider cost is available only after completion.
+Normalize reported cost only when its currency and meaning are known;
+otherwise retain `UNAVAILABLE` or use the documented configured calculation.
+
 Preserve the provider-neutral `ModelAdapter` boundary. OpenRouter request
 translation belongs inside the adapter, and runtime evidence must retain both
 the requested AEP Model reference and the upstream provider model identity.
@@ -107,3 +158,9 @@ scheduler or budget layer.
 * [Workflow Runtime](../architecture/workflow-runtime.md)
 * [Observability](../architecture/observability.md)
 * [Tool Platform](../architecture/tool-platform.md)
+* [OpenRouter Provider Routing](https://openrouter.ai/docs/guides/routing/provider-selection)
+* [OpenRouter Model Fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks)
+* [OpenRouter Structured Outputs](https://openrouter.ai/docs/guides/features/structured-outputs)
+
+OpenRouter API references reviewed on 2026-11-27. Routing and endpoint behavior
+must be covered by scripted tests, not assumed from OpenAI API compatibility.
