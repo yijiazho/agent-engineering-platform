@@ -4,6 +4,12 @@
 
 **Document:** Context Builder
 
+Python definition evidence is available through the opt-in `python-definitions`
+context category and versioned Task `definitionRetrieval` bounds. See
+[Python definition indexing](python-definition-index.md) for the implemented
+lookup, source materialization, fallback, and inspection contracts. Relationship
+and call-graph selection elsewhere in this document remains future design.
+
 **Status:** Draft
 
 **Version:** 0.1

@@ -6,6 +6,12 @@
 
 **Status:** Draft
 
+Current implementation: the scanner publishes file inventory and automatic Python
+definition metadata, with bounded definition retrieval through Context Builder.
+See [Python definition indexing](python-definition-index.md) for the implemented
+contract. The language analyzers, relationships, historical entities, and graph
+traversals described below are future design capabilities.
+
 Planning-evidence inspection is a trusted, revision-bound inventory consumer,
 not an Agent retrieval capability. Context Builder selects exact or bounded
 prefix candidates, then the checkout reader checks regular-file kind and size
@@ -163,7 +169,7 @@ Produces a repository inventory.
 
 Language-specific analyzers parse supported languages.
 
-Initially supported:
+Planned full language analyzers (Python currently has definition extraction only):
 
 * Python
 * TypeScript
@@ -354,7 +360,7 @@ The Query Engine provides deterministic access to the Repository Knowledge Graph
 
 The public `RepositoryKnowledgeProvider` contract supports exact file lookup,
 documentation lookup, dependency manifest lookup, test hint lookup, and
-candidate-file search. Typed queries use structured terms, repository-relative
+candidate-file search, and bounded Python definition lookup. Typed queries use structured terms, repository-relative
 path prefixes, language or ecosystem filters, and result limits. They do not
 invoke an LLM.
 
@@ -366,6 +372,11 @@ recursively frozen when published so later queries cannot observe mutation.
 The MVP `InMemoryRepositoryKnowledgeProvider` evaluates these queries over the
 flat scanner snapshot. A future graph or AST provider may use richer traversal
 internally while preserving this caller-facing contract.
+
+Definition lookup additionally returns response-level ambiguity, truncation,
+diagnostics, and revision/snapshot binding through `DefinitionQueryResult`.
+It orders definitions by path and source position rather than file match score;
+see [Python definition indexing](python-definition-index.md).
 
 Results use a stable ordering: descending deterministic match score, followed by
 case-normalized source path, source path, and record identifier. Exact ties

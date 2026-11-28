@@ -61,10 +61,13 @@ rewrite or automatically promote production Resources.
 
 ## Repository Intelligence
 
-AEP-063 extends the file-oriented MVP knowledge layer with deterministic,
-revision-bound symbol identities and bounded relationships. The graph remains
-platform-owned evidence selected by Context Builder. Agents do not browse it
-directly, and unsupported language constructs cannot become invented edges.
+AEP-063's narrowed scope extends the file-oriented MVP knowledge layer with
+automatic Python definition indexing and bounded source retrieval. Definition
+identities distinguish occurrences within an immutable revision/snapshot;
+cross-revision tracking and relationship graphs are deferred. Context Builder
+selects this platform-owned evidence. Agents do not browse the index directly,
+and unsupported syntax retains file evidence with diagnostics. See
+[Python definition indexing](../architecture/python-definition-index.md).
 
 AEP-069 and AEP-070 add a complementary semantic retrieval track. AEP-069
 builds a small provider-neutral, revision-bound semantic index with
