@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from aep.context_identity import context_identity
 from aep.inspection_cli import ExecutionInspector, main
 from aep.workflow_execution import _runtime_validator
@@ -43,6 +45,43 @@ def test_execution_json_summary_and_context_redaction(tmp_path, capsys):
     assert context["elements"][0]["content"] == "[REDACTED]"
     assert context["elements"][0]["selectionReasons"] == ["repository-inventory", "knowledge"]
     assert context["elements"][0]["tokenCount"] == 4
+
+
+@pytest.mark.parametrize("mode", ["ISSUE", "NAME"])
+def test_definition_report_redacts_issue_identifiers_and_all_copies(tmp_path, capsys, mode):
+    records = _records()
+    report = {"version": "1", "mode": mode,
+        "identifiers": ["CredentialValueABC123", "UnmatchedPrivateValueXYZ456"],
+        "ambiguousIdentifiers": ["CredentialValueABC123"],
+        "limits": {"max_results": 20}, "candidateTruncation": False,
+        "outcomes": [{"definitionId": "definition-1", "reason": "MATERIALIZED",
+                      "selectionReasons": ["CredentialValueABC123"]}]}
+    records[2]["selection"]["definitionRetrieval"] = report
+    state = _checkpoint(tmp_path, records)
+    args = ["--state-file", str(state), "--output", "json", "contexts", "show", "ctx-1"]
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    safe = json.loads(output)["selection"]["definitionRetrieval"]
+    if mode == "ISSUE":
+        assert "CredentialValueABC123" not in output
+        assert "UnmatchedPrivateValueXYZ456" not in output
+        assert safe["identifiers"] == safe["ambiguousIdentifiers"] == "[REDACTED]"
+        assert safe["outcomes"][0]["selectionReasons"] == "[REDACTED]"
+    else:
+        assert safe == report
+    assert safe["limits"] == report["limits"]
+    assert safe["outcomes"][0]["definitionId"] == "definition-1"
+    assert main(["--unsafe-debug", *args]) == 0
+    unsafe = json.loads(capsys.readouterr().out)
+    assert unsafe["selection"]["definitionRetrieval"] == report
+    assert json.loads(state.read_text())["objects"]["ctx-1"]["selection"]["definitionRetrieval"] == report
+
+
+def test_definition_report_redaction_handles_malformed_outcomes():
+    for outcomes in ("PrivateIssueText", ["PrivateIssueText"]):
+        safe = ExecutionInspector({}).safe_output({"definitionRetrieval": {
+            "mode": "ISSUE", "identifiers": ["PrivateIssueText"], "outcomes": outcomes}})
+        assert "PrivateIssueText" not in json.dumps(safe)
 
 
 def test_execution_list_discovers_ids_in_deterministic_order_and_filters_status(tmp_path, capsys):

@@ -275,3 +275,48 @@ def test_python_physical_lines_preserve_non_newline_unicode_in_source():
     definition = records[0]
     assert definition.end_line == 2
     assert definition.byte_count == len('def target():\r\n    return """one\u0085two\fthree"""\r\n'.encode())
+
+
+@pytest.mark.parametrize("decorators", [
+    "@(\n    decorate\n)\n",
+    "@\\\n    decorate\n",
+    "@(\n    decorate\n)\n# between decorators\n@decorate\n",
+    "@(\n    factory(left @ right)\n)\n",
+])
+@pytest.mark.parametrize("declaration", ["def target():\n    pass\n",
+    "async def target():\n    pass\n", "class Target:\n    pass\n"])
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+def test_multiline_decorator_markers_are_complete_source_evidence(tmp_path, decorators, declaration, newline):
+    import ast
+    source = (decorators + declaration).replace("\n", newline)
+    records, errors = extract("decorated.py", source.encode())
+    assert not errors
+    definition, = records
+    assert definition.start_line == 1
+    assert definition.line == decorators.count("\n") + 1
+    assert definition.byte_count == len(source.encode())
+    assert definition.source_digest == "sha256:" + sha256(source.encode()).hexdigest()
+    _initialize_repository(tmp_path)
+    (tmp_path / "decorated.py").write_bytes(source.encode())
+    revision = _commit(tmp_path)
+    # Git may normalize committed line endings; use the scanner's committed metadata.
+    snapshot = MvpRepositoryScanner().scan(tmp_path, revision=revision)
+    committed, = snapshot.definitions
+    materialized = read_definition(tmp_path, revision, committed.path,
+        committed.start_line, committed.end_line, max_bytes=16384,
+        blob_digest=committed.blob_digest, source_digest=committed.source_digest)
+    assert materialized.startswith("@")
+    assert ast.parse(materialized).body[0].decorator_list
+
+
+def test_nested_multiline_decorators_do_not_capture_other_at_tokens():
+    source = ('text = "@not_a_decorator"\n'
+              'class Service:\n'
+              '    @(\n        decorate\n    )\n'
+              '    async def target(self):\n'
+              '        return left @ right\n')
+    records, errors = extract("nested.py", source.encode())
+    assert not errors
+    method = next(item for item in records if item.qualified_name == "Service.target")
+    assert method.start_line == 3
+    assert method.line == 6

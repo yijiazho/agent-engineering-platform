@@ -387,6 +387,21 @@ class ExecutionInspector:
                 if key == "comparisons" and isinstance(item, Mapping):
                     # These keys are operator-authored arm labels, not evidence fields.
                     safe[key] = {str(label): self._safe(comparison, unsafe=False) for label, comparison in item.items()}
+                elif key == "definitionRetrieval" and isinstance(item, Mapping) and item.get("mode") == "ISSUE":
+                    # Issue identifiers are event content, including copies in
+                    # ambiguity and per-candidate selection provenance.
+                    report = dict(item)
+                    for field in ("identifiers", "ambiguousIdentifiers"):
+                        if field in report:
+                            report[field] = "[REDACTED]"
+                    if "outcomes" in report:
+                        outcomes = report["outcomes"]
+                        report["outcomes"] = [
+                            {**outcome, "selectionReasons": "[REDACTED]"}
+                            if isinstance(outcome, Mapping) else "[REDACTED]"
+                            for outcome in outcomes
+                        ] if isinstance(outcomes, (list, tuple)) else "[REDACTED]"
+                    safe[key] = self._safe(report, unsafe=False)
                 else:
                     safe[key] = "[REDACTED]" if _is_sensitive_key(key) else self._safe(item, unsafe=False)
             reasons = _context_selection_reasons(value)

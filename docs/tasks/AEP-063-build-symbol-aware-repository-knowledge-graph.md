@@ -76,8 +76,22 @@ AEP-069 and AEP-070 own semantic indexing and hybrid retrieval. Definition looku
 
 Acceptance coverage lives in `tests/test_python_definitions.py`, with deterministic source fixtures under `fixtures/python-definitions/`. It includes representative issue retrieval comparisons against file lookup plus whole-file materialization; source bytes/token estimates are measured separately from metadata overhead.
 
-Validation on Windows with CPython 3.12.1:
+PR review follow-up: analyzer version 2 uses token positions for decorator opening
+markers, preserving complete parenthesized and explicitly continued decorators.
+Normal inspection redacts issue-derived identifiers and their ambiguity/selection
+copies while preserving full reports for explicit unsafe inspection. Regression
+tests cover decorator spans across physical newline styles and safe/unsafe CLI
+inspection, including unmatched identifiers.
+
+Initial implementation validation on Windows with CPython 3.12.1:
 
 * `.\.venv\Scripts\python.exe -m pytest tests/test_python_definitions.py tests/test_repository_knowledge.py tests/test_context_builder.py tests/test_resource_loader.py -q`: 148 passed.
 * `.\.venv\Scripts\python.exe -m pytest -q`: 1,297 passed, 4 skipped.
 * `git diff --check`: passed.
+
+PR review follow-up validation on the same interpreter/platform:
+
+* `.\.venv\Scripts\python.exe -m pytest tests/test_python_definitions.py tests/test_repository_knowledge.py tests/test_context_builder.py tests/test_inspection_cli.py -q`: 199 passed.
+* `.\.venv\Scripts\python.exe -m pytest -q`: 1,336 passed, 4 skipped, and one failure in the existing localhost redirect transport test (`test_urllib_transport_rejects_redirect_without_forwarding_authorization`, `ConnectionError`). The same intermittent failure occurred before these review fixes.
+* `.\.venv\Scripts\python.exe -m pytest tests/test_openai_model_provider.py -q`: all 56 provider tests passed on the isolated rerun, including the redirect test. The follow-up full-suite run is not recorded as green.
+* `git diff --check` and changed-document local links: passed.

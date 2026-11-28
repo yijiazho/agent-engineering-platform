@@ -670,7 +670,9 @@ authorized operator completes and records the credentialed live pilot.
 
 The installed `aep` command inspects the durable runtime checkpoint without
 starting a worker or materializing artifact bodies. Inspection reads redact
-prompt, source, event, Tool input/output, and artifact content by default;
+prompt, source, event, Tool input/output, and artifact content by default.
+Issue-derived definition identifiers, ambiguity labels, and matching selection
+reasons are also redacted from retrieval reports during normal inspection;
 `--unsafe-debug` is an explicit, controlled local-investigation switch.
 `aep replay`, `aep eval`, `aep experiment`, and `aep approvals decide` are the
 explicit commands that create new evidence or mutate durable state.

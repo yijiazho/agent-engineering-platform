@@ -12,7 +12,7 @@ import sys
 import tokenize
 
 
-ANALYZER = f"python-definitions/1;syntax=3.12;parser={sys.version_info[:3]}"
+ANALYZER = f"python-definitions/2;syntax=3.12;parser={sys.version_info[:3]}"
 MAX_SOURCE_BYTES = 16 * 1024 * 1024
 
 
@@ -62,10 +62,39 @@ def source_lines(source: str) -> list[str]:
     return re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", source)
 
 
+def decorator_starts(source: str) -> dict[tuple[int, int], int]:
+    """Map definition keyword positions to the first decorator's opening marker."""
+    # AST expression spans omit parentheses and explicit line continuations.
+    # Token logical lines retain the initial @ and distinguish it from matrix
+    # multiplication inside a decorator expression or a function body.
+    normalized = source.replace("\r\n", "\n").replace("\r", "\n")
+    starts: dict[tuple[int, int], int] = {}
+    decorators: list[int] = []
+    logical_start = True
+    for token in tokenize.generate_tokens(io.StringIO(normalized).readline):
+        if token.type in {tokenize.INDENT, tokenize.DEDENT, tokenize.NL,
+                          tokenize.COMMENT, tokenize.ENDMARKER}:
+            continue
+        if token.type == tokenize.NEWLINE:
+            logical_start = True
+            continue
+        if not logical_start:
+            continue
+        logical_start = False
+        if token.type == tokenize.OP and token.string == "@":
+            decorators.append(token.start[0])
+        else:
+            if decorators and token.type == tokenize.NAME and token.string in {"def", "async", "class"}:
+                starts[token.start] = decorators[0]
+            decorators = []
+    return starts
+
+
 def extract(path: str, raw: bytes) -> tuple[tuple[Definition, ...], tuple[Diagnostic, ...]]:
     try:
         source = decode_source(raw)
         tree = ast.parse(source, filename=path, feature_version=(3, 12))
+        decorated_starts = decorator_starts(source)
     except (UnicodeError, LookupError):
         return (), (Diagnostic(path, "DECODE_FAILURE"),)
     except (SyntaxError, ValueError, RecursionError) as error:
@@ -86,7 +115,7 @@ def extract(path: str, raw: bytes) -> tuple[tuple[Definition, ...], tuple[Diagno
                 kind = "METHOD" if parent is not None and parent.kind == "CLASS" else "FUNCTION"
                 if isinstance(node, ast.AsyncFunctionDef):
                     kind = "ASYNC_" + kind
-            start = min([node.lineno] + [item.lineno for item in node.decorator_list])
+            start = decorated_starts.get((node.lineno, node.col_offset), node.lineno)
             end = node.end_lineno
             assert end is not None
             body = "".join(lines[start - 1:end]).encode("utf-8")
