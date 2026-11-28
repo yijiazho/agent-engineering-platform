@@ -231,6 +231,9 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 self._resources,
                 correlation=_correlation(task_execution),
                 resolved_at=self._timestamp(),
+                store=self._runtime_store,
+                workflow_execution=workflow,
+                input_tokens=context_package.get("tokenCount"),
             ).as_dict()
             saved_agent = self._runtime_store.create(
                 resolved,
@@ -275,7 +278,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 resolved_agent=saved_agent,
                 context_package=context_package,
                 prompt=prompt.data,
-                model_configuration=_model_configuration(model),
+                model_configuration=_model_configuration(model, saved_agent),
                 adapter=self._model_adapter,
                 started_at=self._timestamp(),
                 completed_at=self._timestamp(),

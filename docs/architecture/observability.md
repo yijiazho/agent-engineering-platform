@@ -58,11 +58,17 @@ lifecycle records retain the Resource versions and repository revision from
 the immutable invocation inputs.
 
 The same `traceId` is required on WorkflowExecution, TaskExecution,
-ContextPackage, ResolvedAgent, AgentInvocation, ModelInvocation,
+ContextPackage, ResolvedAgent, ModelSelectionDecision, AgentInvocation, ModelInvocation,
 ToolInvocation, EvaluationResult, PolicyDecision, Approval,
 GeneratedArtifact, and ExecutionEvent through the common runtime-object
 schema. `assert_trace_continuity` provides a deterministic validation helper
 for composed flows and tests.
+
+Opt-in model selection persists terminal ModelSelectionDecision evidence before
+dispatch, including ordered candidates, rejection reasons, scope restrictions,
+selected Model and pricing snapshots, and replay lineage. See
+[Deterministic Model Selection](model-selection.md). Dedicated CLI rendering is
+tracked by AEP-084; selection does not introduce provider calls during inspection.
 
 ## Lifecycle Log Contract
 

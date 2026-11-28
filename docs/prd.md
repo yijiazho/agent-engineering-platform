@@ -438,6 +438,14 @@ Non-model external capability exposed to workflows.
 
 References an LLM or embedding model independent of agent definitions.
 
+## ModelSelectionPolicy
+
+Defines an ordered, versioned Model candidate list and eligibility constraints.
+Agents can opt into deterministic selection while retaining a declared default
+Model. Selection decisions are immutable runtime evidence, separate from this
+declarative configuration. See
+[Deterministic Model Selection](architecture/model-selection.md).
+
 ## KnowledgeBase
 
 Structured knowledge available to the Context Builder.

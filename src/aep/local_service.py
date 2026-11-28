@@ -183,6 +183,10 @@ class LocalServiceRuntime:
             config.repository_root,
             schema_root=config.resource_schema_root,
         ).load()
+        if config.service_name in {"workflow-runtime", "agent-resolver"}:
+            from aep.model_selection import validate_selection_providers
+
+            validate_selection_providers(resources, ("openai",))
         workspace = resources.workspace
         repository = workspace.data["spec"]["repository"]
         expected = (

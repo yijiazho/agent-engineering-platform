@@ -28,6 +28,7 @@ The platform defines the following first-class resources:
 * Agent
 * Prompt
 * Model
+* ModelSelectionPolicy
 * Tool
 * KnowledgeBase
 * Policy
@@ -78,6 +79,7 @@ Repository
 | Agent         | Performs cognitive reasoning            |
 | Prompt        | Defines behavioral instructions         |
 | Model         | Defines AI model configuration          |
+| ModelSelectionPolicy | Defines ordered Model candidates and immutable eligibility constraints |
 | Tool          | Provides non-model external capabilities |
 | KnowledgeBase | Supplies authoritative knowledge        |
 | Evaluation    | Defines success criteria                |

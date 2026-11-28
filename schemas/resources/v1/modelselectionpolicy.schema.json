@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aep.dev/schemas/resources/v1/modelselectionpolicy.schema.json",
+  "title": "ModelSelectionPolicy Resource",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "$ref": "./resource-definitions.schema.json#/$defs/apiVersion"
+    },
+    "kind": {
+      "const": "ModelSelectionPolicy"
+    },
+    "metadata": {
+      "$ref": "./resource-definitions.schema.json#/$defs/metadata"
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "strategy",
+        "candidates"
+      ],
+      "properties": {
+        "strategy": {
+          "const": "DECLARED_ORDER"
+        },
+        "candidates": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "./resource-definitions.schema.json#/$defs/modelRef"
+          }
+        },
+        "constraints": {
+          "$ref": "./resource-definitions.schema.json#/$defs/modelSelectionConstraints"
+        },
+        "budgetFallback": {
+          "enum": [
+            "DENY",
+            "LOWER_PRIORITY_ONLY"
+          ],
+          "default": "DENY"
+        }
+      }
+    }
+  }
+}

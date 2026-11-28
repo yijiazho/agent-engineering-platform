@@ -52,6 +52,7 @@ Examples include:
 * Agents
 * Prompts
 * Models
+* Model Selection Policies
 * Tools
 * Policies
 * Knowledge Bases

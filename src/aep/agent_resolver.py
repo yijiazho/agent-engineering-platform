@@ -20,6 +20,7 @@ from referencing.jsonschema import DRAFT202012
 
 from aep.observability import CorrelationContext, bind_correlation
 from aep.resource_loader import Resource, ResourceCollection, ResourceRef, format_ref
+from aep.runtime_store import RuntimeObjectStore
 
 
 SEMVER_PATTERN = re.compile(
@@ -101,6 +102,13 @@ def resolve_agent(
     *,
     correlation: CorrelationContext | Mapping[str, Any],
     resolved_at: str,
+    store: RuntimeObjectStore | None = None,
+    workflow_execution: Mapping[str, Any] | None = None,
+    input_tokens: int | None = None,
+    output_tokens: int | None = None,
+    source_decision: Mapping[str, Any] | None = None,
+    selection_override: bool = False,
+    budget_snapshot: Mapping[str, Any] | None = None,
 ) -> ResolvedAgent:
     """Bind one Task's Agent to explicit invocation-time Resource versions."""
 
@@ -141,6 +149,45 @@ def resolve_agent(
     )
     _resolve(resources, prompt_ref, field="Agent.spec.promptRef")
     model = _resolve(resources, model_ref, field="Agent.spec.modelRef")
+    default_model_ref = model_ref
+    selection = None
+    if "modelSelectionRef" in agent_spec:
+        from aep.model_selection import ModelSelectionError, select_model
+
+        workflow_record = dict(workflow_execution or {})
+        workflow = None
+        if workflow_record.get("workflowRef"):
+            workflow = _resolve(resources, ResourceRef.from_mapping(workflow_record["workflowRef"]), field="workflowRef")
+        replay = workflow_record.get("replayProvenance", {})
+        if store is not None and workflow_record.get("sourceExecutionId") and source_decision is None:
+            links = replay.get("modelSelectionDecisions", ())
+            matching = [link for link in links if link["taskRef"] == _ref_record(task_ref)]
+            if matching:
+                source_decision = store.get(matching[-1]["sourceDecisionId"])
+                if source_decision is None:
+                    raise InvalidAgentReferenceError("historical selection decision is missing")
+            selection_override = selection_override or any(
+                ref.get("kind") in {"Agent", "Model", "ModelSelectionPolicy"}
+                for ref in replay.get("overrides", ())
+            )
+        try:
+            selection = select_model(
+                resources, task=task, agent=agent, workflow=workflow,
+                correlation=context.to_boundary_fields(), created_at=resolved_at,
+                execution_constraints=workflow_record.get("modelSelectionConstraints"),
+                input_tokens=input_tokens, output_tokens=output_tokens,
+                source_decision=source_decision, override=selection_override,
+                budget_snapshot=budget_snapshot, store=store,
+            )
+        except ModelSelectionError as error:
+            raise InvalidAgentReferenceError(str(error)) from error
+        if selection["status"] == "FAILED":
+            raise AgentResolutionError(
+                "MODEL_SELECTION_NO_ELIGIBLE_CANDIDATE",
+                details={"reason": selection["selectionReason"], "decision": selection.as_dict()},
+            )
+        model_ref = ResourceRef.from_mapping(dict(selection["selectedModelRef"]))
+        model = _resolve(resources, model_ref, field="selectedModelRef")
 
     tool_refs = _declared_refs(
         agent_spec.get("toolRefs", ()), expected_kind="Tool", field="Agent.spec.toolRefs"
@@ -182,7 +229,15 @@ def resolve_agent(
         )
 
     resource_refs = (task_ref, agent_ref, prompt_ref, model_ref, *tool_refs, *policy_refs)
+    if selection is not None:
+        resource_refs = _deduplicate((*resource_refs, default_model_ref,
+            ResourceRef.from_mapping(dict(selection["policyRef"])),
+            *(ResourceRef.from_mapping(dict(ref)) for ref in selection["candidates"])))
     resolved_agent_id = _resolved_agent_id(task_execution_id, resource_refs)
+    if selection is not None:
+        resolved_agent_id = "resolvedagent-" + sha256(
+            f"{resolved_agent_id}:{selection['id']}".encode("utf-8")
+        ).hexdigest()[:20]
     record = {
         "apiVersion": "aep.dev/v1alpha1",
         "kind": "ResolvedAgent",
@@ -200,6 +255,7 @@ def resolve_agent(
         "agentRef": _ref_record(agent_ref),
         "promptRef": _ref_record(prompt_ref),
         "modelRef": _ref_record(model_ref),
+        "defaultModelRef": _ref_record(default_model_ref),
         "toolRefs": [_ref_record(ref) for ref in tool_refs],
         "policyRefs": [_ref_record(ref) for ref in policy_refs],
         "modelParameters": deepcopy(dict(model_parameters)),
@@ -225,6 +281,11 @@ def resolve_agent(
         "outputSchema": deepcopy(dict(output_schema_value)),
         "resolvedAt": resolved_at,
     }
+    if selection is not None:
+        record["modelSelectionRef"] = dict(selection["policyRef"])
+        record["modelSelectionDecisionId"] = selection["id"]
+        if selection["outputTokens"] is not None:
+            record["modelConfiguration"]["tokenLimit"] = selection["outputTokens"]
     _validate_runtime_record(record)
     return ResolvedAgent.from_mapping(record)
 

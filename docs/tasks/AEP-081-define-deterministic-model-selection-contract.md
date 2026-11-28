@@ -1,6 +1,6 @@
 # AEP-081: Define The Deterministic Model Selection Contract
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -123,6 +123,34 @@ does not add a provider adapter, budget enforcement, or CLI rendering.
   evidence fields, and conceptual per-Agent policy examples without changing
   production Resources.
 
+## Implementation State
+
+The Resource loader discovers `.ai/model-selection/` policies, validates exact
+references and cross-Resource invariants, and preserves candidate declaration
+order. Model capability metadata and Workflow/Task/Agent selection constraint
+schemas are additive. Existing USD Model pricing is reused.
+
+`aep.model_selection` intersects scope restrictions and emits deeply immutable,
+schema-validated decisions with stable rejection reasons, selected Model and
+pricing snapshots, and optional budget snapshots. The Agent resolver and both
+cognitive handler paths persist decisions before invocation, preserve static
+selection, and dispatch the selected configuration. Live composition validates
+candidate providers against its supported adapters without credential lookup
+during Resource loading.
+
+Replay collects selection dependencies, links source decisions, reuses recorded
+choices by default, and creates new evidence for explicit overrides. Selected
+Model or requirement drift fails closed; the runtime store preserves terminal
+evidence across restart. Focused tests cover these contracts, malformed and
+missing configuration, monetary bounds, scope intersection, and handler
+dispatch. The production Resource bundle is unchanged. Curated KnowledgeBase
+source paths already cover the updated README, architecture, task, schemas,
+source, and tests; no source configuration change or derived snapshot edit is
+needed.
+
+See [Deterministic Model Selection](../architecture/model-selection.md) for
+public fields, examples, precedence, and the AEP-082/AEP-083/AEP-084 boundaries.
+
 ## Out Of Scope
 
 * The OpenRouter provider adapter (AEP-082).
@@ -174,6 +202,7 @@ but the decision remains bound to one TaskExecution attempt.
 
 ## Design References
 
+* [Deterministic Model Selection](../architecture/model-selection.md)
 * [Workflow Runtime](../architecture/workflow-runtime.md)
 * [Context Builder](../architecture/context-builder.md)
 * [Observability](../architecture/observability.md)

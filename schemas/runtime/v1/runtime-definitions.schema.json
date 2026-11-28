@@ -3,6 +3,200 @@
   "$id": "https://aep.dev/schemas/runtime/v1/runtime-definitions.schema.json",
   "title": "AEP runtime object schema definitions",
   "$defs": {
+    "ModelSelectionDecision": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/runtimeBase"
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "taskExecutionId",
+            "taskRef",
+            "agentRef",
+            "policyRef",
+            "defaultModelRef",
+            "candidates",
+            "constraints",
+            "constraintScopes",
+            "rejectedCandidates",
+            "selectedModelRef",
+            "selectedModelSnapshot",
+            "pricingIdentity",
+            "budgetFallback",
+            "selectionReason",
+            "status",
+            "completedAt",
+            "inputTokens",
+            "outputTokens"
+          ],
+          "properties": {
+            "kind": {
+              "const": "ModelSelectionDecision"
+            },
+            "taskExecutionId": {
+              "$ref": "#/$defs/runtimeId"
+            },
+            "taskRef": {
+              "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/taskRef"
+            },
+            "agentRef": {
+              "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/agentRef"
+            },
+            "policyRef": {
+              "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelSelectionRef"
+            },
+            "defaultModelRef": {
+              "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"
+            },
+            "candidates": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"
+              }
+            },
+            "constraints": {
+              "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelSelectionConstraints"
+            },
+            "constraintScopes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["scope", "constraints"],
+                "additionalProperties": false,
+                "properties": {
+                  "scope": {"enum": ["Policy", "Workflow", "Task", "Agent", "Execution"]},
+                  "constraints": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelSelectionConstraints"}
+                }
+              }
+            },
+            "rejectedCandidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "modelRef",
+                  "reason",
+                  "constraint"
+                ],
+                "properties": {
+                  "modelRef": {
+                    "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"
+                  },
+                  "reason": {
+                    "enum": [
+                      "CAPABILITY_MISSING",
+                      "CONTEXT_WINDOW_TOO_SMALL",
+                      "PROVIDER_DISALLOWED",
+                      "PRICE_UNAVAILABLE",
+                      "MODEL_CONFIGURATION_INVALID",
+                      "INPUT_TOKEN_LIMIT_EXCEEDED",
+                      "OUTPUT_TOKEN_LIMIT_EXCEEDED",
+                      "COST_LIMIT_EXCEEDED"
+                    ]
+                  },
+                  "constraint": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "type": "object"
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "selectedModelRef": {
+              "anyOf": [
+                {
+                  "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "selectedModelSnapshot": {
+              "anyOf": [
+                {"$ref": "../../resources/v1/model.schema.json"},
+                {"type": "null"}
+              ]
+            },
+            "pricingIdentity": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": ["modelRef", "pricing"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "modelRef": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"},
+                    "pricing": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelPricing"}
+                  }
+                },
+                {"type": "null"}
+              ]
+            },
+            "budgetSnapshot": {
+              "type": "object"
+            },
+            "budgetFallback": {
+              "enum": [
+                "DENY",
+                "LOWER_PRIORITY_ONLY"
+              ]
+            },
+            "selectionReason": {
+              "enum": [
+                "DECLARED_ORDER",
+                "MODEL_SELECTION_NO_ELIGIBLE_CANDIDATE",
+                "REPLAY_REUSED"
+              ]
+            },
+            "status": {
+              "enum": [
+                "SUCCEEDED",
+                "FAILED"
+              ]
+            },
+            "completedAt": {
+              "$ref": "#/$defs/timestamp"
+            },
+            "sourceDecisionId": {
+              "$ref": "#/$defs/runtimeId"
+            },
+            "inputTokens": {
+              "type": ["integer", "null"],
+              "minimum": 0
+            },
+            "outputTokens": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1
+            }
+          },
+          "allOf": [
+            {
+              "if": {"properties": {"status": {"const": "SUCCEEDED"}}},
+              "then": {"properties": {
+                "selectedModelRef": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"},
+                "selectedModelSnapshot": {"type": "object"},
+                "selectionReason": {"enum": ["DECLARED_ORDER", "REPLAY_REUSED"]}
+              }},
+              "else": {"properties": {
+                "selectedModelRef": {"type": "null"},
+                "selectedModelSnapshot": {"type": "null"},
+                "selectionReason": {"const": "MODEL_SELECTION_NO_ELIGIBLE_CANDIDATE"}
+              }}
+            }
+          ],
+          "additionalProperties": true
+        }
+      ]
+    },
     "apiVersion": {
       "type": "string",
       "const": "aep.dev/v1alpha1"
@@ -14,6 +208,7 @@
         "TaskExecution",
         "ContextPackage",
         "ResolvedAgent",
+        "ModelSelectionDecision",
         "AgentInvocation",
         "ModelInvocation",
         "ToolInvocation",
@@ -203,6 +398,7 @@
               "items": { "$ref": "#/$defs/runtimeId" },
               "uniqueItems": true
             },
+            "modelSelectionConstraints": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelSelectionConstraints"},
             "budgetOverrides": { "$ref": "#/$defs/jsonObject" },
             "executionBudget": { "$ref": "#/$defs/jsonObject" },
             "budgetConsumption": { "$ref": "#/$defs/jsonObject" },
@@ -403,10 +599,17 @@
             "modelRef": { "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef" },
             "toolRefs": { "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/toolRefList" },
             "policyRefs": { "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/policyRefList" },
+            "defaultModelRef": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"},
+            "modelSelectionRef": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelSelectionRef"},
+            "modelSelectionDecisionId": {"$ref": "#/$defs/runtimeId"},
             "modelParameters": { "$ref": "#/$defs/jsonObject" },
             "modelConfiguration": { "$ref": "#/$defs/jsonObject" },
             "outputSchema": { "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/jsonSchema" },
             "resolvedAt": { "$ref": "#/$defs/timestamp" }
+          },
+          "dependentRequired": {
+            "modelSelectionRef": ["defaultModelRef", "modelSelectionDecisionId"],
+            "modelSelectionDecisionId": ["modelSelectionRef", "defaultModelRef"]
           },
           "additionalProperties": true
         }
