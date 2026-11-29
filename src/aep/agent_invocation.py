@@ -303,6 +303,10 @@ def invoke_agent(
             "failure": failure,
             **_budget_changes(budget_reservation, budget_charge),
         }
+        if error.completed_response is not None:
+            failed_model_changes.update(_completed_accounting(error.completed_response))
+            failed_model_changes["latencyMs"] = error.completed_response.latency_ms
+            failed_model_changes["schemaValidation"] = "FAILED"
         failed_model = store.update_status(
             model_invocation_id,
             "FAILED",
@@ -318,6 +322,8 @@ def invoke_agent(
             "failure": failure,
             **_budget_changes(budget_reservation, budget_charge),
         }
+        if error.completed_response is not None:
+            failed_agent_changes.update(_completed_accounting(error.completed_response))
         failed_agent = store.update_status(
             invocation_id,
             "FAILED",
@@ -484,6 +490,16 @@ def _budget_changes(
     return changes
 
 
+def _completed_accounting(response: ModelResponse) -> dict[str, Any]:
+    changes = {
+        "tokenUsage": response.usage.as_record(),
+        "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
+    }
+    if response.cost is not None:
+        changes["cost"] = response.cost
+    return changes
+
+
 def _record_failed_budget_charge(
     budget: TaskBudget | None,
     error: ModelInvocationError,
@@ -492,6 +508,18 @@ def _record_failed_budget_charge(
     if budget is None:
         return None
     attempt_count = _attempt_count(error.provider_metadata)
+    if error.completed_response is not None:
+        response = error.completed_response
+        return budget.record(
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            latency_ms=response.latency_ms,
+            cost=response.cost,
+            cost_status=response.cost_source,
+            invocation_count=attempt_count,
+            unreconciled_dispatched_attempts=max(0, attempt_count - 1),
+            timestamp=completed_at,
+        )
     return budget.record(
         input_tokens=0,
         output_tokens=0,

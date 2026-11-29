@@ -287,7 +287,7 @@ def resolve_agent(
         if selection["outputTokens"] is not None:
             record["modelConfiguration"]["tokenLimit"] = selection["outputTokens"]
     for field in ("providerRouting", "capabilities", "pricing"):
-        if field in model_spec:
+        if model_spec.get(field):
             record["modelConfiguration"][field] = deepcopy(dict(model_spec[field]))
     _validate_runtime_record(record)
     return ResolvedAgent.from_mapping(record)

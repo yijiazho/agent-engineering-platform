@@ -429,3 +429,125 @@ def test_deployment_discovers_openrouter_credentials_after_verifying_checkout(tm
     environment["AEP_OPENROUTER_API_KEY_FILE"] = environment.pop("AEP_OPENAI_API_KEY_FILE")
     result = verify_dogfood_environment(environment)
     assert result["modelProvider"] == "openrouter" and result["status"] == "READY"
+
+
+def router_only_bundle():
+    def change(values):
+        for ref, value in values.items():
+            if ref.kind == "Model":
+                value["spec"].update(provider="openrouter", model=SLUG, providerRouting={"endpoint": "openai"})
+    return resources(change=change)
+
+
+@pytest.mark.parametrize("replace_transport", [False, True])
+def test_replay_throttle_is_retained_when_original_registry_is_restored(tmp_path, replace_transport):
+    secret = tmp_path / "credential"
+    secret.write_text(KEY)
+    environment = {"AEP_OPENROUTER_API_KEY_FILE": str(secret), "AEP_STATE_ROOT": str(tmp_path / "state")}
+    bundle = router_only_bundle()
+    normal_transport = ScriptedTransport([response(), response()])
+    original = model_adapter_registry_from_environment(bundle, environ=environment,
+        transports={"openrouter": normal_transport})
+    original.invoke(request(timeout_ms=1000))  # Restore/checkpoint the original coordinator first.
+    throttled = response(429, {"error": {"code": 429}}, {"Retry-After": "60"})
+    if replace_transport:
+        replay_transport = ScriptedTransport([throttled])
+        transports = {"openrouter": replay_transport}
+    else:
+        normal_transport.outcomes.insert(0, throttled)
+        replay_transport = normal_transport
+        transports = None
+    replay = model_adapter_registry_from_environment(bundle, environ=environment,
+        transports=transports, previous=original)
+    with pytest.raises(ModelInvocationError) as replay_error:
+        replay.invoke(request(timeout_ms=1000))
+    assert replay_error.value.code == "rate_limit"
+    calls = len(normal_transport.requests)
+    with pytest.raises(ModelInvocationError) as normal_error:
+        original.invoke(request(timeout_ms=1000))
+    assert normal_error.value.code == "rate_limit_deferred"
+    assert normal_error.value.provider_metadata["attemptCount"] == 0
+    assert len(normal_transport.requests) == calls
+    assert len(replay_transport.requests) == (1 if replace_transport else 2)
+
+
+@pytest.mark.parametrize("changed", ["credential", "endpoint", "state_root"])
+def test_replay_does_not_share_quota_with_a_different_runtime_scope(tmp_path, changed):
+    secret = tmp_path / "credential"
+    secret.write_text(KEY)
+    environment = {"AEP_OPENROUTER_API_KEY_FILE": str(secret), "AEP_STATE_ROOT": str(tmp_path / "state")}
+    bundle = router_only_bundle()
+    original = model_adapter_registry_from_environment(bundle, environ=environment,
+        transports={"openrouter": ScriptedTransport([response(429, {}, {"Retry-After": "60"})])})
+    with pytest.raises(ModelInvocationError):
+        original.invoke(request(timeout_ms=1000))
+    changed_environment = dict(environment)
+    if changed == "credential":
+        secret.write_text(KEY + "-rotated")
+    elif changed == "endpoint":
+        changed_environment["AEP_OPENROUTER_API_URL"] = "https://other.example/api/v1"
+    else:
+        changed_environment["AEP_STATE_ROOT"] = str(tmp_path / "other-state")
+    transport = ScriptedTransport([response()])
+    fresh = model_adapter_registry_from_environment(bundle, environ=changed_environment,
+        transports={"openrouter": transport}, previous=original)
+    assert fresh.invoke(request(timeout_ms=1000)).output == {"answer": 42}
+    assert transport.requests[0]["url"] == changed_environment.get("AEP_OPENROUTER_API_URL", "https://openrouter.ai/api/v1") + "/responses"
+
+
+@pytest.mark.parametrize("unknown_prior_attempt", [False, True])
+@pytest.mark.parametrize("invalid_json", [False, True])
+def test_invalid_output_preserves_accounting_and_reconciles_monetary_budget(unknown_prior_attempt, invalid_json):
+    from aep.execution_budgets import TaskBudgetManager
+    from aep.model_invocation import ModelResponse, ModelUsage
+    from test_analyze_issue import (resource_collection, setup_handler, TASK_EXECUTION_ID,
+        WORKFLOW_ID, TIMESTAMP)
+
+    schema = {"type": "object", "additionalProperties": False, "required": ["summary"],
+              "properties": {"summary": {"type": "string"}}}
+    bundle, task = resource_collection(schema, workflow_budget={"maxCostUsd": 1, "maxModelInvocations": 5},
+        model_pricing=PRICE, model_retry_policy={"maxAttempts": 3}, model_token_limit=100)
+    model_resource = bundle.by_kind("Model")[0]
+    model_resource.data["spec"].update(provider="openrouter", model=SLUG,
+        providerRouting={"endpoint": "openai"}, capabilities={"structuredOutput": True})
+    # This valid JSON does not satisfy AnalyzeIssue's output schema, but its
+    # provider usage and exact cost are independently valid accounting evidence.
+    body = document()
+    if invalid_json:
+        body["output"][0]["content"][0]["text"] = "invalid JSON"
+    outcomes = ([response(503, {})] if unknown_prior_attempt else []) + [response(document=body)]
+    router, transport, _ = adapter(outcomes)
+    store, handler, task, _ = setup_handler(
+        ModelResponse(output={}, usage=ModelUsage(0, 0), latency_ms=0),
+        resource_set=(bundle, task), adapter=router)
+    result = handler.execute(task, store.get(TASK_EXECUTION_ID))
+    assert not result.succeeded
+    task_record = store.get(TASK_EXECUTION_ID)
+    agent_record = store.get(task_record["agentInvocationIds"][0])
+    model_record = store.get(agent_record["modelInvocationIds"][0])
+    for record in (agent_record, model_record):
+        assert record["status"] == "FAILED"
+        assert record["tokenUsage"] == {"input": 20, "output": 10}
+        assert record["cost"] == 0.00014 and record["costSource"] == "EXACT"
+        assert "output" not in record
+        assert record["budgetCharge"]["costStatus"] == "EXACT"
+        assert record["budgetCharge"]["unreconciledDispatchedAttempts"] == int(unknown_prior_attempt)
+    assert model_record["schemaValidation"] == "FAILED"
+    assert model_record["providerMetadata"]["errorCode"] == ("malformed_response" if invalid_json else "invalid_structured_output")
+    assert len(transport.requests) == 1 + int(unknown_prior_attempt)
+    workflow = store.get(WORKFLOW_ID)
+    consumption = workflow["budgetConsumption"]["workflow"]
+    assert consumption["inputTokens"] == 20 and consumption["outputTokens"] == 10
+    assert consumption["costUsd"] == 0.00014
+    if unknown_prior_attempt:
+        assert consumption["blockedReason"] == "BUDGET_COST_UNAVAILABLE"
+    else:
+        assert consumption["blockedReason"] is None
+        assert consumption["reservedModelInvocations"] == 0
+        assert consumption["reservedCostUsd"] == 0
+        budget = TaskBudgetManager(store, bundle, lambda: TIMESTAMP).prepare(
+            workflow_execution=workflow, task_execution=task_record, task=task,
+            agent=bundle.by_kind("Agent")[0], model=model_resource)
+        assert budget.preflight(estimated_input_tokens=20, configured_output_token_limit=100,
+            configured_provider_attempts=1, timestamp=TIMESTAMP) is not None
+        budget.release()

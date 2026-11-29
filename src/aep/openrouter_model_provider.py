@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -59,12 +59,13 @@ class OpenRouterProviderConfig:
             raise ModelProviderConfigurationError("OpenRouter API URL must be a clean HTTPS base URL")
 
 
-def _error(code: str, *, recoverable: bool = False, metadata: Mapping[str, Any] | None = None) -> ModelInvocationError:
+def _error(code: str, *, recoverable: bool = False, metadata: Mapping[str, Any] | None = None,
+           completed_response: ModelResponse | None = None) -> ModelInvocationError:
     # Provider bodies, schema contents, and parameter values never enter errors.
     return ModelInvocationError(
         f"OpenRouter model request failed: {code}",
         classification=ModelErrorClass.RECOVERABLE if recoverable else ModelErrorClass.PERMANENT,
-        code=code, provider_metadata=metadata,
+        code=code, provider_metadata=metadata, completed_response=completed_response,
     )
 
 
@@ -165,13 +166,6 @@ class OpenRouterModelAdapter(BoundedResponsesAdapter):
                 if not _non_negative_int(count) or count > total:
                     raise _error("malformed_usage")
                 details[output_name] = count
-        output = _structured_output(document)
-        try:
-            errors = Draft202012Validator(request.input["outputSchema"], format_checker=FormatChecker()).iter_errors(output)
-            if next(errors, None) is not None:
-                raise _error("invalid_structured_output")
-        except (RecursionError, TypeError, ValueError):
-            raise _error("invalid_structured_output") from None
         reported_model = document.get("model")
         if reported_model is not None and (not isinstance(reported_model, str) or not _REPORTED_MODEL.fullmatch(reported_model)):
             raise _error("malformed_response")
@@ -198,8 +192,20 @@ class OpenRouterModelAdapter(BoundedResponsesAdapter):
         pricing = config.pricing if reported_model in (None, config.model) else {}
         cost, fidelity = _cost(usage, pricing)
         metadata["costSource"] = fidelity
-        return ModelResponse(output=output, usage=ModelUsage(usage["input_tokens"], usage["output_tokens"]),
+        completed = ModelResponse(output=None, usage=ModelUsage(usage["input_tokens"], usage["output_tokens"]),
             latency_ms=max(0, latency_ms), provider_metadata=metadata, cost=cost, cost_source=fidelity)
+        try:
+            output = _structured_output(document)
+        except ModelInvocationError as error:
+            raise _error(error.code, metadata=metadata, completed_response=completed) from None
+        try:
+            completed = replace(completed, output=output)
+            errors = Draft202012Validator(request.input["outputSchema"], format_checker=FormatChecker()).iter_errors(output)
+            if next(errors, None) is not None:
+                raise _error("invalid_structured_output", metadata=metadata, completed_response=completed)
+        except (RecursionError, TypeError, ValueError):
+            raise _error("invalid_structured_output", metadata=metadata, completed_response=completed) from None
+        return completed
 
 
 def _document(body: bytes) -> Mapping[str, Any] | None:

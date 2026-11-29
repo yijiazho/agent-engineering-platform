@@ -182,6 +182,23 @@ python -m pytest tests/test_openrouter_model_provider.py tests/test_openai_model
 The tests use scripted transports. A live OpenRouter call is not required or
 claimed by this implementation.
 
+## Replay And Failed-Output Accounting
+
+Replay composition reuses a provider adapter when its credentials, API base,
+and durable quota root match the original runtime. A replacement transport
+shares the same coordinator pool and lock. Model, inference-endpoint, and quota
+keys still isolate individual scopes. Restoring the original registry therefore
+retains replay reservations and `Retry-After` throttles; changed credentials,
+API bases, or state roots do not borrow that state.
+
+A completed response can have valid billing evidence and invalid cognitive
+output. `ModelInvocationError.completed_response` carries the independently
+validated usage, cost, and safe metadata through this failure path. The
+invocation remains failed, invalid output is not published, and accounting is
+persisted and reconciled rather than reclassified as unavailable. Earlier retry
+attempts without reliable usage remain reserved and can still block monetary
+work. Correct accounting for the final response never clears those unknowns.
+
 ## API References
 
 Reviewed on 2026-11-28:

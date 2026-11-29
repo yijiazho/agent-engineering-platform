@@ -230,11 +230,15 @@ class ModelInvocationError(Exception):
         classification: ModelErrorClass,
         code: str,
         provider_metadata: Mapping[str, Any] | None = None,
+        completed_response: ModelResponse | None = None,
     ) -> None:
         super().__init__(message)
         self.classification = classification
         self.code = code
         self.provider_metadata = _mapping(provider_metadata or {})
+        # A provider can complete and report reliable accounting while its
+        # cognitive output still fails validation. This is not a success result.
+        self.completed_response = completed_response
 
     @property
     def recoverable(self) -> bool:

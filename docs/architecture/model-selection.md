@@ -92,6 +92,9 @@ ModelInvocation exists. Standalone callers may inspect the detached decision
 without a store. A successful ResolvedAgent retains the selected `modelRef`,
 declared `defaultModelRef`, `modelSelectionRef`, `modelSelectionDecisionId`, and
 selected effective model configuration. Existing consumers keep using `modelRef`.
+Empty optional capability mappings are omitted from the effective configuration,
+consistently with `ModelConfiguration.as_record()`; they do not invalidate a
+legacy static Model. The declared Resource snapshot is preserved unchanged.
 
 Decisions record ordered candidates, scope constraints, effective constraints,
 input/output requirements, first rejection reason per evaluated candidate,

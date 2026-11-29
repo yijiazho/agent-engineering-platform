@@ -296,6 +296,9 @@ def test_replay_runner_resolves_pinned_inputs_before_dispatch(
     runner._resource_lock = RLock()
     runner._store = store
     runner._resources = resources
+    from aep.model_providers import ModelAdapterRegistry
+    original_registry = ModelAdapterRegistry({})
+    runner._model = original_registry
     runner._state_root = tmp_path / "state"
     runner._environment = {"AEP_REPOSITORY_OWNER": "octo", "AEP_REPOSITORY_NAME": "repo",
                            "AEP_REPOSITORY_DEFAULT_BRANCH": "main"}
@@ -307,6 +310,11 @@ def test_replay_runner_resolves_pinned_inputs_before_dispatch(
         def load(self):
             return resources
     monkeypatch.setattr("aep.dogfood_runtime.ResourceLoader", FakeLoader)
+    def compose_replay(collection, *, environ, previous):
+        assert previous is original_registry
+        captured["previous_registry"] = previous
+        return previous
+    monkeypatch.setattr("aep.dogfood_runtime.model_adapter_registry_from_environment", compose_replay)
     monkeypatch.setattr(
         "aep.dogfood_runtime.resolve_workflow_for_event",
         lambda event, collection: SimpleNamespace(workflow_ref=workflow_ref),
@@ -316,6 +324,8 @@ def test_replay_runner_resolves_pinned_inputs_before_dispatch(
     replay_id = runner.replay(source_id, context_mode=context_mode, allow_context_change=allow_context_change)
 
     assert replay_id != source_id
+    assert captured["previous_registry"] is original_registry
+    assert runner._model is original_registry
     assert captured["checkout_request"].base_revision == revision
     dispatch = captured["dispatch"]
     assert dispatch["event"] == event_record

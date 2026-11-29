@@ -381,6 +381,22 @@ class BoundedResponsesAdapter(ModelAdapter):
 
         return {"status": "READY", "provider": self.provider, "apiUrl": self._config.api_url}
 
+    def matches_runtime_scope(self, other: "BoundedResponsesAdapter") -> bool:
+        """Allow replay to retain live quota state for the same trusted scope."""
+        return (
+            type(self) is type(other)
+            and self._config == other._config
+            and self._coordinator_state_root == other._coordinator_state_root
+        )
+
+    def share_admission_state(self, other: "BoundedResponsesAdapter") -> None:
+        """Keep one coordinator pool even when replay replaces the transport."""
+        if not self.matches_runtime_scope(other):
+            raise ValueError("provider admission scopes do not match")
+        self._coordinators = other._coordinators
+        self._coordinators_lock = other._coordinators_lock
+        self._coordinator = other._coordinator
+
     def _coordinator_state_key(self, key: tuple[Any, ...]) -> str:
         return json.dumps(key, separators=(",", ":"))
 
@@ -579,6 +595,7 @@ class BoundedResponsesAdapter(ModelAdapter):
                     str(failure),
                     classification=failure.classification,
                     code=failure.code,
+                    completed_response=failure.completed_response,
                     provider_metadata={
                         **dict(failure.provider_metadata),
                         "provider": self.provider,
@@ -636,6 +653,7 @@ class BoundedResponsesAdapter(ModelAdapter):
                     str(failure),
                     classification=failure.classification,
                     code=failure.code,
+                    completed_response=failure.completed_response,
                     provider_metadata={
                         **dict(failure.provider_metadata),
                         "provider": self.provider,

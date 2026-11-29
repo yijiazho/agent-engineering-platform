@@ -460,7 +460,9 @@ class DogfoodWorkflowRunner:
             validate_selection_resources(self._resources)
             validate_selection_providers(self._resources, SUPPORTED_MODEL_PROVIDERS)
             if isinstance(original_model, ModelAdapterRegistry):
-                self._model = model_adapter_registry_from_environment(self._resources, environ=self._environment)
+                self._model = model_adapter_registry_from_environment(
+                    self._resources, environ=self._environment, previous=original_model
+                )
             for reference in replay["replayProvenance"]["resourceRefs"]:
                 if self._resources.get(ResourceRef.from_mapping(reference)) is None:
                     raise ReplayError(

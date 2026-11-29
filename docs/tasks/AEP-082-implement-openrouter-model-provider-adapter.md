@@ -114,6 +114,12 @@ response, disables hidden routing, normalizes actual identities, usage, optional
 cached/reasoning details, USD cost fidelity, and stable failures. Safe rate-limit
 evidence includes numeric and HTTP-date retry hints. Cost fidelity persists even
 without an execution budget, with unavailable cost omitted rather than zeroed.
+Valid accounting on a completed response survives output-validation failure via
+`ModelInvocationError.completed_response`; failed invocations retain usage and
+cost while earlier unknown retry attempts remain conservatively reserved.
+Compatible replay adapters retain shared quota coordinators when the original
+registry is restored. Empty capability mappings normalize consistently on the
+static Model path.
 
 Credential-free tests cover request enforcement, identities, costs, failure
 mapping, retry/deadline bounds, quota isolation, two provider invocations in one
