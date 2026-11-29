@@ -34,6 +34,14 @@ for configuration, supported syntax, limits, and provenance.
 * Tools are non-model external capabilities governed by policy.
 * GeneratedArtifacts are runtime outputs, not declarative Resources.
 
+Agents can opt into a versioned `ModelSelectionPolicy` under
+`.ai/model-selection/`. Selection evaluates Model candidates in authored order,
+intersects scope restrictions, and records immutable decisions before dispatch.
+Static `modelRef` behavior remains supported. See
+[deterministic model selection](docs/architecture/model-selection.md) for
+configuration, pricing, evidence, and replay semantics. Budget-aware candidate
+admission and OpenRouter support are follow-up tasks.
+
 ## Repository Layout
 
 ```text

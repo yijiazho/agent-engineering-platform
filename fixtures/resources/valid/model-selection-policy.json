@@ -1,0 +1,24 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "ModelSelectionPolicy",
+  "metadata": {
+    "name": "coding",
+    "version": "1.0.0"
+  },
+  "spec": {
+    "strategy": "DECLARED_ORDER",
+    "candidates": [
+      {
+        "kind": "Model",
+        "name": "preferred",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Model",
+        "name": "default-reasoning",
+        "version": "1.0.0"
+      }
+    ],
+    "constraints": {}
+  }
+}

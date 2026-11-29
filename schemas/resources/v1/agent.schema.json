@@ -16,9 +16,11 @@
       "properties": {
         "role": { "type": "string", "minLength": 1 },
         "promptRef": { "$ref": "./resource-definitions.schema.json#/$defs/promptRef" },
+        "modelSelectionRef": {"$ref": "./resource-definitions.schema.json#/$defs/modelSelectionRef"},
         "modelRef": { "$ref": "./resource-definitions.schema.json#/$defs/modelRef" },
         "toolRefs": { "$ref": "./resource-definitions.schema.json#/$defs/toolRefList" },
         "policyRefs": { "$ref": "./resource-definitions.schema.json#/$defs/policyRefList" },
+        "modelSelectionConstraints": {"$ref": "./resource-definitions.schema.json#/$defs/modelSelectionConstraints"},
         "budget": { "$ref": "./resource-definitions.schema.json#/$defs/executionBudget" },
         "outputSchema": { "$ref": "./resource-definitions.schema.json#/$defs/jsonSchema" }
       }

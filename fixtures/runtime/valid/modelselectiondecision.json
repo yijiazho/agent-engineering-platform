@@ -1,0 +1,144 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "ModelSelectionDecision",
+  "id": "modelselectiondecision-f4c00ee0cfcbecbb90c556c8",
+  "traceId": "trace-agent-resolver-123",
+  "createdAt": "2026-11-27T12:00:00Z",
+  "updatedAt": "2026-11-27T12:00:00Z",
+  "completedAt": "2026-11-27T12:00:00Z",
+  "taskExecutionId": "taskexecution-123456789abc",
+  "provenance": {
+    "actor": "model-selector",
+    "workflowExecutionId": "workflowexecution-123456789abc",
+    "taskExecutionId": "taskexecution-123456789abc",
+    "resourceRefs": [
+      {
+        "kind": "Task",
+        "name": "analyze-issue",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Agent",
+        "name": "issue-analyzer",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "ModelSelectionPolicy",
+        "name": "coding",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Model",
+        "name": "preferred",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Model",
+        "name": "default-reasoning",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "taskRef": {
+    "kind": "Task",
+    "name": "analyze-issue",
+    "version": "1.0.0"
+  },
+  "agentRef": {
+    "kind": "Agent",
+    "name": "issue-analyzer",
+    "version": "1.0.0"
+  },
+  "policyRef": {
+    "kind": "ModelSelectionPolicy",
+    "name": "coding",
+    "version": "1.0.0"
+  },
+  "defaultModelRef": {
+    "kind": "Model",
+    "name": "default-reasoning",
+    "version": "1.0.0"
+  },
+  "candidates": [
+    {
+      "kind": "Model",
+      "name": "preferred",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "Model",
+      "name": "default-reasoning",
+      "version": "1.0.0"
+    }
+  ],
+  "constraints": {},
+  "constraintScopes": [
+    {
+      "scope": "Policy",
+      "constraints": {}
+    },
+    {
+      "scope": "Task",
+      "constraints": {}
+    },
+    {
+      "scope": "Agent",
+      "constraints": {}
+    },
+    {
+      "scope": "Execution",
+      "constraints": {}
+    }
+  ],
+  "rejectedCandidates": [],
+  "selectedModelRef": {
+    "kind": "Model",
+    "name": "preferred",
+    "version": "1.0.0"
+  },
+  "selectedModelSnapshot": {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Model",
+    "metadata": {
+      "name": "preferred",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "provider": "openai",
+      "model": "preferred-slug",
+      "tokenLimit": 100,
+      "capabilities": {
+        "contextWindow": 1000,
+        "maxOutputTokens": 500,
+        "structuredOutput": true,
+        "reasoning": true
+      },
+      "pricing": {
+        "inputPerMillionTokens": 1,
+        "outputPerMillionTokens": 2,
+        "currency": "USD",
+        "source": "reviewed-prices-v1",
+        "effectiveAt": "2026-11-27T12:00:00Z"
+      }
+    }
+  },
+  "pricingIdentity": {
+    "modelRef": {
+      "kind": "Model",
+      "name": "preferred",
+      "version": "1.0.0"
+    },
+    "pricing": {
+      "inputPerMillionTokens": 1,
+      "outputPerMillionTokens": 2,
+      "currency": "USD",
+      "source": "reviewed-prices-v1",
+      "effectiveAt": "2026-11-27T12:00:00Z"
+    }
+  },
+  "budgetFallback": "DENY",
+  "inputTokens": null,
+  "outputTokens": 100,
+  "selectionReason": "DECLARED_ORDER",
+  "status": "SUCCEEDED"
+}

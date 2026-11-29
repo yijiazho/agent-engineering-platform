@@ -176,6 +176,7 @@
           "minimum": 1,
           "maximum": 1000000
         },
+        "modelSelectionConstraints": {"$ref": "./resource-definitions.schema.json#/$defs/modelSelectionConstraints"},
         "budget": { "$ref": "./resource-definitions.schema.json#/$defs/executionBudget" },
         "planningPredicates": {
           "type": "array",

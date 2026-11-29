@@ -361,6 +361,9 @@ class DogfoodWorkflowRunner:
             repository_root,
             schema_root=Path(self._required("AEP_RESOURCE_SCHEMA_ROOT")),
         ).load()
+        from aep.model_selection import validate_selection_providers
+
+        validate_selection_providers(self._resources, ("openai",))
         self._store = DurableJsonRuntimeObjectStore(
             state_file or self._state_root / "runtime" / "objects.json"
         )
@@ -453,6 +456,10 @@ class DogfoodWorkflowRunner:
                 original_resources,
                 replay["replayProvenance"],
             )
+            from aep.model_selection import validate_selection_providers, validate_selection_resources
+
+            validate_selection_resources(self._resources)
+            validate_selection_providers(self._resources, ("openai",))
             for reference in replay["replayProvenance"]["resourceRefs"]:
                 if self._resources.get(ResourceRef.from_mapping(reference)) is None:
                     raise ReplayError(

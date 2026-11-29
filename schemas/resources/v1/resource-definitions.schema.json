@@ -3,6 +3,77 @@
   "$id": "https://aep.dev/schemas/resources/v1/resource-definitions.schema.json",
   "title": "AEP resource schema definitions",
   "$defs": {
+    "modelSelectionConstraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requiredCapabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "structuredOutput",
+              "toolCalling",
+              "reasoning"
+            ]
+          }
+        },
+        "minContextWindow": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxInputTokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxCostUsd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "allowedProviders": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "openai",
+              "anthropic",
+              "google",
+              "local"
+            ]
+          }
+        },
+        "deniedProviders": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "openai",
+              "anthropic",
+              "google",
+              "local"
+            ]
+          }
+        }
+      }
+    },
+    "modelSelectionRef": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/resourceRef"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "ModelSelectionPolicy"
+            }
+          }
+        }
+      ]
+    },
     "apiVersion": {
       "type": "string",
       "const": "aep.dev/v1alpha1"
@@ -16,6 +87,7 @@
         "Agent",
         "Prompt",
         "Model",
+        "ModelSelectionPolicy",
         "Tool",
         "KnowledgeBase",
         "Policy",

@@ -34,6 +34,7 @@ The initial runtime object model includes:
 * TaskExecution
 * ContextPackage
 * ResolvedAgent
+* ModelSelectionDecision
 * AgentInvocation
 * ModelInvocation
 * SemanticIndexBuild
@@ -283,6 +284,19 @@ resolvedAt:
 The Agent Resolver owns no durable state.
 
 There is no standalone Agent Runtime service.
+
+---
+
+# ModelSelectionDecision
+
+ModelSelectionDecision records deterministic selection for a TaskExecution
+attempt. It binds the versioned ModelSelectionPolicy, ordered candidates,
+effective constraints, rejected candidates, selected Model and pricing
+snapshots, and optional budget snapshot before ModelInvocation creation.
+Terminal decisions are immutable. ResolvedAgent links the decision and retains
+both selected and declared default Model references. Replay reuses the recorded
+choice with source lineage; explicit overrides create new evidence. See
+[Deterministic Model Selection](../architecture/model-selection.md).
 
 ---
 

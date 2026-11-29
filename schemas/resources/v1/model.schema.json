@@ -23,6 +23,17 @@
           }
         },
         "tokenLimit": { "type": "integer", "minimum": 1 },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "contextWindow": { "type": "integer", "minimum": 1 },
+            "maxOutputTokens": { "type": "integer", "minimum": 1 },
+            "structuredOutput": { "type": "boolean" },
+            "toolCalling": { "type": "boolean" },
+            "reasoning": { "type": "boolean" }
+          }
+        },
         "pricing": { "$ref": "./resource-definitions.schema.json#/$defs/modelPricing" },
         "timeoutMs": { "$ref": "./resource-definitions.schema.json#/$defs/durationMs" },
         "retryPolicy": { "$ref": "./resource-definitions.schema.json#/$defs/retryPolicy" },

@@ -25,6 +25,7 @@ RESOURCE_DIRECTORIES: dict[str, tuple[str, ...]] = {
     "Agent": ("agents",),
     "Prompt": ("prompts",),
     "Model": ("models",),
+    "ModelSelectionPolicy": ("model-selection",),
     "Tool": ("tools",),
     "KnowledgeBase": ("knowledge", "knowledgebases"),
     "Policy": ("policies",),
@@ -46,6 +47,7 @@ KIND_ORDER = {
     "Evaluation": 9,
     "Event": 10,
     "EvaluationSuite": 11,
+    "ModelSelectionPolicy": 12,
 }
 
 
@@ -175,9 +177,7 @@ class ResourceLoader:
 
         for agent in (item for item in resources if item.kind == "Agent"):
             agent_spec = agent.data["spec"]
-            model_ref = ResourceRef.from_mapping(agent_spec["modelRef"])
-            model = index.get(model_ref)
-            if model is None or model.data["spec"].get("provider") != "openai":
+            if not _agent_has_openai_candidate(agent_spec, index):
                 continue
             if "outputSchema" in agent_spec:
                 _validate_openai_output_schema(
@@ -185,6 +185,15 @@ class ResourceLoader:
                 )
 
         _validate_execution_budget_hierarchy(index, resources)
+
+        from aep.model_selection import ModelSelectionError, validate_selection_resources
+
+        try:
+            validate_selection_resources(
+                ResourceCollection(resources[0], tuple(resources)), validators=self._validators
+            )
+        except ModelSelectionError as error:
+            raise ResourceValidationError(str(error)) from error
 
         for task in (item for item in resources if item.kind == "Task"):
             task_spec = task.data["spec"]
@@ -195,8 +204,7 @@ class ResourceLoader:
             if agent is None:
                 continue
             agent_spec = agent.data["spec"]
-            model = index.get(ResourceRef.from_mapping(agent_spec["modelRef"]))
-            if model is None or model.data["spec"].get("provider") != "openai":
+            if not _agent_has_openai_candidate(agent_spec, index):
                 continue
             if "outputSchema" not in agent_spec:
                 _validate_openai_output_schema(
@@ -262,6 +270,20 @@ class ResourceLoader:
 
 def load_resources(repo_root: Path | str) -> ResourceCollection:
     return ResourceLoader(repo_root).load()
+
+
+def _agent_has_openai_candidate(
+    agent_spec: dict[str, Any], index: dict[ResourceRef, Resource]
+) -> bool:
+    refs = [agent_spec["modelRef"]]
+    selection_ref = agent_spec.get("modelSelectionRef")
+    if selection_ref is not None:
+        policy = index[ResourceRef.from_mapping(selection_ref)]
+        refs = policy.data["spec"]["candidates"]
+    return any(
+        index[ResourceRef.from_mapping(ref)].data["spec"]["provider"] == "openai"
+        for ref in refs
+    )
 
 
 def _validate_execution_budget_hierarchy(

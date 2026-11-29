@@ -114,6 +114,9 @@ class AnalyzeIssueTaskHandler:
                 self._resources,
                 correlation=_correlation(task_execution),
                 resolved_at=self._timestamp(),
+                store=self._runtime_store,
+                workflow_execution=workflow,
+                input_tokens=context_package.get("tokenCount"),
             )
             resolved_record = resolved_agent.as_dict()
             saved_agent = self._runtime_store.create(
@@ -140,7 +143,7 @@ class AnalyzeIssueTaskHandler:
             model = self._require_resource(
                 ResourceRef.from_mapping(dict(saved_agent["modelRef"])), "Model"
             )
-            model_configuration = _model_configuration(model)
+            model_configuration = _model_configuration(model, saved_agent)
             budget = self._budget_manager.prepare(
                 workflow_execution=workflow,
                 task_execution=task_execution,
@@ -669,14 +672,19 @@ def _spec(resource: Resource) -> JsonMapping:
     return value
 
 
-def _model_configuration(model: Resource) -> ModelConfiguration:
+def _model_configuration(
+    model: Resource, resolved_agent: JsonMapping | None = None
+) -> ModelConfiguration:
     spec = _spec(model)
     return ModelConfiguration(
         model_ref=_ref_record(model.ref),
         provider=str(spec.get("provider", "")),
         model=str(spec.get("model", "")),
         parameters=dict(spec.get("parameters", {})),
-        token_limit=spec.get("tokenLimit"),
+        token_limit=(
+            resolved_agent["modelConfiguration"].get("tokenLimit")
+            if resolved_agent is not None else spec.get("tokenLimit")
+        ),
         timeout_ms=spec.get("timeoutMs"),
         retry_policy=dict(spec.get("retryPolicy", {})),
         rate_limit_policy=dict(spec.get("rateLimitPolicy", {})),

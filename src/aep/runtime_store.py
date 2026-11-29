@@ -34,7 +34,7 @@ KIND_WRITE_ONCE_FIELDS: Final = {
         "contextPackageId", "resolvedAgentId", "terminalEvidence",
         "dispatchState", "dispatchOwnerId", "executionBudget",
     }),
-    "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget"}),
+    "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget", "modelSelectionConstraints"}),
 }
 STATUS_MANAGED_FIELDS: Final = frozenset({"status", "updatedAt", "completedAt"})
 

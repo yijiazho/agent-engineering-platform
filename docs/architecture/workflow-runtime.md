@@ -277,7 +277,12 @@ An unconditional pre-execution policy denial makes a configured Tool invalid at
 resolution time; conditional and approval rules remain attached for evaluation
 with the execution-time policy input.
 
-The Agent Resolver owns no durable state.
+The Agent Resolver owns no storage service. For Agents with
+`modelSelectionRef`, the caller supplies its runtime store so resolution can
+persist an immutable ModelSelectionDecision before invocation. The selected
+`modelRef` remains the effective Model; `defaultModelRef` retains the declared
+default. Scope intersection, candidate priority, pricing, rejection evidence,
+and replay rules are defined in [Deterministic Model Selection](model-selection.md).
 
 ---
 

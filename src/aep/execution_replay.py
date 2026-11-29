@@ -21,9 +21,9 @@ class ReplayError(ValueError):
 
 _RESOURCE_KINDS = frozenset({
     "Workspace", "Workflow", "Task", "Agent", "Prompt", "Model", "Tool",
-    "KnowledgeBase", "Policy", "Evaluation", "Event",
+    "KnowledgeBase", "Policy", "Evaluation", "Event", "ModelSelectionPolicy",
 })
-_OVERRIDE_KINDS = frozenset({"Agent", "Prompt", "Model", "KnowledgeBase", "Evaluation", "Policy"})
+_OVERRIDE_KINDS = frozenset({"Agent", "Prompt", "Model", "KnowledgeBase", "Evaluation", "Policy", "ModelSelectionPolicy"})
 _SEMVER = re.compile(
     r"^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     r"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"
@@ -133,6 +133,7 @@ class ExecutionReplayService:
                 "publicationMode": "enabled" if publication else "disabled",
                 "newRuntimeEvidence": [],
                 "contextIdentities": context_identities,
+                "modelSelectionDecisions": _selection_decision_links(related),
             },
         })
         if "resolvedTaskPlan" in source:
@@ -143,6 +144,37 @@ class ExecutionReplayService:
             record, event, deterministic_key=f"execution-replay:{replay_id}"
         )
         return self._store.get(replay_id) or created
+
+
+def _selection_decision_links(related: Sequence[RuntimeObject]) -> list[dict[str, Any]]:
+    from aep.model_selection import ModelSelectionDecision, ModelSelectionError
+
+    # The latest Task attempt for a Resource is the source for replay of that
+    # Task. Store ordering is stable; terminal historical evidence is immutable.
+    links: dict[str, dict[str, Any]] = {}
+    by_id = {item["id"]: item for item in related}
+    for item in related:
+        if item.get("kind") != "ResolvedAgent" or not item.get("modelSelectionDecisionId"):
+            continue
+        recorded = by_id.get(item["modelSelectionDecisionId"])
+        if (
+            recorded is None
+            or recorded.get("kind") != "ModelSelectionDecision"
+            or recorded.get("taskExecutionId") != item.get("taskExecutionId")
+            or recorded.get("selectedModelRef") != item.get("modelRef")
+        ):
+            raise ReplayError("historical model selection decision is missing or mismatched")
+    for item in related:
+        if item.get("kind") != "ModelSelectionDecision":
+            continue
+        try:
+            decision = ModelSelectionDecision.from_mapping(item)
+        except ModelSelectionError as error:
+            raise ReplayError("historical model selection evidence is malformed") from error
+        task_ref = dict(decision["taskRef"])
+        key = str(sorted(task_ref.items()))
+        links[key] = {"taskRef": task_ref, "sourceDecisionId": decision["id"]}
+    return [links[key] for key in sorted(links)]
 
 
 def _validate_context_evidence(
@@ -220,7 +252,7 @@ def _collect_resource_refs(
             if not isinstance(item_refs, (list, tuple)):
                 raise ReplayError("historical runtime Resource references are malformed")
             candidates.extend(item_refs)
-        for field in ("taskRef", "agentRef", "promptRef", "modelRef", "toolRef", "evaluationRef", "policyRef"):
+        for field in ("taskRef", "agentRef", "promptRef", "modelRef", "toolRef", "evaluationRef", "policyRef", "modelSelectionRef", "defaultModelRef", "selectedModelRef"):
             if item.get(field) is not None:
                 candidates.append(item[field])
         for field in ("toolRefs", "policyRefs", "evaluationRefs"):
