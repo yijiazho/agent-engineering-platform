@@ -295,6 +295,7 @@ def invoke_agent(
             budget, error, completed_at
         )
         failed_model_changes: dict[str, Any] = {
+            "costSource": "UNAVAILABLE",
             "providerMetadata": {
                 **deepcopy(dict(error.provider_metadata)),
                 "errorCode": error.code,
@@ -312,6 +313,7 @@ def invoke_agent(
         _validate_runtime(failed_model, "ModelInvocation")
         _emit(lifecycle_logger, "ModelInvocationFailed", failed_model, completed_at)
         failed_agent_changes: dict[str, Any] = {
+            "costSource": "UNAVAILABLE",
             "modelInvocationIds": [model_invocation_id],
             "failure": failure,
             **_budget_changes(budget_reservation, budget_charge),
@@ -349,6 +351,7 @@ def invoke_agent(
                 "retryable": False,
             }
             failed_model_changes: dict[str, Any] = {
+                "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
                 "tokenUsage": response.usage.as_record(),
                 "latencyMs": response.latency_ms,
                 "providerMetadata": deepcopy(dict(response.provider_metadata)),
@@ -370,6 +373,7 @@ def invoke_agent(
             _validate_runtime(failed_model, "ModelInvocation")
             _emit(lifecycle_logger, "ModelInvocationFailed", failed_model, completed_at)
             failed_agent_changes: dict[str, Any] = {
+                "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
                 "modelInvocationIds": [model_invocation_id],
                 "outputSchemaValidation": "FAILED",
                 "tokenUsage": response.usage.as_record(),
@@ -392,6 +396,7 @@ def invoke_agent(
             raise AgentInvocationContractError(failure["message"]) from error
     validation = "FAILED" if validation_errors else "PASSED"
     model_changes: dict[str, Any] = {
+        "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
         "tokenUsage": response.usage.as_record(),
         "latencyMs": response.latency_ms,
         "providerMetadata": deepcopy(dict(response.provider_metadata)),
@@ -413,6 +418,7 @@ def invoke_agent(
     _emit(lifecycle_logger, "ModelInvocationCompleted", completed_model, completed_at)
 
     agent_changes: dict[str, Any] = {
+        "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
         "modelInvocationIds": [model_invocation_id],
         "outputSchemaValidation": validation,
         "tokenUsage": response.usage.as_record(),

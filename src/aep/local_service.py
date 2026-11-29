@@ -167,7 +167,8 @@ class LocalServiceRuntime:
     github_webhook_ingress: GitHubWebhookIngress | None = None
 
     @classmethod
-    def initialize(cls, config: LocalServiceConfig) -> "LocalServiceRuntime":
+    def load_verified_resources(cls, config: LocalServiceConfig) -> ResourceCollection:
+        """Verify checkout and load Resources without publishing readiness."""
         if config.service_name == "event-controller" and not config.github_webhook_secret:
             raise LocalServiceConfigurationError(
                 "event-controller requires a GitHub webhook secret"
@@ -185,8 +186,20 @@ class LocalServiceRuntime:
         ).load()
         if config.service_name in {"workflow-runtime", "agent-resolver"}:
             from aep.model_selection import validate_selection_providers
+            from aep.model_providers import SUPPORTED_MODEL_PROVIDERS
 
-            validate_selection_providers(resources, ("openai",))
+            validate_selection_providers(resources, SUPPORTED_MODEL_PROVIDERS)
+        return resources
+
+    @classmethod
+    def initialize(cls, config: LocalServiceConfig) -> "LocalServiceRuntime":
+        return cls._initialize_from_verified_resources(config, cls.load_verified_resources(config))
+
+    @classmethod
+    def _initialize_from_verified_resources(
+        cls, config: LocalServiceConfig, resources: ResourceCollection
+    ) -> "LocalServiceRuntime":
+        """Finish startup with the exact bundle from load_verified_resources."""
         workspace = resources.workspace
         repository = workspace.data["spec"]["repository"]
         expected = (

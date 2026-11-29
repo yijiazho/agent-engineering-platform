@@ -81,6 +81,13 @@ Create three distinct non-empty files outside Git and reference them from
 * the GitHub App PEM private key; and
 * the OpenAI API key described by [OpenAI Model Provider Operations](openai-model-provider.md).
 
+The base production bundle uses OpenAI. Custom versioned Resources can also
+reference OpenRouter; the optional `compose.openrouter.yaml` overlay mounts its
+additional credential for a combined deployment. See
+[OpenRouter Model Provider Operations](openrouter-model-provider.md) for the
+single-endpoint routing contract and configuration. Existing pilot gates still
+apply when the provider configuration changes.
+
 Restrict host ACLs to the deployment operator and container runtime. Compose
 mounts the webhook secret only into Event Controller, the App key only into
 Workflow Runtime and Tool Runtime, and the model key only into Workflow Runtime

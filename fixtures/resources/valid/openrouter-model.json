@@ -1,0 +1,19 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "openrouter-structured-example",
+    "version": "1.0.0",
+    "description": "Illustrative configuration; verify model and endpoint availability before operational use. Credentials remain in AEP_OPENROUTER_API_KEY_FILE."
+  },
+  "spec": {
+    "provider": "openrouter",
+    "model": "openai/gpt-4o-2024-08-06",
+    "providerRouting": {"endpoint": "openai"},
+    "capabilities": {"structuredOutput": true},
+    "tokenLimit": 4096,
+    "timeoutMs": 120000,
+    "retryPolicy": {"maxAttempts": 1, "backoffMs": 1000},
+    "rateLimitPolicy": {"requestsPerMinute": 2, "tokensPerMinute": 80000}
+  }
+}

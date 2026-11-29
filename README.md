@@ -39,8 +39,10 @@ Agents can opt into a versioned `ModelSelectionPolicy` under
 intersects scope restrictions, and records immutable decisions before dispatch.
 Static `modelRef` behavior remains supported. See
 [deterministic model selection](docs/architecture/model-selection.md) for
-configuration, pricing, evidence, and replay semantics. Budget-aware candidate
-admission and OpenRouter support are follow-up tasks.
+configuration, pricing, evidence, and replay semantics. The provider registry
+supports OpenAI and OpenRouter with separate credentials and bounded retries;
+see [OpenRouter operations](docs/operations/openrouter-model-provider.md).
+Budget-aware candidate admission remains a follow-up task.
 
 ## Repository Layout
 
@@ -576,6 +578,16 @@ provider throttle state before each delayed dispatch.
 See the [OpenAI Model provider operator guide](docs/operations/openai-model-provider.md)
 for supported configuration, safe evidence, and credential-free verification.
 
+The provider registry also supports `spec.provider: openrouter` through the
+Responses API. OpenRouter Models declare one `providerRouting.endpoint` and
+structured-output capability; routing fallback is disabled. Credentials come
+from `AEP_OPENROUTER_API_KEY_FILE`, and `AEP_OPENROUTER_API_URL` defaults to
+`https://openrouter.ai/api/v1`. Live composition requires credentials only for
+referenced providers and can dispatch both providers in one workflow. See the
+[OpenRouter operator guide](docs/operations/openrouter-model-provider.md) for
+request parameters, cost fidelity, failure mapping, and the optional self-hosting
+Compose overlay. The production Resource bundle remains OpenAI-backed.
+
 On self-hosting host bind mounts, Resource checkout verification uses the host
 checkout's configured line-ending normalization and read-only, lock-free Git
 probes with a bounded 60-second timeout. This avoids false dirty or transient
@@ -798,6 +810,7 @@ for bounded issue-to-PR and evaluation-suite examples.
 * [GitHub App Provider Operations](docs/operations/github-app.md)
 * [Approval Gate Operations](docs/operations/approval-gates.md)
 * [OpenAI Model Provider Operations](docs/operations/openai-model-provider.md)
+* [OpenRouter Model Provider Operations](docs/operations/openrouter-model-provider.md)
 * [Self-Hosting Dogfood Runbook](docs/operations/self-hosting-dogfood.md)
 * [macOS/Linux Host Operations](docs/operations/macos-linux-host.md)
 * [Validation Image Runbook](deploy/validation/README.md)

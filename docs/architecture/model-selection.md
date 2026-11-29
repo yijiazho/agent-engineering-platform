@@ -122,8 +122,9 @@ Well-formed but ineligible candidates remain valid policy entries.
 
 Composition validates all candidates reachable from Agents against configured
 adapter providers without constructing clients during Resource loading. The
-current live composition supports only `openai`; AEP-082 adds the provider
-registry and OpenRouter adapter.
+live composition supports `openai` and `openrouter` through a provider-keyed
+adapter registry. OpenRouter Models declare one inference endpoint with hidden
+fallback disabled; see [OpenRouter operations](../operations/openrouter-model-provider.md).
 
 ## Replay And Remaining Work
 

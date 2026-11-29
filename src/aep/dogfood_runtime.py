@@ -55,7 +55,7 @@ from aep.git_tool import (
 from aep.github_app_provider import github_app_provider_from_environment
 from aep.github_tool import GitHubToolAdapter
 from aep.local_service import verify_resource_checkout
-from aep.openai_model_provider import openai_model_adapter_from_environment
+from aep.model_providers import SUPPORTED_MODEL_PROVIDERS, ModelAdapterRegistry, model_adapter_registry_from_environment
 from aep.repository_knowledge import MvpRepositoryScanner
 from aep.resource_loader import Resource, ResourceCollection, ResourceLoader, ResourceRef
 from aep.run_validation import RunValidationTaskHandler
@@ -363,7 +363,7 @@ class DogfoodWorkflowRunner:
         ).load()
         from aep.model_selection import validate_selection_providers
 
-        validate_selection_providers(self._resources, ("openai",))
+        validate_selection_providers(self._resources, SUPPORTED_MODEL_PROVIDERS)
         self._store = DurableJsonRuntimeObjectStore(
             state_file or self._state_root / "runtime" / "objects.json"
         )
@@ -374,9 +374,7 @@ class DogfoodWorkflowRunner:
             ),
         )
         self._github = github_app_provider_from_environment(self._environment)
-        self._model = openai_model_adapter_from_environment(
-            "openai", environ=self._environment
-        )
+        self._model = model_adapter_registry_from_environment(self._resources, environ=self._environment)
 
     def replay(
         self,
@@ -414,6 +412,7 @@ class DogfoodWorkflowRunner:
         )
         replay_id = str(replay["id"])
         original_resources = self._resources
+        original_model = getattr(self, "_model", None)
         try:
             source = self._store.get(source_id)
             if source is None:
@@ -459,7 +458,9 @@ class DogfoodWorkflowRunner:
             from aep.model_selection import validate_selection_providers, validate_selection_resources
 
             validate_selection_resources(self._resources)
-            validate_selection_providers(self._resources, ("openai",))
+            validate_selection_providers(self._resources, SUPPORTED_MODEL_PROVIDERS)
+            if isinstance(original_model, ModelAdapterRegistry):
+                self._model = model_adapter_registry_from_environment(self._resources, environ=self._environment)
             for reference in replay["replayProvenance"]["resourceRefs"]:
                 if self._resources.get(ResourceRef.from_mapping(reference)) is None:
                     raise ReplayError(
@@ -494,6 +495,8 @@ class DogfoodWorkflowRunner:
             raise ReplayError("replay could not be dispatched from its pinned inputs") from error
         finally:
             self._resources = original_resources
+            if original_model is not None:
+                self._model = original_model
 
     def _checkout_manager(self) -> ExecutionCheckoutManager:
         return ExecutionCheckoutManager(

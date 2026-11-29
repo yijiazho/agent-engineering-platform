@@ -16,9 +16,9 @@ from aep.local_service import (
     LocalServiceRuntime,
     main as local_main,
 )
-from aep.openai_model_provider import (
-    openai_model_adapter_from_environment,
-    verify_openai_model_provider_environment,
+from aep.model_providers import (
+    PROVIDER_CREDENTIAL_FILES, model_adapter_registry_from_environment,
+    required_model_providers, verify_model_provider_environment,
 )
 
 
@@ -104,13 +104,19 @@ def verify_dogfood_environment(
         )
 
     service_name = required("AEP_SERVICE_NAME")
+    service_config = LocalServiceConfig.from_env(values)
+    # Provider discovery reads Resources too; retain the checkout guard before
+    # the preliminary credential-free scan, not just service initialization.
+    resources = LocalServiceRuntime.load_verified_resources(service_config)
+    providers = required_model_providers(resources)
+    model_secrets = tuple(PROVIDER_CREDENTIAL_FILES[provider] for provider in providers)
     secret_names_by_service = {
         "event-controller": ("AEP_GITHUB_WEBHOOK_SECRET_FILE",),
         "workflow-runtime": (
             "AEP_GITHUB_APP_PRIVATE_KEY_FILE",
-            "AEP_OPENAI_API_KEY_FILE",
+            *model_secrets,
         ),
-        "agent-resolver": ("AEP_OPENAI_API_KEY_FILE",),
+        "agent-resolver": model_secrets,
         "tool-runtime": ("AEP_GITHUB_APP_PRIVATE_KEY_FILE",),
     }
     secret_names = secret_names_by_service.get(service_name, ())
@@ -130,10 +136,10 @@ def verify_dogfood_environment(
         if service_name in {"workflow-runtime", "tool-runtime"}:
             github_app_provider_from_environment(values)
         if service_name in {"workflow-runtime", "agent-resolver"}:
-            openai_model_adapter_from_environment("openai", environ=values)
+            model_adapter_registry_from_environment(resources, environ=values)
 
-    verify_openai_model_provider_environment("openai", environ=values)
-    runtime = LocalServiceRuntime.initialize(LocalServiceConfig.from_env(values))
+    verify_model_provider_environment(providers, environ=values)
+    runtime = LocalServiceRuntime._initialize_from_verified_resources(service_config, resources)
     return {
         "status": "DISABLED" if runtime.emergency_disabled() else "READY",
         "repository": f"github:{repository}",
@@ -144,7 +150,7 @@ def verify_dogfood_environment(
         "imageDigest": f"sha256:{image_digest}",
         "resourceRevision": resource_revision,
         "emergencyDisabled": runtime.emergency_disabled(),
-        "modelProvider": "openai",
+        "modelProvider": providers[0] if len(providers) == 1 else "mixed" if providers else "none",
     }
 
 

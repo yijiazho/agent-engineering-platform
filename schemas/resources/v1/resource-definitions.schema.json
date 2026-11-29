@@ -40,6 +40,7 @@
           "items": {
             "enum": [
               "openai",
+              "openrouter",
               "anthropic",
               "google",
               "local"
@@ -52,6 +53,7 @@
           "items": {
             "enum": [
               "openai",
+              "openrouter",
               "anthropic",
               "google",
               "local"

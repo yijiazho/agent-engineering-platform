@@ -688,6 +688,9 @@ def _model_configuration(
         timeout_ms=spec.get("timeoutMs"),
         retry_policy=dict(spec.get("retryPolicy", {})),
         rate_limit_policy=dict(spec.get("rateLimitPolicy", {})),
+        provider_routing=dict(spec.get("providerRouting", {})),
+        capabilities=dict(spec.get("capabilities", {})),
+        pricing=dict(spec.get("pricing", {})),
     )
 
 

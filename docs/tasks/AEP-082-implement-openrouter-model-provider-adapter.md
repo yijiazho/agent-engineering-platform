@@ -1,14 +1,15 @@
 # AEP-082: Implement The OpenRouter Model Provider Adapter
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
-The current runtime constructs one OpenAI adapter from environment configuration
-at process startup. `OpenAIModelAdapter` requires `provider == "openai"` and
-speaks the OpenAI Responses API. The Model schema permits `anthropic`, `google`,
-and `local`, but no adapter exists for those values, and no adapter registry
-selects a provider per resolved Model.
+Before AEP-082, the live runtime constructed one OpenAI adapter from environment
+configuration at process startup. `OpenAIModelAdapter` requires
+`provider == "openai"` and speaks the OpenAI Responses API. The Model schema also
+permits `anthropic`, `google`, and `local`, but these have no live adapters.
+Provider-keyed dispatch was needed to execute AEP-081's selected Model through
+the correct gateway.
 
 OpenRouter exposes many upstream models through one HTTPS API. It can provide
 useful per-request usage and cost data, but it also introduces routing behavior,
@@ -99,6 +100,30 @@ Resources, and credential-free adapter tests.
 * Automatic discovery of OpenRouter models or live price synchronization.
 * Provider-side fallback that consumes budget without a recorded AEP attempt.
 
+## Implementation State
+
+`aep.model_providers` provides immutable provider-keyed dispatch and composes
+separate OpenAI/OpenRouter clients from the referenced Agent/Model graph.
+`aep.model_provider_runtime` shares one bounded Responses transport, retry loop,
+and quota-admission implementation while preserving existing OpenAI public
+interfaces, environment settings, and durable quota checkpoint names.
+
+`OpenRouterModelAdapter` requires a typed single inference endpoint and declared
+structured-output support. It validates schema before dispatch and output after
+response, disables hidden routing, normalizes actual identities, usage, optional
+cached/reasoning details, USD cost fidelity, and stable failures. Safe rate-limit
+evidence includes numeric and HTTP-date retry hints. Cost fidelity persists even
+without an execution budget, with unavailable cost omitted rather than zeroed.
+
+Credential-free tests cover request enforcement, identities, costs, failure
+mapping, retry/deadline bounds, quota isolation, two provider invocations in one
+workflow, pair-claim reuse, deployment guards, and credential redaction. The
+sample Model and optional self-hosting overlay are documented in
+[OpenRouter operations](../operations/openrouter-model-provider.md). Production
+`.ai/` Resources are unchanged. Existing curated KnowledgeBase source paths
+cover the maintained README, architecture, task, schemas, source, and tests;
+no derived knowledge snapshot is hand-edited. No live OpenRouter call is claimed.
+
 ## Implementation Notes
 
 ### OpenRouter API And Routing Contract
@@ -161,6 +186,8 @@ scheduler or budget layer.
 * [OpenRouter Provider Routing](https://openrouter.ai/docs/guides/routing/provider-selection)
 * [OpenRouter Model Fallbacks](https://openrouter.ai/docs/guides/routing/model-fallbacks)
 * [OpenRouter Structured Outputs](https://openrouter.ai/docs/guides/features/structured-outputs)
+* [OpenRouter Responses API](https://openrouter.ai/docs/api/api-reference/responses/create-a-response)
+* [OpenRouter Errors](https://openrouter.ai/docs/api_reference/errors-and-debugging)
 
-OpenRouter API references reviewed on 2026-11-27. Routing and endpoint behavior
+OpenRouter API references reviewed on 2026-11-28. Routing and endpoint behavior
 must be covered by scripted tests, not assumed from OpenAI API compatibility.
