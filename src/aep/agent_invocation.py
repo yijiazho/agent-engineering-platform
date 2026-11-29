@@ -295,6 +295,7 @@ def invoke_agent(
             budget, error, completed_at
         )
         failed_model_changes: dict[str, Any] = {
+            "costSource": "UNAVAILABLE",
             "providerMetadata": {
                 **deepcopy(dict(error.provider_metadata)),
                 "errorCode": error.code,
@@ -302,6 +303,10 @@ def invoke_agent(
             "failure": failure,
             **_budget_changes(budget_reservation, budget_charge),
         }
+        if error.completed_response is not None:
+            failed_model_changes.update(_completed_accounting(error.completed_response))
+            failed_model_changes["latencyMs"] = error.completed_response.latency_ms
+            failed_model_changes["schemaValidation"] = "FAILED"
         failed_model = store.update_status(
             model_invocation_id,
             "FAILED",
@@ -312,10 +317,13 @@ def invoke_agent(
         _validate_runtime(failed_model, "ModelInvocation")
         _emit(lifecycle_logger, "ModelInvocationFailed", failed_model, completed_at)
         failed_agent_changes: dict[str, Any] = {
+            "costSource": "UNAVAILABLE",
             "modelInvocationIds": [model_invocation_id],
             "failure": failure,
             **_budget_changes(budget_reservation, budget_charge),
         }
+        if error.completed_response is not None:
+            failed_agent_changes.update(_completed_accounting(error.completed_response))
         failed_agent = store.update_status(
             invocation_id,
             "FAILED",
@@ -349,6 +357,7 @@ def invoke_agent(
                 "retryable": False,
             }
             failed_model_changes: dict[str, Any] = {
+                "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
                 "tokenUsage": response.usage.as_record(),
                 "latencyMs": response.latency_ms,
                 "providerMetadata": deepcopy(dict(response.provider_metadata)),
@@ -370,6 +379,7 @@ def invoke_agent(
             _validate_runtime(failed_model, "ModelInvocation")
             _emit(lifecycle_logger, "ModelInvocationFailed", failed_model, completed_at)
             failed_agent_changes: dict[str, Any] = {
+                "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
                 "modelInvocationIds": [model_invocation_id],
                 "outputSchemaValidation": "FAILED",
                 "tokenUsage": response.usage.as_record(),
@@ -392,6 +402,7 @@ def invoke_agent(
             raise AgentInvocationContractError(failure["message"]) from error
     validation = "FAILED" if validation_errors else "PASSED"
     model_changes: dict[str, Any] = {
+        "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
         "tokenUsage": response.usage.as_record(),
         "latencyMs": response.latency_ms,
         "providerMetadata": deepcopy(dict(response.provider_metadata)),
@@ -413,6 +424,7 @@ def invoke_agent(
     _emit(lifecycle_logger, "ModelInvocationCompleted", completed_model, completed_at)
 
     agent_changes: dict[str, Any] = {
+        "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
         "modelInvocationIds": [model_invocation_id],
         "outputSchemaValidation": validation,
         "tokenUsage": response.usage.as_record(),
@@ -478,6 +490,16 @@ def _budget_changes(
     return changes
 
 
+def _completed_accounting(response: ModelResponse) -> dict[str, Any]:
+    changes = {
+        "tokenUsage": response.usage.as_record(),
+        "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
+    }
+    if response.cost is not None:
+        changes["cost"] = response.cost
+    return changes
+
+
 def _record_failed_budget_charge(
     budget: TaskBudget | None,
     error: ModelInvocationError,
@@ -486,6 +508,18 @@ def _record_failed_budget_charge(
     if budget is None:
         return None
     attempt_count = _attempt_count(error.provider_metadata)
+    if error.completed_response is not None:
+        response = error.completed_response
+        return budget.record(
+            input_tokens=response.usage.input_tokens,
+            output_tokens=response.usage.output_tokens,
+            latency_ms=response.latency_ms,
+            cost=response.cost,
+            cost_status=response.cost_source,
+            invocation_count=attempt_count,
+            unreconciled_dispatched_attempts=max(0, attempt_count - 1),
+            timestamp=completed_at,
+        )
     return budget.record(
         input_tokens=0,
         output_tokens=0,

@@ -207,7 +207,7 @@ Provider schema projection removes unsupported `minLength`, `maxLength`, and
 `properties` and other schema maps are preserved, including their `required`
 entries.
 
-A valid numeric `Retry-After` is a minimum delay and is never capped at 60
+A valid numeric or HTTP-date `Retry-After` is a minimum delay and is never capped at 60
 seconds. When admission or retry cannot occur before the invocation deadline,
 the adapter sends no early request and records `retryEligibleAt` for the
 Workflow scheduler. Missing or invalid values use exponential backoff bounded

@@ -13,8 +13,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["provider", "model"],
+      "allOf": [
+        {"if": {"properties": {"provider": {"const": "openrouter"}}},
+         "then": {"required": ["providerRouting"]},
+         "else": {"not": {"required": ["providerRouting"]}}}
+      ],
       "properties": {
-        "provider": { "type": "string", "enum": ["openai", "anthropic", "google", "local"] },
+        "provider": { "type": "string", "enum": ["openai", "openrouter", "anthropic", "google", "local"] },
         "model": { "type": "string", "minLength": 1 },
         "parameters": {
           "type": "object",
@@ -33,6 +38,10 @@
             "toolCalling": { "type": "boolean" },
             "reasoning": { "type": "boolean" }
           }
+        },
+        "providerRouting": {
+          "type": "object", "additionalProperties": false, "required": ["endpoint"],
+          "properties": {"endpoint": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._/-]{0,127}$"}}
         },
         "pricing": { "$ref": "./resource-definitions.schema.json#/$defs/modelPricing" },
         "timeoutMs": { "$ref": "./resource-definitions.schema.json#/$defs/durationMs" },

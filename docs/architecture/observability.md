@@ -70,6 +70,13 @@ selected Model and pricing snapshots, and replay lineage. See
 [Deterministic Model Selection](model-selection.md). Dedicated CLI rendering is
 tracked by AEP-084; selection does not introduce provider calls during inspection.
 
+OpenRouter evidence distinguishes gateway, requested model, approved inference
+endpoint, and reported actual model/provider. Missing actual identities remain
+unavailable. Per-request cost fidelity is retained as `costSource`; optional
+cached-input and reasoning-output token details are safe provider metadata.
+The shared provider retry loop retains separate attempt evidence without raw
+headers or response bodies. See [OpenRouter operations](../operations/openrouter-model-provider.md).
+
 ## Lifecycle Log Contract
 
 Lifecycle records conform to

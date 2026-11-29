@@ -172,6 +172,13 @@ def validate_selection_resources(
         errors = list(validator.evolve(format_checker=_format_checker()).iter_errors(model.data))
         if errors:
             raise ModelSelectionError(f"invalid Model metadata: {errors[0].message}")
+        if model.data["spec"]["provider"] == "openrouter":
+            from aep.openrouter_model_provider import validate_openrouter_model_spec
+
+            try:
+                validate_openrouter_model_spec(model.data["spec"])
+            except ValueError as error:
+                raise ModelSelectionError(str(error)) from None
         pricing = model.data["spec"].get("pricing")
         if pricing is not None and any(
             not isfinite(pricing[field])

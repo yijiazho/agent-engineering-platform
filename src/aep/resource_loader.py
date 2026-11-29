@@ -281,7 +281,7 @@ def _agent_has_openai_candidate(
         policy = index[ResourceRef.from_mapping(selection_ref)]
         refs = policy.data["spec"]["candidates"]
     return any(
-        index[ResourceRef.from_mapping(ref)].data["spec"]["provider"] == "openai"
+        index[ResourceRef.from_mapping(ref)].data["spec"]["provider"] in {"openai", "openrouter"}
         for ref in refs
     )
 

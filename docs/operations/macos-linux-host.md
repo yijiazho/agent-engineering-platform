@@ -326,4 +326,5 @@ after preserving required evidence.
 * [Self-hosting dogfood runbook](self-hosting-dogfood.md)
 * [GitHub App provider operations](github-app.md)
 * [OpenAI model provider operations](openai-model-provider.md)
+* [OpenRouter model provider operations and optional overlay](openrouter-model-provider.md)
 * [Validation image runbook](../../deploy/validation/README.md)

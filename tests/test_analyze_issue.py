@@ -1091,3 +1091,21 @@ def test_execution_budget_cost_limit_without_pricing_blocks_before_dispatch() ->
     assert adapter.requests == []
     failed = store.get(TASK_EXECUTION_ID)
     assert failed["budgetDecision"]["reason"] == "BUDGET_COST_UNAVAILABLE"
+
+
+def test_static_openai_model_with_empty_capabilities_remains_invocable() -> None:
+    resources, task = resource_collection()
+    model = resources.by_kind("Model")[0]
+    model.data["spec"].update(provider="openai", capabilities={})
+    store, handler, task, adapter = setup_handler(
+        ModelResponse(output=VALID_ANALYSIS, usage=ModelUsage(31, 19), latency_ms=12),
+        resource_set=(resources, task),
+    )
+
+    result = handler.execute(task, store.get(TASK_EXECUTION_ID))
+
+    assert result.succeeded
+    assert len(adapter.requests) == 1
+    resolved = store.get(store.get(TASK_EXECUTION_ID)["resolvedAgentId"])
+    assert "capabilities" not in resolved["modelConfiguration"]
+    assert resolved["modelConfiguration"] == adapter.requests[0].configuration.as_record()

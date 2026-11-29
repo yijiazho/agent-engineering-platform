@@ -37,6 +37,9 @@ class ModelConfiguration:
     timeout_ms: int | None = None
     retry_policy: JsonObject = field(default_factory=dict)
     rate_limit_policy: JsonObject = field(default_factory=dict)
+    provider_routing: JsonObject = field(default_factory=dict)
+    capabilities: JsonObject = field(default_factory=dict)
+    pricing: JsonObject = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.provider or not self.model:
@@ -93,6 +96,8 @@ class ModelConfiguration:
                 raise ValueError(f"rate_limit_policy.{key} must be a positive integer")
             rate_limit_policy[key] = value
         object.__setattr__(self, "rate_limit_policy", _mapping(rate_limit_policy))
+        for name in ("provider_routing", "capabilities", "pricing"):
+            object.__setattr__(self, name, _mapping(getattr(self, name)))
 
     @property
     def max_attempts(self) -> int:
@@ -105,7 +110,7 @@ class ModelConfiguration:
     def as_record(self) -> dict[str, Any]:
         """Return the exact effective configuration safe for runtime evidence."""
 
-        return {
+        record = {
             "provider": self.provider,
             "model": self.model,
             "parameters": deepcopy(dict(self.parameters)),
@@ -114,6 +119,11 @@ class ModelConfiguration:
             "retryPolicy": deepcopy(dict(self.retry_policy)),
             "rateLimitPolicy": deepcopy(dict(self.rate_limit_policy)),
         }
+        for key, value in (("providerRouting", self.provider_routing),
+                           ("capabilities", self.capabilities), ("pricing", self.pricing)):
+            if value:
+                record[key] = deepcopy(dict(value))
+        return record
 
     def with_token_limit(self, token_limit: int | None) -> "ModelConfiguration":
         """Return a copy bounded by the remaining aggregate output budget."""
@@ -143,6 +153,9 @@ class ModelConfiguration:
             timeout_ms=self.timeout_ms,
             retry_policy=retry_policy,
             rate_limit_policy=self.rate_limit_policy,
+            provider_routing=self.provider_routing,
+            capabilities=self.capabilities,
+            pricing=self.pricing,
         )
 
 
@@ -217,11 +230,15 @@ class ModelInvocationError(Exception):
         classification: ModelErrorClass,
         code: str,
         provider_metadata: Mapping[str, Any] | None = None,
+        completed_response: ModelResponse | None = None,
     ) -> None:
         super().__init__(message)
         self.classification = classification
         self.code = code
         self.provider_metadata = _mapping(provider_metadata or {})
+        # A provider can complete and report reliable accounting while its
+        # cognitive output still fails validation. This is not a success result.
+        self.completed_response = completed_response
 
     @property
     def recoverable(self) -> bool:
@@ -284,6 +301,7 @@ def model_invocation_record(
         "tokenUsage": response.usage.as_record(),
         "latencyMs": response.latency_ms,
         "providerMetadata": dict(response.provider_metadata),
+        "costSource": response.cost_source or ("EXACT" if response.cost is not None else "UNAVAILABLE"),
         "schemaValidation": schema_validation,
         "startedAt": started_at,
         "completedAt": completed_at,

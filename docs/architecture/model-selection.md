@@ -92,6 +92,9 @@ ModelInvocation exists. Standalone callers may inspect the detached decision
 without a store. A successful ResolvedAgent retains the selected `modelRef`,
 declared `defaultModelRef`, `modelSelectionRef`, `modelSelectionDecisionId`, and
 selected effective model configuration. Existing consumers keep using `modelRef`.
+Empty optional capability mappings are omitted from the effective configuration,
+consistently with `ModelConfiguration.as_record()`; they do not invalidate a
+legacy static Model. The declared Resource snapshot is preserved unchanged.
 
 Decisions record ordered candidates, scope constraints, effective constraints,
 input/output requirements, first rejection reason per evaluated candidate,
@@ -122,8 +125,9 @@ Well-formed but ineligible candidates remain valid policy entries.
 
 Composition validates all candidates reachable from Agents against configured
 adapter providers without constructing clients during Resource loading. The
-current live composition supports only `openai`; AEP-082 adds the provider
-registry and OpenRouter adapter.
+live composition supports `openai` and `openrouter` through a provider-keyed
+adapter registry. OpenRouter Models declare one inference endpoint with hidden
+fallback disabled; see [OpenRouter operations](../operations/openrouter-model-provider.md).
 
 ## Replay And Remaining Work
 
