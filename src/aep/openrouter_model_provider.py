@@ -131,15 +131,17 @@ class OpenRouterModelAdapter(BoundedResponsesAdapter):
         if document.get("error") is not None or document.get("status") == "failed":
             raise _classified_failure(response.status, document)
         status = document.get("status")
+        terminal_error = None
         if status == "incomplete":
             details = document.get("incomplete_details", {})
             reason = details.get("reason") if isinstance(details, Mapping) else None
             if reason == "max_output_tokens":
-                raise _error("output_token_limit")
-            if reason == "content_filter":
-                raise _error("safety_refusal")
-            raise _error("incomplete_response", recoverable=True)
-        if status != "completed":
+                terminal_error = "output_token_limit"
+            elif reason == "content_filter":
+                terminal_error = "safety_refusal"
+            else:
+                raise _error("incomplete_response", recoverable=True)
+        if status != "completed" and terminal_error is None:
             raise _error("incomplete_response", recoverable=True)
         usage = document.get("usage")
         if not isinstance(usage, Mapping) or not all(
@@ -184,7 +186,7 @@ class OpenRouterModelAdapter(BoundedResponsesAdapter):
             "requestedInferenceEndpoint": config.provider_routing["endpoint"],
             "modelDivergence": reported_model != config.model if reported_model is not None else None,
             "requestId": _safe_provider_id(document.get("id")) or _request_id(response.headers),
-            "finishReason": "completed", **details,
+            "finishReason": reason if terminal_error is not None else "completed", **details,
             **_safe_rate_limit_evidence(response, now=self._wall_clock()),
         }
         # Declared prices cannot price an explicitly different reported model.
@@ -194,6 +196,8 @@ class OpenRouterModelAdapter(BoundedResponsesAdapter):
         metadata["costSource"] = fidelity
         completed = ModelResponse(output=None, usage=ModelUsage(usage["input_tokens"], usage["output_tokens"]),
             latency_ms=max(0, latency_ms), provider_metadata=metadata, cost=cost, cost_source=fidelity)
+        if terminal_error is not None:
+            raise _error(terminal_error, metadata=metadata, completed_response=completed)
         try:
             output = _structured_output(document)
         except ModelInvocationError as error:

@@ -495,9 +495,22 @@ def test_replay_does_not_share_quota_with_a_different_runtime_scope(tmp_path, ch
     assert transport.requests[0]["url"] == changed_environment.get("AEP_OPENROUTER_API_URL", "https://openrouter.ai/api/v1") + "/responses"
 
 
+@pytest.mark.parametrize("reason", ["max_output_tokens", "content_filter"])
+@pytest.mark.parametrize("usage", [None, {"input_tokens": -1, "output_tokens": 10, "cost": 0.00014}])
+def test_terminal_incomplete_response_does_not_trust_invalid_usage(reason, usage):
+    body = document()
+    body.update(status="incomplete", incomplete_details={"reason": reason}, usage=usage)
+    router, transport, _ = adapter([response(document=body)])
+    with pytest.raises(ModelInvocationError) as caught:
+        router.invoke(request())
+    assert caught.value.code == "malformed_usage"
+    assert caught.value.completed_response is None
+    assert len(transport.requests) == 1
+
+
 @pytest.mark.parametrize("unknown_prior_attempt", [False, True])
-@pytest.mark.parametrize("invalid_json", [False, True])
-def test_invalid_output_preserves_accounting_and_reconciles_monetary_budget(unknown_prior_attempt, invalid_json):
+@pytest.mark.parametrize("failure", ["schema", "json", "max_output_tokens", "content_filter"])
+def test_invalid_output_preserves_accounting_and_reconciles_monetary_budget(unknown_prior_attempt, failure):
     from aep.execution_budgets import TaskBudgetManager
     from aep.model_invocation import ModelResponse, ModelUsage
     from test_analyze_issue import (resource_collection, setup_handler, TASK_EXECUTION_ID,
@@ -513,8 +526,11 @@ def test_invalid_output_preserves_accounting_and_reconciles_monetary_budget(unkn
     # This valid JSON does not satisfy AnalyzeIssue's output schema, but its
     # provider usage and exact cost are independently valid accounting evidence.
     body = document()
-    if invalid_json:
+    if failure == "json":
         body["output"][0]["content"][0]["text"] = "invalid JSON"
+    elif failure in ("max_output_tokens", "content_filter"):
+        body.update(status="incomplete", incomplete_details={"reason": failure})
+        body.pop("output")  # Accounting must not depend on usable output.
     outcomes = ([response(503, {})] if unknown_prior_attempt else []) + [response(document=body)]
     router, transport, _ = adapter(outcomes)
     store, handler, task, _ = setup_handler(
@@ -533,7 +549,11 @@ def test_invalid_output_preserves_accounting_and_reconciles_monetary_budget(unkn
         assert record["budgetCharge"]["costStatus"] == "EXACT"
         assert record["budgetCharge"]["unreconciledDispatchedAttempts"] == int(unknown_prior_attempt)
     assert model_record["schemaValidation"] == "FAILED"
-    assert model_record["providerMetadata"]["errorCode"] == ("malformed_response" if invalid_json else "invalid_structured_output")
+    expected_code = {"schema": "invalid_structured_output", "json": "malformed_response",
+                     "max_output_tokens": "output_token_limit", "content_filter": "safety_refusal"}[failure]
+    assert model_record["providerMetadata"]["errorCode"] == expected_code
+    if failure in ("max_output_tokens", "content_filter"):
+        assert model_record["providerMetadata"]["finishReason"] == failure
     assert len(transport.requests) == 1 + int(unknown_prior_attempt)
     workflow = store.get(WORKFLOW_ID)
     consumption = workflow["budgetConsumption"]["workflow"]

@@ -192,7 +192,9 @@ retains replay reservations and `Retry-After` throttles; changed credentials,
 API bases, or state roots do not borrow that state.
 
 A completed response can have valid billing evidence and invalid cognitive
-output. `ModelInvocationError.completed_response` carries the independently
+output. Terminal incomplete responses caused by `max_output_tokens` or
+`content_filter` also retain valid billing evidence while rejecting their output.
+`ModelInvocationError.completed_response` carries the independently
 validated usage, cost, and safe metadata through this failure path. The
 invocation remains failed, invalid output is not published, and accounting is
 persisted and reconciled rather than reclassified as unavailable. Earlier retry
