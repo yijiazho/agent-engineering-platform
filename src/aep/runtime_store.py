@@ -32,7 +32,7 @@ KIND_IDENTITY_FIELDS: Final = {
 KIND_WRITE_ONCE_FIELDS: Final = {
     "TaskExecution": frozenset({
         "contextPackageId", "resolvedAgentId", "terminalEvidence",
-        "dispatchState", "dispatchOwnerId", "executionBudget", "modelAdmission",
+        "dispatchState", "dispatchOwnerId", "executionBudget", "modelAdmission", "modelAdmissionRejection",
     }),
     "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget", "modelSelectionConstraints"}),
 }
@@ -212,6 +212,10 @@ class RuntimeObjectStore(ABC):
     def model_admission(self, operation: Callable[[Any], Any]) -> Any:
         """Atomically select and reserve; unsupported stores fail closed."""
         raise NotImplementedError("store does not support atomic model admission")
+
+    def get_claim(self, deterministic_key: str) -> RuntimeObject | None:
+        """Read a durable claim without creating one."""
+        raise NotImplementedError("store does not support reading claims")
 
     def mutate_execution_budget(
         self,
@@ -631,6 +635,11 @@ class InMemoryRuntimeObjectStore(RuntimeObjectStore):
             value = self._objects.get(object_id)
             return _snapshot(value) if value is not None else None
 
+    def get_claim(self, deterministic_key: str) -> RuntimeObject | None:
+        with self._lock:
+            value = self._claims.get(deterministic_key)
+            return _snapshot(value) if value is not None else None
+
     def list_by_workflow_execution(self, workflow_execution_id: str) -> tuple[RuntimeObject, ...]:
         with self._lock:
             return tuple(
@@ -897,6 +906,9 @@ class DurableJsonRuntimeObjectStore(InMemoryRuntimeObjectStore):
 
     def get(self, object_id: str) -> RuntimeObject | None:
         return self._read(lambda: InMemoryRuntimeObjectStore.get(self, object_id))
+
+    def get_claim(self, deterministic_key: str) -> RuntimeObject | None:
+        return self._read(lambda: InMemoryRuntimeObjectStore.get_claim(self, deterministic_key))
 
     def list_by_workflow_execution(self, workflow_execution_id: str) -> tuple[RuntimeObject, ...]:
         return self._read(lambda: InMemoryRuntimeObjectStore.list_by_workflow_execution(self, workflow_execution_id))
@@ -1284,7 +1296,7 @@ class _AdmissionView:
         self._store = store
 
     def __getattr__(self, name: str) -> Any:
-        if name not in {"get", "create", "update_status", "mutate_execution_budget"}:
+        if name not in {"get", "get_claim", "create", "update_status", "mutate_execution_budget"}:
             raise AttributeError(name)
         method = getattr(InMemoryRuntimeObjectStore, name)
         return lambda *args, **kwargs: method(self._store, *args, **kwargs)

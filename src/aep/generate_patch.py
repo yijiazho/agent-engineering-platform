@@ -235,6 +235,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 store=self._runtime_store,
                 workflow_execution=workflow,
                 input_tokens=context_package.get("tokenCount"),
+                validate_resolved=lambda agent: self._validate_resolved_contract(agent, output_schema),
             )
             resolved = resolved_agent.as_dict()
             saved_agent = self._runtime_store.create(
@@ -246,10 +247,6 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                     "TaskExecution already has a different ResolvedAgent"
                 )
             self._attach(task_execution["id"], {"resolvedAgentId": saved_agent["id"]})
-            if dict(saved_agent.get("outputSchema", {})) != dict(output_schema):
-                raise GeneratePatchContractError(
-                    "GeneratePatch Agent outputSchema must match Task.spec.outputs"
-                )
             tools = self._authorized_tools(saved_agent)
 
             prompt = self._require_resource(
@@ -994,6 +991,10 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 "evidence-bound GeneratePatch Task must declare exactly one reconciliation Evaluation"
             )
         return matches[0]
+
+    def _validate_resolved_contract(self, agent: JsonMapping, output_schema: JsonMapping) -> None:
+        super()._validate_resolved_contract(agent, output_schema)
+        self._authorized_tools(agent)
 
     def _authorized_tools(self, resolved_agent: JsonMapping) -> dict[str, dict[str, Any]]:
         records: dict[str, dict[str, Any]] = {}

@@ -262,11 +262,18 @@ class TaskBudgetManager:
         agent: Any,
         model: Any,
         initialize: bool = True,
+        require_pinned_pricing: bool = False,
     ) -> "TaskBudget | None":
         workflow_resource = self._resource(workflow_execution.get("workflowRef"))
         task_spec = task.data.get("spec") if isinstance(task.data.get("spec"), Mapping) else {}
         agent_spec = agent.data.get("spec") if isinstance(agent.data.get("spec"), Mapping) else {}
         model_spec = model.data.get("spec") if isinstance(model.data.get("spec"), Mapping) else {}
+        pricing = model_spec.get("pricing")
+        if require_pinned_pricing:
+            from aep.model_selection import complete_pricing
+
+            if not complete_pricing(model_spec):
+                pricing = None
         workflow_spec = (
             workflow_resource.data.get("spec")
             if workflow_resource is not None
@@ -285,7 +292,7 @@ class TaskBudgetManager:
             task_ref=task_ref,
             agent_ref=agent_ref,
             model_token_limit=model_spec.get("tokenLimit"),
-            model_pricing=model_spec.get("pricing"),
+            model_pricing=pricing,
         )
         if not resolved.has_limits():
             return None
@@ -395,13 +402,57 @@ class TaskBudget:
         self, *, estimated_input_tokens: int,
         configured_output_token_limit: int | None,
         configured_provider_attempts: int | None = None, timestamp: str,
+        invocation_pair_key: str | None = None,
     ) -> BudgetReservation:
         """Reserve once, or reuse the allowance atomically admitted with selection."""
         if hasattr(self, "_selection_reservation"):
+            self._revalidate_elapsed(timestamp, invocation_pair_key)
             return self._selection_reservation
         return self._preflight(estimated_input_tokens=estimated_input_tokens,
             configured_output_token_limit=configured_output_token_limit,
             configured_provider_attempts=configured_provider_attempts, timestamp=timestamp)
+
+    def _revalidate_elapsed(self, timestamp: str, pair_key: str | None) -> None:
+        """Check an unclaimed dispatch without spending or reserving again."""
+        def operation(view):
+            if pair_key is not None and view.get_claim(pair_key) is not None:
+                return None
+            outcome = {}
+
+            def mutate(workflow, task):
+                if task.get("modelAdmissionRejection") is not None:
+                    outcome["decision"] = task["modelAdmissionRejection"]
+                    return {}, {}
+                state = self._load_state(workflow, task, timestamp)
+                for scope in state["scopeNames"]:
+                    limit = getattr(self.resolved, scope).get("maxElapsedMs")
+                    record = state[scope]
+                    elapsed = max(record["elapsedMs"], _elapsed_ms(record["startedAt"], timestamp))
+                    if limit is None or elapsed + 1 <= limit.value:
+                        continue
+                    decision = _blocked_decision(scope, limit, consumed=elapsed,
+                        reserved=0, required=1, timestamp=timestamp)
+                    # No pair was claimed: release the unused allowance once,
+                    # under the same fence, and retain a durable rejection.
+                    for entry in state["records"]:
+                        for field, amount in (self._reservation or {}).items():
+                            reserved_field = "reserved" + field[0].upper() + field[1:]
+                            entry[reserved_field] = max(0, entry[reserved_field] - amount)
+                    self._apply_block_decision(state, decision)
+                    workflow_changes, task_changes = self._changes_for_state(workflow, state, decision=decision)
+                    task_changes["modelAdmissionRejection"] = decision
+                    outcome["decision"] = decision
+                    return workflow_changes, task_changes
+                return {}, {}
+
+            view.mutate_execution_budget(self.workflow_execution_id, self.task_execution_id,
+                                         mutate=mutate, updated_at=timestamp)
+            return outcome.get("decision")
+
+        decision = self._store.model_admission(operation)
+        if decision is not None:
+            self._reservation = None
+            raise ExecutionBudgetExceeded(decision)
 
     def plan(
         self, *, ledger: tuple[Mapping[str, Any], Mapping[str, Any]],

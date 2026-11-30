@@ -143,6 +143,10 @@ Budget fallback records stable selection-level reasons, underlying rule/scope,
 and minimum requirements. Invocation evidence links the selection decision and
 records configured/effective bounds. Resume reuses admission and pair claims;
 replay retains source choice provenance but reserves against a new ledger.
+Recovery normalizes incomplete pricing before validating persisted budget
+evidence. Unclaimed dispatch rechecks elapsed limits without reserving twice;
+expired admissions retain rejection evidence and release unused allowances once.
+Handler schema and Tool checks run before the admission transaction commits.
 
 The production bundle version-bumps all four Agents and cognitive Tasks and
 adds four policies, two dated OpenRouter Models with pinned prices, and explicit

@@ -173,6 +173,7 @@ def invoke_agent(
                 configured_output_token_limit=model_configuration.token_limit,
                 configured_provider_attempts=model_configuration.max_attempts,
                 timestamp=started_at,
+                invocation_pair_key=f"agent-invocation-pair:{invocation_id}",
             )
         except ExecutionBudgetExceeded:
             raise

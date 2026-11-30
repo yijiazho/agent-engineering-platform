@@ -451,6 +451,7 @@
             "budgetConsumption": { "$ref": "#/$defs/jsonObject" },
             "budgetDecision": { "$ref": "#/$defs/jsonObject" },
             "modelAdmission": { "$ref": "#/$defs/jsonObject" },
+            "modelAdmissionRejection": { "$ref": "#/$defs/jsonObject" },
             "agentInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "toolInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "generatedArtifactIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },

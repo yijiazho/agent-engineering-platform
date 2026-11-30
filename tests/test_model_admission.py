@@ -187,6 +187,117 @@ def test_tool_policy_denial_after_budget_fallback_remains_a_policy_failure():
     assert "budgetConsumption" not in store.get(WORKFLOW_ID)
 
 
+@pytest.mark.parametrize("missing", ["source", "effectiveAt"])
+@pytest.mark.parametrize("durable", [False, True])
+def test_resume_normalizes_partial_pricing_before_validating_evidence(tmp_path, missing, durable):
+    def change(v):
+        v[PREFERRED]["spec"]["pricing"].pop(missing)
+    path = tmp_path / "runtime.json"
+    store, bundle, workflow, ctx, _ = setup(change=change,
+        store=DurableJsonRuntimeObjectStore(path) if durable else None)
+    original, budget = admit(store, bundle, workflow, ctx)
+    assert store.get(ctx["taskExecutionId"])["executionBudget"]["pricing"] is None
+    if durable:
+        store = DurableJsonRuntimeObjectStore(path)
+    restored, recovered = admit(store, bundle, workflow, ctx)
+    assert restored.as_dict() == original.as_dict()
+    assert recovered.resolved.model_pricing is None
+    assert recovered._reservation == budget._reservation
+    assert store.get(workflow["id"])["budgetConsumption"]["workflow"]["reservedModelInvocations"] == 1
+
+
+@pytest.mark.parametrize("scope", ["workflow", "task", "agent"])
+@pytest.mark.parametrize("claimed", [False, True])
+@pytest.mark.parametrize("durable", [False, True])
+def test_restored_admission_rechecks_elapsed_only_before_unclaimed_dispatch(tmp_path, scope, claimed, durable):
+    later = "2026-11-27T12:01:00Z"
+    def change(v):
+        resource = {"workflow": WORKFLOW, "task": TASK_REF, "agent": AGENT_REF}[scope]
+        v[resource]["spec"].setdefault("budget", {})["maxElapsedMs"] = 1000
+    path = tmp_path / "runtime.json"
+    store, bundle, workflow, ctx, _ = setup(change=change,
+        store=DurableJsonRuntimeObjectStore(path) if durable else None)
+    _, original = admit(store, bundle, workflow, ctx)
+    key = "agent-invocation-pair:restored"
+    if claimed:
+        store.claim(key, {"agentInvocationId": "agentinvocation-restored"})
+    if durable:
+        store = DurableJsonRuntimeObjectStore(path)
+    _, recovered = admit(store, bundle, workflow, ctx)
+    args = dict(estimated_input_tokens=10, configured_output_token_limit=100,
+                timestamp=later, invocation_pair_key=key)
+    if claimed:
+        assert recovered.preflight(**args) == original._selection_reservation
+    else:
+        with pytest.raises(ExecutionBudgetExceeded) as caught:
+            recovered.preflight(**args)
+        assert caught.value.decision["dimension"] == "maxElapsedMs"
+        assert caught.value.decision["internalScope"] == scope
+        with pytest.raises(ExecutionBudgetExceeded):
+            recovered.preflight(**args)
+        with pytest.raises(ExecutionBudgetExceeded):
+            admit(store, bundle, workflow, ctx)
+    ledger = store.get(workflow["id"])["budgetConsumption"]["workflow"]
+    assert ledger["modelInvocations"] == 0
+    assert ledger["reservedModelInvocations"] == int(claimed)
+    assert not any(r["kind"] == "ModelInvocation" for r in store.list_by_task_execution(ctx["taskExecutionId"]))
+
+
+def policy_selected(bundle):
+    from aep.resource_loader import ResourceCollection
+    from test_analyze_issue import resource
+    agent = bundle.by_kind("Agent")[0]
+    policy = resource("ModelSelectionPolicy", "handler-selection", {"strategy": "DECLARED_ORDER",
+        "candidates": [deepcopy(agent.data["spec"]["modelRef"])]})
+    agent.data["spec"]["modelSelectionRef"] = ref_record(policy.ref)
+    return ResourceCollection(bundle.workspace, bundle.resources + (policy,))
+
+
+def test_analyze_schema_mismatch_does_not_commit_an_unused_reservation():
+    from aep.model_invocation import ModelResponse, ModelUsage
+    from test_analyze_issue import resource_collection, setup_handler, TASK_EXECUTION_ID, WORKFLOW_ID
+    bundle, task = resource_collection(workflow_budget={"maxModelInvocations": 1})
+    bundle = policy_selected(bundle)
+    bundle.by_kind("Agent")[0].data["spec"]["outputSchema"] = {"type": "object", "required": ["different"]}
+    store, handler, task, adapter = setup_handler(ModelResponse(output={}, usage=ModelUsage(0, 0), latency_ms=0),
+                                                resource_set=(bundle, task))
+    result = handler.execute(task, store.get(TASK_EXECUTION_ID))
+    assert not result.succeeded
+    assert "outputSchema must match" in result.message
+    assert not adapter.requests
+    assert "budgetConsumption" not in store.get(WORKFLOW_ID)
+    assert "modelAdmission" not in store.get(TASK_EXECUTION_ID)
+    assert not any(r["kind"] == "ModelSelectionDecision" for r in store.list_by_task_execution(TASK_EXECUTION_ID))
+
+
+@pytest.mark.parametrize("invalid", ["schema", "tools"])
+def test_patch_handler_contracts_are_checked_before_committing_admission(tmp_path, invalid):
+    from aep.resource_loader import ResourceCollection
+    from test_analyze_issue import resource
+    from test_generate_patch import setup_handler, TASK_EXECUTION_ID, WORKFLOW_ID
+    store, handler, task, _, _, adapter = setup_handler(tmp_path, {"changes": []})
+    bundle = policy_selected(handler._resources)
+    workflow_resource = resource("Workflow", "issue-to-pr", {"tasks": [{"taskRef": ref_record(task.ref)}]})
+    bundle = ResourceCollection(bundle.workspace, bundle.resources + (workflow_resource,))
+    task.data["spec"]["budget"] = {"maxModelInvocations": 1}
+    agent = bundle.by_kind("Agent")[0]
+    if invalid == "schema":
+        agent.data["spec"]["outputSchema"] = {"type": "object", "required": ["different"]}
+    else:
+        extra = resource("Tool", "unexpected", {"category": "execution", "capabilities": ["git.read"],
+            "inputSchema": {"type": "object"}, "outputSchema": {"type": "object"}})
+        bundle = ResourceCollection(bundle.workspace, bundle.resources + (extra,))
+        agent.data["spec"]["toolRefs"].append(ref_record(extra.ref))
+    handler._resources = bundle
+    result = handler.execute(task, store.get(TASK_EXECUTION_ID))
+    assert not result.succeeded
+    expected = "outputSchema must match" if invalid == "schema" else "may not use Tool 'unexpected'"
+    assert expected in result.message, result.message
+    assert not adapter.requests
+    assert "budgetConsumption" not in store.get(WORKFLOW_ID)
+    assert "modelAdmission" not in store.get(TASK_EXECUTION_ID)
+
+
 @pytest.mark.parametrize("monetary", [False, True])
 def test_missing_price_provenance_blocks_only_monetary_admission(monetary):
     def change(v):

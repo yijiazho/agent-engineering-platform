@@ -116,6 +116,7 @@ class AnalyzeIssueTaskHandler:
                 store=self._runtime_store,
                 workflow_execution=workflow,
                 input_tokens=context_package.get("tokenCount"),
+                validate_resolved=lambda agent: self._validate_resolved_contract(agent, task_output_schema),
             )
             resolved_record = resolved_agent.as_dict()
             saved_agent = self._runtime_store.create(
@@ -127,14 +128,6 @@ class AnalyzeIssueTaskHandler:
                     "TaskExecution already has a different ResolvedAgent"
                 )
             self._attach(task_execution["id"], {"resolvedAgentId": saved_agent["id"]})
-            agent_output_schema = saved_agent.get("outputSchema")
-            if (
-                not isinstance(agent_output_schema, Mapping)
-                or dict(agent_output_schema) != dict(task_output_schema)
-            ):
-                raise AnalyzeIssueContractError(
-                    f"{self.task_label} Agent outputSchema must match Task.spec.outputs"
-                )
 
             prompt = self._require_resource(
                 ResourceRef.from_mapping(dict(saved_agent["promptRef"])), "Prompt"
@@ -343,6 +336,13 @@ class AnalyzeIssueTaskHandler:
         if resource is None:
             raise AnalyzeIssueContractError(f"missing Resource {_ref_record(ref)!r}")
         return resource
+
+    def _validate_resolved_contract(self, agent: JsonMapping, output_schema: JsonMapping) -> None:
+        schema = agent.get("outputSchema")
+        if not isinstance(schema, Mapping) or dict(schema) != dict(output_schema):
+            raise AnalyzeIssueContractError(
+                f"{self.task_label} Agent outputSchema must match Task.spec.outputs"
+            )
 
     def _schema_evaluation(self, task_spec: JsonMapping) -> Resource:
         evaluations = self._resolve_declared(

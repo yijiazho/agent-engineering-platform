@@ -1,14 +1,14 @@
 """Atomic candidate selection and admission into the existing execution ledger."""
 
-from collections.abc import Mapping
-from dataclasses import asdict, replace
+from collections.abc import Callable, Mapping
+from dataclasses import asdict
 from typing import Any
 
 from aep.agent_resolver import AgentResolutionError, ResolvedAgent, resolve_agent
 from aep.execution_budgets import (
     BudgetReservation, ExecutionBudgetExceeded, TaskBudget, TaskBudgetManager, _estimate_cost,
 )
-from aep.model_selection import complete_pricing, select_model
+from aep.model_selection import select_model
 from aep.resource_loader import ResourceCollection, ResourceRef
 from aep.runtime_store import RuntimeObjectStore
 
@@ -17,6 +17,7 @@ def resolve_agent_with_budget(
     task_ref: ResourceRef, agent_ref: ResourceRef, resources: ResourceCollection, *,
     correlation: Mapping[str, Any], resolved_at: str, store: RuntimeObjectStore,
     workflow_execution: Mapping[str, Any], input_tokens: int | None = None,
+    validate_resolved: Callable[[Mapping[str, Any]], None] | None = None,
 ) -> tuple[ResolvedAgent, TaskBudget | None]:
     """Return a pinned Agent and its already admitted budget, without dispatching.
 
@@ -33,6 +34,8 @@ def resolve_agent_with_budget(
         resolved = resolve_agent(task_ref, agent_ref, resources, correlation=correlation,
             resolved_at=resolved_at, store=store, workflow_execution=workflow_execution,
             input_tokens=input_tokens)
+        if validate_resolved is not None:
+            validate_resolved(resolved.as_dict())
         model = resources.get(ResourceRef.from_mapping(dict(resolved["modelRef"])))
         budget = TaskBudgetManager(store, resources, lambda: resolved_at).prepare(
             workflow_execution=workflow_execution, task_execution=store.get(task_id),
@@ -45,9 +48,13 @@ def resolve_agent_with_budget(
         manager = TaskBudgetManager(view, resources, lambda: resolved_at)
         prior = execution.get("modelAdmission")
         if prior is not None:
+            if execution.get("modelAdmissionRejection") is not None:
+                return ExecutionBudgetExceeded(execution["modelAdmissionRejection"])
             if "blockedDecision" in prior:
                 return ExecutionBudgetExceeded(prior["blockedDecision"])
             resolved = ResolvedAgent.from_mapping(view.get(prior["resolvedAgentId"]))
+            if validate_resolved is not None:
+                validate_resolved(resolved.as_dict())
             # Recheck pinned inputs without reserving again or changing evidence.
             decision = view.get(prior["modelSelectionDecisionId"])
             select_model(resources, task=task, agent=agent,
@@ -56,7 +63,7 @@ def resolve_agent_with_budget(
                 execution_constraints=workflow.get("modelSelectionConstraints"), source_decision=decision)
             model = resources.get(ResourceRef.from_mapping(dict(resolved["modelRef"])))
             budget = manager.prepare(workflow_execution=workflow, task_execution=execution,
-                                     task=task, agent=agent, model=model)
+                                     task=task, agent=agent, model=model, require_pinned_pricing=True)
             if budget is not None:
                 _restore_reservation(budget, prior["reservation"], prior["reserved"])
             return resolved, budget
@@ -67,13 +74,10 @@ def resolve_agent_with_budget(
 
         def admit(model, output_tokens):
             budget = manager.prepare(workflow_execution=workflow, task_execution=execution,
-                                     task=task, agent=agent, model=model, initialize=False)
+                                     task=task, agent=agent, model=model, initialize=False, require_pinned_pricing=True)
             if budget is None:
                 winning.update(model=model, budget=None)
                 return None
-            # Monetary admission requires price provenance, not just numeric rates.
-            if not complete_pricing(model.data["spec"]):
-                budget.resolved = replace(budget.resolved, model_pricing=None)
             spec = model.data["spec"]
             caps = spec.get("capabilities", {})
             bounds = [v for v in (output_tokens, spec.get("tokenLimit"), caps.get("maxOutputTokens")) if v is not None]
@@ -121,6 +125,8 @@ def resolve_agent_with_budget(
                 changes={"budgetDecision": blocked, "modelAdmission": {"blockedDecision": blocked}})
             return ExecutionBudgetExceeded(blocked)
 
+        if validate_resolved is not None:
+            validate_resolved(resolved.as_dict())
         budget = winning["budget"]
         admission = {"resolvedAgentId": resolved["id"],
                      "modelSelectionDecisionId": resolved["modelSelectionDecisionId"]}

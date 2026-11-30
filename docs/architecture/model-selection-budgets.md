@@ -6,6 +6,9 @@ constraints, examine candidates in authored order against one ledger snapshot,
 then commit the decision, winning reservation, ResolvedAgent, and TaskExecution
 recovery link in one transaction. No provider call or ModelInvocation exists
 when admission fails. Rejected candidates reserve and consume nothing.
+Handler output-schema and Tool contracts are validated inside admission before
+the reservation is committed. A contract failure rolls back the decision and
+allowance together.
 
 The in-memory store uses its writer lock with rollback. The durable JSON store
 uses the existing cross-process writer fence and commits one checkpoint.
@@ -21,6 +24,8 @@ attempts are bounded by remaining input, output, invocation, and cost limits.
 Model output limits also apply. Monetary admission requires pinned USD prices
 with source and effective timestamp; absent pricing is never treated as zero.
 Nonmonetary budgets can admit an unpriced Model and retain known actual cost.
+Partial pricing without a source or effective timestamp normalizes to
+unavailable pricing during both initial admission and recovery.
 
 | Selection result | Behavior |
 | --- | --- |
@@ -92,6 +97,11 @@ runner. A USD 1 ceiling may bound output or reject work; it does not authorize
 Planner downgrade because that policy uses `DENY`.
 
 Resume reuses the durable admission and allowance without reserving again.
+Before an unclaimed provider dispatch, elapsed limits are checked again under
+the writer fence. Expiration releases the unused allowance once and records an
+immutable TaskExecution `modelAdmissionRejection`; recovery cannot revive it.
+The store reads pair claims without creating them, so already-claimed work keeps
+its reservation and recovery behavior even after the elapsed limit passes.
 Pinned inputs are checked again. Pair claims prevent duplicate or uncertain
 provider dispatch. New Task attempts share the existing Task-identity ledger.
 Replay reuses the source Model choice and records `sourceDecisionId`, but
