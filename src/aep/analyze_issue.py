@@ -10,11 +10,11 @@ import re
 from typing import Any
 
 from aep.agent_invocation import AgentInvocationContractError, invoke_agent
-from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError, resolve_agent
+from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError
+from aep.model_admission import resolve_agent_with_budget
 from aep.context_builder import ContextBuilder, ContextBuilderError
 from aep.execution_budgets import (
     ExecutionBudgetExceeded,
-    TaskBudgetManager,
 )
 from aep.generated_artifact_store import GeneratedArtifactStore
 from aep.model_invocation import ModelAdapter, ModelConfiguration
@@ -78,7 +78,6 @@ class AnalyzeIssueTaskHandler:
         self._model_adapter = model_adapter
         self._event_resolver = event_resolver
         self._clock = clock
-        self._budget_manager = TaskBudgetManager(runtime_store, resources, clock)
 
     def execute(
         self, task: Resource, task_execution: RuntimeObject
@@ -108,7 +107,7 @@ class AnalyzeIssueTaskHandler:
 
             task_ref = task.ref
             agent_ref = _required_ref(task_spec.get("agentRef"), "Agent", "Task.spec.agentRef")
-            resolved_agent = resolve_agent(
+            resolved_agent, budget = resolve_agent_with_budget(
                 task_ref,
                 agent_ref,
                 self._resources,
@@ -144,15 +143,6 @@ class AnalyzeIssueTaskHandler:
                 ResourceRef.from_mapping(dict(saved_agent["modelRef"])), "Model"
             )
             model_configuration = _model_configuration(model, saved_agent)
-            budget = self._budget_manager.prepare(
-                workflow_execution=workflow,
-                task_execution=task_execution,
-                task=task,
-                agent=self._require_resource(
-                    ResourceRef.from_mapping(dict(saved_agent["agentRef"])), "Agent"
-                ),
-                model=model,
-            )
             invocation_id = self._runtime_id("agentinvocation", str(task_execution["id"]))
             model_invocation_id = self._runtime_id(
                 "modelinvocation", str(task_execution["id"])

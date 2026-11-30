@@ -4,14 +4,16 @@
 
 ## Context
 
-All four Agent resources under `.ai/agents/` currently bind
+Before this task series, all four Agent resources under `.ai/agents/` bound
 `Model/default-reasoning@1.1.0`, whose Model declares `provider: openai` and
 `model: gpt-5`. AEP-042 made the live adapter provider-specific and AEP-046
 coordinates OpenAI rate limits per model and configured quota. AEP-062 has
 implemented hard execution budgets, atomic reservations, reconciliation, and
 inspection, but treats a Model as an already-resolved, stable identity.
 Agents can already declare different static `modelRef` values; ordered candidate
-selection and provider dispatch are the missing capabilities.
+selection and provider dispatch were the missing capabilities. AEP-083 now
+supplies per-Agent production policies and atomic budget admission; see
+[selection and budgets](../architecture/model-selection-budgets.md).
 
 Operators want different Agents to be able to use different models and
 eventually route through OpenRouter. If selection happens inside a prompt, from

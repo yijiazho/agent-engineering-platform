@@ -261,6 +261,7 @@ class TaskBudgetManager:
         task: Any,
         agent: Any,
         model: Any,
+        initialize: bool = True,
     ) -> "TaskBudget | None":
         workflow_resource = self._resource(workflow_execution.get("workflowRef"))
         task_spec = task.data.get("spec") if isinstance(task.data.get("spec"), Mapping) else {}
@@ -289,12 +290,8 @@ class TaskBudgetManager:
         if not resolved.has_limits():
             return None
         timestamp = self._clock()
-        self._initialize_evidence(
-            workflow_execution,
-            task_execution,
-            resolved,
-            timestamp,
-        )
+        if initialize:
+            self._initialize_evidence(workflow_execution, task_execution, resolved, timestamp)
         return TaskBudget(
             store=self._store,
             workflow_execution_id=str(workflow_execution["id"]),
@@ -395,12 +392,35 @@ class TaskBudget:
         }
 
     def preflight(
+        self, *, estimated_input_tokens: int,
+        configured_output_token_limit: int | None,
+        configured_provider_attempts: int | None = None, timestamp: str,
+    ) -> BudgetReservation:
+        """Reserve once, or reuse the allowance atomically admitted with selection."""
+        if hasattr(self, "_selection_reservation"):
+            return self._selection_reservation
+        return self._preflight(estimated_input_tokens=estimated_input_tokens,
+            configured_output_token_limit=configured_output_token_limit,
+            configured_provider_attempts=configured_provider_attempts, timestamp=timestamp)
+
+    def plan(
+        self, *, ledger: tuple[Mapping[str, Any], Mapping[str, Any]],
+        estimated_input_tokens: int, configured_output_token_limit: int | None,
+        configured_provider_attempts: int | None = None, timestamp: str,
+    ) -> BudgetReservation:
+        """Calculate candidate fit against a fenced snapshot without writing it."""
+        return self._preflight(ledger=ledger, estimated_input_tokens=estimated_input_tokens,
+            configured_output_token_limit=configured_output_token_limit,
+            configured_provider_attempts=configured_provider_attempts, timestamp=timestamp)
+
+    def _preflight(
         self,
         *,
         estimated_input_tokens: int,
         configured_output_token_limit: int | None,
         configured_provider_attempts: int | None = None,
         timestamp: str,
+        ledger: tuple[Mapping[str, Any], Mapping[str, Any]] | None = None,
     ) -> BudgetReservation:
         """Reserve budget or raise ``ExecutionBudgetExceeded`` before dispatch."""
 
@@ -411,6 +431,7 @@ class TaskBudget:
             workflow: Mapping[str, Any], task: Mapping[str, Any]
         ) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
             state = self._load_state(workflow, task, timestamp)
+            state["boundOutputByCost"] = ledger is not None
             decision, _ = self._evaluate(
                 state,
                 estimated_input_tokens=estimated,
@@ -505,12 +526,13 @@ class TaskBudget:
             outcome["reservedCostUsd"] = reserved_cost
             return self._changes_for_state(workflow, state)
 
-        self._store.mutate_execution_budget(
-            self.workflow_execution_id,
-            self.task_execution_id,
-            mutate=mutate,
-            updated_at=timestamp,
-        )
+        if ledger is None:
+            self._store.mutate_execution_budget(
+                self.workflow_execution_id, self.task_execution_id,
+                mutate=mutate, updated_at=timestamp,
+            )
+        else:
+            self._planned_changes = mutate(*ledger)
         if "decision" in outcome:
             raise ExecutionBudgetExceeded(outcome["decision"])
         self._reservation = {
@@ -962,6 +984,13 @@ class TaskBudget:
                         min(configured_output_token_limit or output_cap, output_cap),
                     )
 
+        if state.get("boundOutputByCost") and remaining_cost is not None and self.resolved.model_pricing:
+            pricing = self.resolved.model_pricing
+            output_price = _decimal(pricing["outputPerMillionTokens"]) / Decimal(1_000_000)
+            if output_price > 0:
+                input_cost = _decimal(estimated_input_tokens) * _decimal(pricing["inputPerMillionTokens"]) / Decimal(1_000_000)
+                affordable = int(((_decimal(remaining_cost) / attempt_limit - input_cost) / output_price).to_integral_value(rounding=ROUND_FLOOR))
+                per_attempt_output = min(per_attempt_output or max(1, affordable), max(1, affordable))
         reserved_input = estimated_input_tokens * attempt_limit
         reserved_output = (
             int(per_attempt_output or 0) * attempt_limit

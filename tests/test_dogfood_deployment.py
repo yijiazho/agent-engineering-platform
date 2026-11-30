@@ -79,7 +79,7 @@ def test_dogfood_environment_binds_pinned_release_resources_and_providers(
     assert result == {
         "emergencyDisabled": False,
         "imageDigest": "sha256:" + "a" * 64,
-        "modelProvider": "openai",
+        "modelProvider": "openrouter",
         "repository": "github:yijiazho/agent-engineering-platform",
         "resourceRevision": environment["AEP_RESOURCE_REVISION"],
         "status": "READY",
@@ -114,6 +114,7 @@ def test_dogfood_environment_requires_only_service_scoped_secrets(
         "AEP_GITHUB_WEBHOOK_SECRET_FILE",
         "AEP_GITHUB_APP_PRIVATE_KEY_FILE",
         "AEP_OPENAI_API_KEY_FILE",
+        "AEP_OPENROUTER_API_KEY_FILE",
     ):
         environment.pop(name)
 
@@ -255,6 +256,7 @@ def dogfood_environment(
         "AEP_GITHUB_WEBHOOK_SECRET_FILE": secret_root / "webhook",
         "AEP_GITHUB_APP_PRIVATE_KEY_FILE": secret_root / "github.pem",
         "AEP_OPENAI_API_KEY_FILE": secret_root / "openai",
+        "AEP_OPENROUTER_API_KEY_FILE": secret_root / "openrouter",
     }
     for path in secrets.values():
         path.write_text("test-secret", encoding="utf-8")

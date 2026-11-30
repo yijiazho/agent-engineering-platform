@@ -42,7 +42,9 @@ Static `modelRef` behavior remains supported. See
 configuration, pricing, evidence, and replay semantics. The provider registry
 supports OpenAI and OpenRouter with separate credentials and bounded retries;
 see [OpenRouter operations](docs/operations/openrouter-model-provider.md).
-Budget-aware candidate admission remains a follow-up task.
+Candidate selection and budget reservation are atomic; see
+[selection and execution budgets](docs/architecture/model-selection-budgets.md)
+for per-Agent priority, fallback, bounded examples, and recovery.
 
 ## Repository Layout
 
@@ -59,6 +61,7 @@ deploy/
   agents/
   prompts/
   models/
+  model-selection/
   tools/
   policies/
   evaluations/
@@ -200,7 +203,7 @@ that recoverable local state, run the same command with `--volumes`.
 The repository-bound dogfood profile is under `deploy/self-hosting/`. Unlike
 the local topology smoke test, it requires a digest-pinned published image, an
 exact detached Resource commit, durable host storage, the repository-scoped
-GitHub App, webhook HMAC secret, and live OpenAI credential. It runs the image
+GitHub App, webhook HMAC secret, and live Model provider credentials. It runs the image
 and Resource checkout read-only, confines generated changes to durable
 execution worktrees, and fails startup on identity, revision, attachment, or
 working-tree drift. Workflow Runtime consumes the durable webhook outbox and
@@ -295,6 +298,7 @@ This repository's complete `issue-to-pr` configuration includes:
     pr-writer.yaml
   prompts/
   models/
+  model-selection/
   tools/
   policies/
   evaluations/
@@ -561,8 +565,8 @@ secrets, or provider credentials to `.ai/` Resources. Credentials should be
 short-lived where the provider supports it and must remain outside Tool input,
 output, logs, and GeneratedArtifact bodies.
 
-The self-hosting Model selects the live OpenAI Responses API adapter with
-`spec.provider: openai`. Mount its key through `AEP_OPENAI_API_KEY_FILE` in the
+Static OpenAI Models use the live Responses API adapter with
+`spec.provider: openai`. Mount their key through `AEP_OPENAI_API_KEY_FILE` in the
 AgentInvocation execution process; `AEP_OPENAI_API_URL` optionally selects a
 clean HTTPS-compatible endpoint. Model identity, parameters, output-token
 limit, timeout, and retry policy come only from the immutable Model Resource.
@@ -586,7 +590,10 @@ from `AEP_OPENROUTER_API_KEY_FILE`, and `AEP_OPENROUTER_API_URL` defaults to
 referenced providers and can dispatch both providers in one workflow. See the
 [OpenRouter operator guide](docs/operations/openrouter-model-provider.md) for
 request parameters, cost fidelity, failure mapping, and the optional self-hosting
-Compose overlay. The production Resource bundle remains OpenAI-backed.
+Compose overlay. The production Agents use explicit OpenRouter selection policies
+and workflow/task budgets. Run that bundle with the OpenRouter overlay and
+`AEP_OPENROUTER_API_KEY_FILE`; the base Compose profile still mounts its legacy
+OpenAI secret. The unused static OpenAI Model remains available.
 
 On self-hosting host bind mounts, Resource checkout verification uses the host
 checkout's configured line-ending normalization and read-only, lock-free Git
@@ -599,7 +606,7 @@ The shared container image runs the copied `/opt/aep/src` tree so its
 source-relative runtime validators resolve the matching `/opt/aep/schemas`
 bundle included in the same immutable image.
 
-OpenAI-backed Agent output schemas are recursively checked against the strict
+OpenAI and OpenRouter Agent output schemas are recursively checked against the strict
 Structured Outputs subset while Resources load and again before provider quota
 admission. Every nested object must be closed with `additionalProperties: false`
 and require every declared property. Optional values remain required fields and

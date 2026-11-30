@@ -1,10 +1,12 @@
 {
   "apiVersion": "aep.dev/v1alpha1",
   "kind": "Task",
-  "metadata": {"name": "generate-patch", "version": "1.20.0"},
+  "metadata": {"name": "generate-patch", "version": "1.21.0"},
   "spec": {
+    "budget": {"maxModelInvocations": 2, "maxInputTokens": 120000, "maxOutputTokens": 64000, "maxCostUsd": 2},
+
     "objective": "Generate explicit evidence-reconciled localized edit operations for every plan-authorized path.",
-    "agentRef": {"kind": "Agent", "name": "code-generator", "version": "1.18.0"},
+    "agentRef": {"kind": "Agent", "name": "code-generator", "version": "1.19.0"},
     "outputs": {
       "type": "object",
       "additionalProperties": false,

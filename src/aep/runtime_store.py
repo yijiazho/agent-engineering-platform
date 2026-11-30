@@ -32,7 +32,7 @@ KIND_IDENTITY_FIELDS: Final = {
 KIND_WRITE_ONCE_FIELDS: Final = {
     "TaskExecution": frozenset({
         "contextPackageId", "resolvedAgentId", "terminalEvidence",
-        "dispatchState", "dispatchOwnerId", "executionBudget",
+        "dispatchState", "dispatchOwnerId", "executionBudget", "modelAdmission",
     }),
     "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget", "modelSelectionConstraints"}),
 }
@@ -208,6 +208,10 @@ class RuntimeObjectStore(ABC):
                                 expected_current_approval_id: str | None,
                                 updated_at: str) -> RuntimeObject:
         raise NotImplementedError("store does not support atomic approval request creation")
+
+    def model_admission(self, operation: Callable[[Any], Any]) -> Any:
+        """Atomically select and reserve; unsupported stores fail closed."""
+        raise NotImplementedError("store does not support atomic model admission")
 
     def mutate_execution_budget(
         self,
@@ -431,6 +435,15 @@ class InMemoryRuntimeObjectStore(RuntimeObjectStore):
                 task["approvalId"] = persisted_id
                 task["updatedAt"] = updated_at
                 return persisted
+            except Exception:
+                self._restore_memory_snapshot(snapshot)
+                raise
+
+    def model_admission(self, operation: Callable[[Any], Any]) -> Any:
+        with self._lock:
+            snapshot = self._memory_snapshot()
+            try:
+                return operation(_AdmissionView(self))
             except Exception:
                 self._restore_memory_snapshot(snapshot)
                 raise
@@ -757,6 +770,16 @@ class DurableJsonRuntimeObjectStore(InMemoryRuntimeObjectStore):
             expected_current_approval_id=expected_current_approval_id,
             updated_at=updated_at,
         ))
+
+    def model_admission(self, operation: Callable[[Any], Any]) -> Any:
+        for attempt in range(100):
+            try:
+                return self._mutate(lambda: InMemoryRuntimeObjectStore.model_admission(self, operation))
+            except RuntimeStoreError as error:
+                if error.diagnostic.get("category") != "busy" or attempt == 99:
+                    raise
+                time.sleep(0.02)
+        raise AssertionError("unreachable model admission fence retry state")
 
     def mutate_execution_budget(
         self,
@@ -1252,3 +1275,16 @@ def _task_execution_id(value: RuntimeObject) -> str | None:
 def _snapshot(value: dict[str, Any]) -> RuntimeObject:
     # A deep copy prevents callers from mutating stored evidence through aliases.
     return MappingProxyType(deepcopy(value))
+
+
+class _AdmissionView:
+    """Transaction-local operations without reacquiring the file writer fence."""
+
+    def __init__(self, store: InMemoryRuntimeObjectStore) -> None:
+        self._store = store
+
+    def __getattr__(self, name: str) -> Any:
+        if name not in {"get", "create", "update_status", "mutate_execution_budget"}:
+            raise AttributeError(name)
+        method = getattr(InMemoryRuntimeObjectStore, name)
+        return lambda *args, **kwargs: method(self._store, *args, **kwargs)

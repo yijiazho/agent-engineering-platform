@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
@@ -109,6 +109,7 @@ def resolve_agent(
     source_decision: Mapping[str, Any] | None = None,
     selection_override: bool = False,
     budget_snapshot: Mapping[str, Any] | None = None,
+    admit_candidate: Callable[[Resource, int | None], Mapping[str, Any] | None] | None = None,
 ) -> ResolvedAgent:
     """Bind one Task's Agent to explicit invocation-time Resource versions."""
 
@@ -178,6 +179,7 @@ def resolve_agent(
                 input_tokens=input_tokens, output_tokens=output_tokens,
                 source_decision=source_decision, override=selection_override,
                 budget_snapshot=budget_snapshot, store=store,
+                admit_candidate=admit_candidate,
             )
         except ModelSelectionError as error:
             raise InvalidAgentReferenceError(str(error)) from error

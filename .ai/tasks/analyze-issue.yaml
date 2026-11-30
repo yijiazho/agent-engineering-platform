@@ -3,14 +3,16 @@
     "kind":  "Task",
     "metadata":  {
                      "name":  "analyze-issue",
-                     "version":  "1.13.0"
+                     "version":  "1.14.0"
                  },
     "spec":  {
+    "budget": {"maxModelInvocations": 2, "maxInputTokens": 120000, "maxOutputTokens": 64000, "maxCostUsd": 2},
+
                  "objective":  "Analyze the normalized issue and identify a bounded, testable repository change.",
                  "agentRef":  {
                                   "kind":  "Agent",
                                   "name":  "issue-analyzer",
-                                   "version":  "1.11.0"
+                                   "version":  "1.12.0"
                               },
                  "outputs":  {
                                  "type":  "object",

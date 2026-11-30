@@ -3,8 +3,9 @@
 AEP dispatches each immutable Model configuration through a provider-keyed
 `ModelAdapterRegistry`. OpenAI and OpenRouter have separate clients, secrets,
 and quota state. Different Agents in one WorkflowExecution can use different
-providers. The production `.ai/` bundle remains OpenAI-backed; AEP-083 adds its
-per-Agent candidate policies and budget-aware admission.
+providers. The production `.ai/` bundle uses per-Agent policies and explicit budgets; see
+[selection and budgets](../architecture/model-selection-budgets.md). It includes
+dated Model snapshots and pinned pricing.
 
 ## Credentials And Configuration
 
@@ -157,11 +158,11 @@ configured request/token capacities, under a credential-scoped durable root.
 Normalized rate-limit counts, reset hints, and retry delays are persisted;
 arbitrary headers are not. Current coordination still requires one worker.
 
-## Optional Self-Hosting Overlay
+## Self-Hosting Overlay
 
-The base self-hosting profile keeps its OpenAI configuration. To add OpenRouter
-alongside it, populate the optional settings in `.env`, mount the additional
-secret, and include the overlay:
+The base self-hosting profile keeps its legacy OpenAI mount. The repository
+Agent policies require OpenRouter. Populate its settings in `.env`, mount the
+additional secret, and include the overlay alongside the base profile:
 
 ```sh
 docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml config --quiet

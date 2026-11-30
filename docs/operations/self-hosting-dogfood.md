@@ -74,16 +74,18 @@ requests read/write. Subscribe only to Issues and configure the HTTPS webhook
 URL as `/v1/webhooks/github`. Do not grant Administration, Actions, Deployments,
 Environments, or organization permissions.
 
-Create three distinct non-empty files outside Git and reference them from
+Create four distinct non-empty files outside Git and reference them from
 `deploy/self-hosting/.env`:
 
 * a random webhook HMAC secret;
 * the GitHub App PEM private key; and
-* the OpenAI API key described by [OpenAI Model Provider Operations](openai-model-provider.md).
+* the legacy base-profile OpenAI API key described by [OpenAI Model Provider Operations](openai-model-provider.md); and
+* the OpenRouter API key used by the repository Agent policies.
 
-The base production bundle uses OpenAI. Custom versioned Resources can also
-reference OpenRouter; the optional `compose.openrouter.yaml` overlay mounts its
-additional credential for a combined deployment. See
+The production bundle uses per-Agent OpenRouter policies and shared execution
+budgets. Include `compose.openrouter.yaml` with the base Compose profile; it
+mounts the required OpenRouter credential. The base profile retains its legacy
+OpenAI secret mount for static custom Resources. See
 [OpenRouter Model Provider Operations](openrouter-model-provider.md) for the
 single-endpoint routing contract and configuration. Existing pilot gates still
 apply when the provider configuration changes.
@@ -137,7 +139,7 @@ The test gates are:
 | MTP-01 | Validate immutable inputs and host paths | Published digest exists; Resource checkout is detached, clean, and at the configured revision; secrets are non-empty without being printed. |
 | MTP-02 | Run deterministic tests | Deployment, ingress, checkout, provider, and end-to-end harness tests pass without live credentials. |
 | MTP-03 | Cold-start the self-hosting stack | All seven containers become healthy, retain zero restart-count growth, and report one consistent identity. |
-| MTP-04 | Verify Resources and live provider boundaries | The complete six-Task graph resolves; GitHub App readiness is `READY`; Docker is reachable; OpenAI local configuration is ready. |
+| MTP-04 | Verify Resources and live provider boundaries | The complete six-Task graph resolves; GitHub App readiness is `READY`; Docker is reachable; OpenRouter local configuration is ready. |
 | MTP-05 | Test public ingress | The Cloudflare route reaches AEP and an unsigned request fails at AEP with `401`, not at the tunnel with a timeout, `502`, or connection refusal. |
 | MTP-06 | Test authentication and replay in isolated state | First signed fixture is `202 accepted`, replay is `200 duplicate`, negative cases fail closed, and only one pending outbox identity exists. |
 | MTP-07 | Test emergency disable | Admission returns `503 emergency_disabled`, no new Event/outbox row appears, and services recover after controlled re-enable. |
@@ -182,7 +184,7 @@ if ($statePath.StartsWith($resourcePath + '\', [StringComparison]::OrdinalIgnore
 
 docker manifest inspect "$imageRepository@sha256:$imageDigest" | Out-Null
 python deploy/validation/verify.py published
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml config --quiet
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml config --quiet
 ```
 
 Verify secret presence without reading their values. Relative secret paths are
@@ -190,7 +192,7 @@ resolved from `deploy/self-hosting`, matching Compose behavior.
 
 ```powershell
 $selfHostingRoot = (Resolve-Path .\deploy\self-hosting).Path
-'AEP_GITHUB_WEBHOOK_SECRET_FILE','AEP_GITHUB_APP_PRIVATE_KEY_FILE','AEP_OPENAI_API_KEY_FILE' | ForEach-Object {
+'AEP_GITHUB_WEBHOOK_SECRET_FILE','AEP_GITHUB_APP_PRIVATE_KEY_FILE','AEP_OPENAI_API_KEY_FILE','AEP_OPENROUTER_API_KEY_FILE' | ForEach-Object {
     $configured = Get-AepSetting $_
     $path = if ([IO.Path]::IsPathRooted($configured)) { $configured } else { Join-Path $selfHostingRoot $configured }
     $item = Get-Item -LiteralPath $path -ErrorAction Stop
@@ -260,11 +262,11 @@ publication when the service Dockerfile or askpass executable contract changes.
 the explicit durable state directory:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml down
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml pull
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml up -d --force-recreate
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml down
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml pull
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml up -d --force-recreate
 Start-Sleep -Seconds 30
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
 docker inspect self-hosting-event-controller-1 self-hosting-resource-controller-1 self-hosting-workflow-runtime-1 self-hosting-agent-resolver-1 self-hosting-context-builder-1 self-hosting-tool-runtime-1 self-hosting-evaluation-engine-1 --format '{{.Name}} restarts={{.RestartCount}} status={{.State.Status}} health={{.State.Health.Status}}'
 ```
 
@@ -306,7 +308,7 @@ versioned Prompt, Model, Tool, Policy, Evaluation, and KnowledgeBase references.
 Confirm in `.ai/workflows/issue-to-pr.yaml` that the resolved DAG is:
 
 Before a credentialed run, load the complete Resource bundle and require every
-OpenAI Agent output schema to pass the recursive strict-schema audit. Optional
+Model Agent output schema to pass the recursive strict-schema audit. Optional
 output values must be required nullable fields, not omitted names. A local
 `invalid_response_schema` must show zero attempts; do not retry the unchanged
 schema or substitute a model/token setting as a workaround.
@@ -324,7 +326,7 @@ analyze-issue
 ```
 
 Run credential-free readiness output from the live containers. GitHub readiness
-performs the live installation lookup; OpenAI readiness proves only local URL
+performs the live installation lookup; OpenRouter readiness proves only local URL
 and key-file configuration, while a successful ModelInvocation in MTP-10 proves
 the live model call. The shared image installs Debian's `docker-cli` package,
 not the Docker daemon package: Workflow Runtime uses that client with the
@@ -332,14 +334,14 @@ host-mounted Docker socket. The image build verifies that the client binary is
 available before publication.
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime python -c "import json,os; from aep.github_app_provider import github_app_provider_from_environment; print(json.dumps(github_app_provider_from_environment(os.environ).readiness(),sort_keys=True))"
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime /usr/local/bin/python -m aep.github_app_provider askpass-readiness
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime python -c "import json,os; from aep.openai_model_provider import openai_model_adapter_from_environment; print(json.dumps(openai_model_adapter_from_environment('openai',environ=os.environ).readiness(),sort_keys=True))"
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime docker version --format '{{.Server.Version}}'
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime python -c "import json,os; from aep.github_app_provider import github_app_provider_from_environment; print(json.dumps(github_app_provider_from_environment(os.environ).readiness(),sort_keys=True))"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime /usr/local/bin/python -m aep.github_app_provider askpass-readiness
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime python -c "import json,os; from aep.openrouter_model_provider import openrouter_model_adapter_from_environment; print(json.dumps(openrouter_model_adapter_from_environment(environ=os.environ).readiness(),sort_keys=True))"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime docker version --format '{{.Server.Version}}'
 ```
 
 Pass only if GitHub reports `READY` for the configured repository, App,
-installation, default branch, and authorized branch prefix; OpenAI reports
+installation, default branch, and authorized branch prefix; OpenRouter reports
 `READY` with the expected API URL and no key; and the nested Docker client
 reports a server version. Askpass readiness must report `READY` with
 `/usr/local/bin/python3.12`; `env python3`, a relative path, or any inherited
@@ -378,11 +380,11 @@ Workflow. Instead, stop the main stack and start only Event Controller under a
 separate Compose project and isolated state directory:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml down
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml down
 $env:AEP_STATE_DIRECTORY = 'C:/aep/state/agent-engineering-platform-ingress-test'
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml up -d event-controller
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml up -d event-controller
 Start-Sleep -Seconds 20
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
 ```
 
 Run the signed fixture procedure in **Validate Authentication, Replay, And
@@ -432,7 +434,7 @@ delivery ID, and require `422 repository_mismatch` or `422 unsupported_action`.
 Inspect only outbox metadata, never `event_json` or `request_json`:
 
 ```powershell
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print({'events':c.execute('select count(*) from github_webhook_events').fetchone()[0],'outbox':c.execute('select status,count(*) from reconciliation_outbox group by status').fetchall(),'failures':c.execute('select count(*) from reconciliation_failures').fetchone()[0]})"
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print({'events':c.execute('select count(*) from github_webhook_events').fetchone()[0],'outbox':c.execute('select status,count(*) from reconciliation_outbox group by status').fetchall(),'failures':c.execute('select count(*) from reconciliation_failures').fetchone()[0]})"
 ```
 
 Pass only if the isolated database contains exactly one Event and one `PENDING`
@@ -441,9 +443,9 @@ Stop the isolated project, preserve its state as test evidence, clear the
 process-level override, and restart the real stack:
 
 ```powershell
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml down
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml down
 Remove-Item Env:AEP_STATE_DIRECTORY
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml up -d
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml up -d
 ```
 
 ### MTP-07: Emergency Disable
@@ -452,9 +454,9 @@ Count live admission rows before the test, create the exact durable marker, and
 restart Event Controller:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select count(*) from reconciliation_outbox').fetchone()[0])"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select count(*) from reconciliation_outbox').fetchone()[0])"
 Set-Content -NoNewline C:\aep\state\agent-engineering-platform\control\EMERGENCY_DISABLE 'manual preflight'
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml restart event-controller
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml restart event-controller
 Start-Sleep -Seconds 20
 curl.exe --silent --show-error --output NUL --write-out "%{http_code}`n" -X POST -H "Content-Type: application/json" -H "X-GitHub-Event: issues" -H "X-GitHub-Delivery: aep-disabled-preflight" --data-binary "{}" http://127.0.0.1:8081/v1/webhooks/github
 ```
@@ -467,7 +469,7 @@ restart Event Controller, and require `ready` health:
 $disableMarker = 'C:\aep\state\agent-engineering-platform\control\EMERGENCY_DISABLE'
 if ((Resolve-Path $disableMarker).Path -ne $disableMarker) { throw 'unexpected disable marker target' }
 Remove-Item -LiteralPath $disableMarker
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml restart event-controller
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml restart event-controller
 Start-Sleep -Seconds 20
 Invoke-RestMethod http://127.0.0.1:8081/healthz
 ```
@@ -508,8 +510,8 @@ the delivery ID shown in the GitHub App delivery UI.
 Observe the GitHub delivery and local ingress:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml logs --since 10m --no-color event-controller workflow-runtime
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select event_id,status from reconciliation_outbox order by rowid desc limit 5').fetchall()); print(c.execute('select event_id,failure_class,message from reconciliation_failures order by failed_at desc limit 5').fetchall())"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml logs --since 10m --no-color event-controller workflow-runtime
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select event_id,status from reconciliation_outbox order by rowid desc limit 5').fetchall()); print(c.execute('select event_id,failure_class,message from reconciliation_failures order by failed_at desc limit 5').fetchall())"
 ```
 
 Require GitHub HTTP `202`, one new Event/outbox identity, and no terminal
@@ -546,7 +548,7 @@ print({'contexts': [(value.get('taskRef', {}).get('name'), value.get('tokenBudge
 print({'pullRequests': [(value.get('pullRequestNumber'), value.get('pullRequestUrl'), value.get('headRevision')) for value in prs]})
 print({'policyDecisions': [{'id': value.get('id'), 'gate': value.get('gate'), 'action': value.get('action'), 'decision': value.get('decision'), 'reason': value.get('reason'), 'policyRefs': value.get('policyRefs'), 'repositoryRevision': value.get('repositoryRevision'), 'matchedRules': value.get('matchedRules'), 'evaluatedRule': value.get('evaluatedRule'), 'evidence': value.get('evidence'), 'generatedArtifactIds': value.get('generatedArtifactIds'), 'evaluationResultIds': value.get('evaluationResultIds')} for value in policies]})
 '@
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime python -c $runtimeAudit
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime python -c $runtimeAudit
 ```
 
 Require one `SUCCEEDED` WorkflowExecution at `$baseSha` and exactly six
@@ -563,14 +565,15 @@ For the same WorkflowExecution and trace, require ContextPackages,
 ResolvedAgents, AgentInvocations, successful ModelInvocations, ToolInvocations,
 GeneratedArtifacts, EvaluationResults, and PolicyDecisions. Specifically verify:
 
-* `analyze-issue:1.2.0` produces one ContextPackage at or below its declarative
+* `analyze-issue:1.14.0` produces one ContextPackage at or below its declarative
   32,000 input-token budget, with category-only count evidence; the package
   must not fail near 121,421 tokens or contain the complete repository inventory;
 * the bounded package includes repository evidence for the issue's allowed
   paths and retains revision/snapshot provenance and merged selection reasons;
 * `aep-repository:1.1.0` uses explicit per-source limits, while Model
-  `tokenLimit` remains the independent OpenAI `max_output_tokens` value;
-* `default-reasoning:1.1.0` retains `tokenLimit: 32000`, uses one provider
+  `tokenLimit` remains the independent provider `max_output_tokens` value;
+* the selected `router-efficient:1.0.0` or `router-coding:1.0.0` Model
+  retains `tokenLimit: 32000`, uses one provider
   attempt per Task attempt, and declares request/token admission capacities;
 * shared provider requests show paced admission evidence rather than an
   immediate burst, and throttles record normalized reason/scope, attempt,
@@ -646,9 +649,9 @@ Record the Event, WorkflowExecution, branch, PR, and restart counts. Restart the
 stack without deleting state:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml restart
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml restart
 Start-Sleep -Seconds 30
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
 docker inspect self-hosting-event-controller-1 self-hosting-resource-controller-1 self-hosting-workflow-runtime-1 self-hosting-agent-resolver-1 self-hosting-context-builder-1 self-hosting-tool-runtime-1 self-hosting-evaluation-engine-1 --format '{{.Name}} restarts={{.RestartCount}} status={{.State.Status}} health={{.State.Health.Status}}'
 ```
 
@@ -664,7 +667,7 @@ Review container health, safe runtime metadata, content-addressed directories,
 and checkout ownership:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
 Get-ChildItem C:\aep\state\agent-engineering-platform\runtime
 Get-ChildItem C:\aep\state\agent-engineering-platform\artifacts\objects
 Get-ChildItem C:\aep\state\agent-engineering-platform\docker-logs
@@ -687,10 +690,10 @@ Validate the rendered configuration before starting, then require all seven
 containers to become healthy:
 
 ```powershell
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml config --quiet
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml pull
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml up -d
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml ps
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml config --quiet
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml pull
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml up -d
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml ps
 Invoke-RestMethod http://127.0.0.1:8081/healthz
 Invoke-RestMethod http://127.0.0.1:8082/v1/resources
 ```
@@ -844,8 +847,8 @@ each transition warning as the next diagnostic boundary while an outbox row
 remains pending.
 
 ```powershell
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml ps
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml logs --since 30m
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml ps
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml logs --since 30m
 Get-ChildItem C:\aep\state\agent-engineering-platform\execution-worktrees
 ```
 
@@ -878,7 +881,7 @@ Rotate the webhook secret by updating GitHub and the mounted file in one
 maintenance window; deliveries signed with the other value fail closed. Rotate
 the GitHub App key with the overlap procedure in its provider guide, restart
 the two consumers, verify the same installation, then revoke the old key.
-Atomically replace the OpenAI key file, restart its consumers, and perform one
+Atomically replace the configured provider key file, restart its consumers, and perform one
 bounded provider check before revoking the old key. Secret rotation never
 changes `.ai/` Resources or persisted evidence.
 
@@ -901,7 +904,7 @@ Create the durable marker first whenever publication safety is uncertain:
 
 ```powershell
 Set-Content C:\aep\state\agent-engineering-platform\control\EMERGENCY_DISABLE "disabled by operator"
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml restart
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml restart
 ```
 
 The Event Controller then rejects new deliveries, health reports `disabled`,

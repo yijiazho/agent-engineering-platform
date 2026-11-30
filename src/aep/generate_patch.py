@@ -10,7 +10,8 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from aep.agent_invocation import AgentInvocationContractError, invoke_agent
-from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError, resolve_agent
+from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError
+from aep.model_admission import resolve_agent_with_budget
 from aep.analyze_issue import (
     AnalyzeIssueContractError,
     AnalyzeIssueTaskHandler,
@@ -225,7 +226,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
             agent_ref = _required_ref(
                 task_spec.get("agentRef"), "Agent", "Task.spec.agentRef"
             )
-            resolved = resolve_agent(
+            resolved_agent, budget = resolve_agent_with_budget(
                 task.ref,
                 agent_ref,
                 self._resources,
@@ -234,7 +235,8 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 store=self._runtime_store,
                 workflow_execution=workflow,
                 input_tokens=context_package.get("tokenCount"),
-            ).as_dict()
+            )
+            resolved = resolved_agent.as_dict()
             saved_agent = self._runtime_store.create(
                 resolved,
                 deterministic_key=f"resolved-agent:{task_execution['id']}",
@@ -255,15 +257,6 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
             )
             model = self._require_resource(
                 ResourceRef.from_mapping(dict(saved_agent["modelRef"])), "Model"
-            )
-            budget = self._budget_manager.prepare(
-                workflow_execution=workflow,
-                task_execution=task_execution,
-                task=task,
-                agent=self._require_resource(
-                    ResourceRef.from_mapping(dict(saved_agent["agentRef"])), "Agent"
-                ),
-                model=model,
             )
             invocation_id = self._runtime_id(
                 "agentinvocation", str(task_execution["id"])
