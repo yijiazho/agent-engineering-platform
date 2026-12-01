@@ -406,14 +406,14 @@ class TaskBudget:
     ) -> BudgetReservation:
         """Reserve once, or reuse the allowance atomically admitted with selection."""
         if hasattr(self, "_selection_reservation"):
-            self._revalidate_elapsed(timestamp, invocation_pair_key)
+            self._revalidate_dispatch(timestamp, invocation_pair_key)
             return self._selection_reservation
         return self._preflight(estimated_input_tokens=estimated_input_tokens,
             configured_output_token_limit=configured_output_token_limit,
             configured_provider_attempts=configured_provider_attempts, timestamp=timestamp)
 
-    def _revalidate_elapsed(self, timestamp: str, pair_key: str | None) -> None:
-        """Check an unclaimed dispatch without spending or reserving again."""
+    def _revalidate_dispatch(self, timestamp: str, pair_key: str | None) -> None:
+        """Recheck sticky and elapsed blocks without spending or reserving again."""
         def operation(view):
             if pair_key is not None and view.get_claim(pair_key) is not None:
                 return None
@@ -427,11 +427,15 @@ class TaskBudget:
                 for scope in state["scopeNames"]:
                     limit = getattr(self.resolved, scope).get("maxElapsedMs")
                     record = state[scope]
-                    elapsed = max(record["elapsedMs"], _elapsed_ms(record["startedAt"], timestamp))
-                    if limit is None or elapsed + 1 <= limit.value:
-                        continue
-                    decision = _blocked_decision(scope, limit, consumed=elapsed,
-                        reserved=0, required=1, timestamp=timestamp)
+                    blocked = record.get("blockedDecision")
+                    if isinstance(blocked, Mapping) and blocked.get("sticky") is True:
+                        decision = deepcopy(dict(blocked))
+                    else:
+                        elapsed = max(record["elapsedMs"], _elapsed_ms(record["startedAt"], timestamp))
+                        if limit is None or elapsed + 1 <= limit.value:
+                            continue
+                        decision = _blocked_decision(scope, limit, consumed=elapsed,
+                            reserved=0, required=1, timestamp=timestamp)
                     # No pair was claimed: release the unused allowance once,
                     # under the same fence, and retain a durable rejection.
                     for entry in state["records"]:

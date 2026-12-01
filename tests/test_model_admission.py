@@ -253,6 +253,56 @@ def policy_selected(bundle):
     return ResourceCollection(bundle.workspace, bundle.resources + (policy,))
 
 
+@pytest.mark.parametrize("scope", ["workflow", "task", "agent"])
+@pytest.mark.parametrize("claimed", [False, True])
+@pytest.mark.parametrize("durable", [False, True])
+def test_sticky_unknown_spend_blocks_an_admitted_but_unclaimed_task(tmp_path, scope, claimed, durable):
+    def change(v):
+        resource = {"workflow": WORKFLOW, "task": TASK_REF, "agent": AGENT_REF}[scope]
+        v[resource]["spec"].setdefault("budget", {})["maxCostUsd"] = 1
+    path = tmp_path / "runtime.json"
+    store, bundle, workflow, ctx, task = setup(budget={"maxModelInvocations": 3}, change=change,
+        store=DurableJsonRuntimeObjectStore(path) if durable else None)
+    _, first = admit(store, bundle, workflow, ctx)
+    second_task = dict(task, id=task["id"] + "2", attempt=2)
+    store.create(second_task, deterministic_key="second")
+    second_ctx = dict(ctx, taskExecutionId=second_task["id"])
+    _, second = admit(store, bundle, workflow, second_ctx)
+    key = "agent-invocation-pair:second"
+    if claimed:
+        store.claim(key, {"agentInvocationId": "agentinvocation-second"})
+    # The first request has uncertain usage; retain its original allowance.
+    first.record(cost_status="UNAVAILABLE", unreconciled_dispatched_attempts=1, timestamp=NOW)
+    def scope_record():
+        consumption = store.get(workflow["id"])["budgetConsumption"]
+        if scope == "workflow":
+            return consumption["workflow"]
+        return consumption["tasks" if scope == "task" else "agents"][first.task_key if scope == "task" else first.agent_key]
+    original = scope_record()["blockedDecision"]
+    assert original["reason"] == "BUDGET_COST_UNAVAILABLE" and original["sticky"]
+    if durable:
+        store = DurableJsonRuntimeObjectStore(path)
+        _, second = admit(store, bundle, workflow, second_ctx)
+    args = dict(estimated_input_tokens=10, configured_output_token_limit=100,
+                timestamp=NOW, invocation_pair_key=key)
+    if claimed:
+        second.preflight(**args)
+    else:
+        for _ in range(2):
+            with pytest.raises(ExecutionBudgetExceeded) as caught:
+                second.preflight(**args)
+            assert caught.value.decision == original
+        with pytest.raises(ExecutionBudgetExceeded):
+            admit(store, bundle, workflow, second_ctx)
+    ledger = store.get(workflow["id"])["budgetConsumption"]["workflow"]
+    assert ledger["modelInvocations"] == 1
+    assert ledger["reservedModelInvocations"] == int(claimed)
+    assert ledger["reservedInputTokens"] == 10 * (1 + int(claimed))
+    assert ledger["reservedCostUsd"] == pytest.approx(first._selection_reservation.reserved_cost_usd * (1 + int(claimed)))
+    assert scope_record()["blockedDecision"] == original
+    assert not any(r["kind"] == "ModelInvocation" for r in store.list_by_task_execution(second_task["id"]))
+
+
 def test_analyze_schema_mismatch_does_not_commit_an_unused_reservation():
     from aep.model_invocation import ModelResponse, ModelUsage
     from test_analyze_issue import resource_collection, setup_handler, TASK_EXECUTION_ID, WORKFLOW_ID
