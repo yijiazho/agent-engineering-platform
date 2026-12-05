@@ -24,9 +24,9 @@ or `Blocked` as implementation state changes.
 
 | Status | Count |
 | ------ | ----: |
-| Completed | 67 |
+| Completed | 68 |
 | In Progress | 2 |
-| Not Started | 15 |
+| Not Started | 14 |
 | Blocked | 0 |
 | Total | 84 |
 
@@ -141,7 +141,8 @@ scopes, with shared bounded retries, explicit single-endpoint OpenRouter routing
 normalized usage and cost fidelity, and safe failure evidence. Budget-aware
 candidate admission now commits selection, reservation, and recovery links
 atomically, with per-Agent production policies and explicit workflow/task budgets.
-Dedicated selection inspection remains AEP-084.
+AEP-084 exposes persisted selection, admission, provider identity, and cost evidence
+through execution inspection and explanation.
 
 ---
 
@@ -234,7 +235,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 81 | [AEP-081: Define The Deterministic Model Selection Contract](tasks/AEP-081-define-deterministic-model-selection-contract.md) | Completed |
 | 82 | [AEP-082: Implement The OpenRouter Model Provider Adapter](tasks/AEP-082-implement-openrouter-model-provider-adapter.md) | Completed |
 | 83 | [AEP-083: Wire Model Selection Into Execution Budgets](tasks/AEP-083-wire-model-selection-into-execution-budgets.md) | Completed |
-| 84 | [AEP-084: Expose Model Selection Decisions In Execution Inspection](tasks/AEP-084-expose-model-selection-decisions-in-inspection.md) | Not Started |
+| 84 | [AEP-084: Expose Model Selection Decisions In Execution Inspection](tasks/AEP-084-expose-model-selection-decisions-in-inspection.md) | Completed |
 
 ---
 
@@ -325,7 +326,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | AEP-081 | AEP-002, AEP-012, AEP-014, AEP-042, AEP-046, AEP-052, AEP-056, AEP-057, AEP-062 | Completed |
 | AEP-082 | AEP-014, AEP-042, AEP-046, AEP-052, AEP-062, AEP-081 | Completed |
 | AEP-083 | AEP-010, AEP-011, AEP-012, AEP-013, AEP-040, AEP-046, AEP-058, AEP-062, AEP-081, AEP-082 | Completed |
-| AEP-084 | AEP-056, AEP-057, AEP-062, AEP-081, AEP-082, AEP-083 | Not Started |
+| AEP-084 | AEP-056, AEP-057, AEP-062, AEP-081, AEP-082, AEP-083 | Completed |
 
 ---
 
@@ -349,7 +350,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | Distributed Storage And Execution | AEP-073, AEP-074, AEP-075, AEP-076 | Not Started |
 | Small-Scale Deployment And Recovery | AEP-077, AEP-078 | Not Started |
 | Multi-Repository Registration | AEP-079, AEP-080 | Not Started |
-| Model Selection And Routing | AEP-081, AEP-082, AEP-083, AEP-084 | In Progress |
+| Model Selection And Routing | AEP-081, AEP-082, AEP-083, AEP-084 | Completed |
 
 ---
 

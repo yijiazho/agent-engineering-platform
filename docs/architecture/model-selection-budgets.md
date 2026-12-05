@@ -112,3 +112,6 @@ Replay reuses the source Model choice and records `sourceDecisionId`, but
 admits the new dispatch into a new ledger. Source consumption and reservations
 are never copied. Explicit Agent/Model/policy overrides create new selection
 evidence while retaining source provenance.
+
+See [model selection inspection](../operations/model-selection-inspection.md)
+for read-only `show`/`explain` views, redaction, and stable JSON fields.

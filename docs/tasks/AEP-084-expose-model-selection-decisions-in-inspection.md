@@ -1,6 +1,6 @@
 # AEP-084: Expose Model Selection Decisions In Execution Inspection
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -88,6 +88,36 @@ the default output redacted and deterministic.
 * Live provider queries or price lookups during inspection.
 * Mutating or re-selecting a model from the CLI.
 * Cross-registration access control changes.
+
+## Implementation State
+
+The existing inspector now adds correlated selection sections to workflow,
+Task, and Agent views and explanation output. `model_selection_inspection.py`
+projects safe persisted fields without consulting current Resources or providers.
+It preserves authored candidate order, rejection codes, pinned pricing,
+admission/reservation evidence, configured/effective bounds, same-model attempts,
+actual usage, cost fidelity, and reconciliation in an explicit causal chain.
+
+Owner and binding checks reject cross-execution references and mismatched Task,
+Model, and pricing identities. Historical evidence explicitly reports
+`NOT_RECORDED`; missing actual identities and costs remain unavailable. The
+existing budget renderer retains scope rules and displays reserved amounts.
+Safe output filters raw provider metadata, Model parameters, snapshots, and
+payloads while retaining numeric token counts. Unsafe raw-object inspection
+remains opt-in.
+
+The schema-valid two-Agent checkpoint and CLI examples are documented in
+[model selection inspection](../operations/model-selection-inspection.md).
+Focused tests cover all rejection classes, fallback/blocked/no-eligible states,
+retries, replay lineage, resume stability, cost fidelity, identity divergence,
+redaction, deterministic output, historical records, and malformed references.
+The curated KnowledgeBase source paths already include the updated README,
+architecture, tasks, source, and tests; no source configuration bump or manual
+edit of derived knowledge is needed.
+
+Validation: `.\.venv\Scripts\python.exe -m pytest -q` passed with 1,656 tests
+and four skips on CPython 3.12.1. Changed-document links and `git diff --check`
+also pass.
 
 ## Implementation Notes
 

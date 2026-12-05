@@ -45,6 +45,10 @@ see [OpenRouter operations](docs/operations/openrouter-model-provider.md).
 Candidate selection and budget reservation are atomic; see
 [selection and execution budgets](docs/architecture/model-selection-budgets.md)
 for per-Agent priority, fallback, bounded examples, and recovery.
+Inspection shows pinned selection decisions, candidate rejections, requested and
+reported identities, retry usage, and reconciliation. See
+[model selection inspection](docs/operations/model-selection-inspection.md) for
+`show`/`explain` examples and stable JSON fields.
 
 ## Repository Layout
 
