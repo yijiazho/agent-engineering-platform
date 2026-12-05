@@ -19,6 +19,7 @@ from aep.context_identity import context_identity
 from aep.runtime_store import DurableJsonRuntimeObjectStore, RuntimeStoreError
 from aep.evaluation_suites import EvaluationSuiteError, load_suite, run_suite
 from aep.experiments import ExperimentError, load_experiment, run_experiment
+from aep.model_selection_inspection import decision as selection_evidence, invocation as model_evidence, provider_evidence, pricing, numbers, charge
 
 
 KIND_COMMANDS = {
@@ -105,7 +106,109 @@ class ExecutionInspector:
             raise InspectionError("RUNTIME_KIND_MISMATCH", "runtime object is not an invocation")
         if value.get("kind") == "WorkflowExecution":
             return self.execution(object_id, unsafe=unsafe)
-        return self._safe(value, unsafe=unsafe)
+        output = deepcopy(value)
+        if value.get("kind") == "ModelInvocation":
+            output["modelEvidence"] = model_evidence(value)
+        if value.get("kind") in {"TaskExecution", "AgentInvocation"}:
+            task = value if value["kind"] == "TaskExecution" else self._get(value.get("taskExecutionId"))
+            self._reference(task["id"], "TaskExecution")
+            workflow = self._get(task.get("workflowExecutionId"))
+            self._validate_owner(task, workflow, task_id=None)
+            if value["kind"] == "AgentInvocation":
+                self._validate_owner(value, workflow, task_id=task["id"])
+                self._validate_agent_invocation_bindings(value, task, workflow)
+            output["modelSelection"] = self._model_selection(task, agent=value if value["kind"] == "AgentInvocation" else None)
+            output["budget"] = _task_budget_summary(workflow, task)
+        return self._safe(output, unsafe=unsafe)
+
+    def _model_selection(self, task: Mapping[str, Any], *, agent: Mapping[str, Any] | None = None) -> dict[str, Any]:
+        self._reference(task.get("workflowExecutionId"), "WorkflowExecution")
+        workflow = self._get(str(task["workflowExecutionId"]))
+        self._validate_owner(task, workflow, task_id=None)
+        references = set()
+        def add_reference(reference):
+            if not isinstance(reference, str) or not reference:
+                raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "selection decision reference is malformed")
+            references.add(reference)
+        resolved = None
+        if task.get("resolvedAgentId"):
+            self._reference(task["resolvedAgentId"], "ResolvedAgent")
+            resolved = self._get(task["resolvedAgentId"])
+            self._validate_owner(resolved, workflow, task_id=task["id"])
+            if resolved.get("modelSelectionDecisionId"):
+                add_reference(resolved["modelSelectionDecisionId"])
+        admission = task.get("modelAdmission", {})
+        if isinstance(admission, Mapping):
+            if admission.get("resolvedAgentId") and admission["resolvedAgentId"] != task.get("resolvedAgentId"):
+                raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "admission ResolvedAgent binding differs")
+            blocked = admission.get("blockedDecision", {})
+            linked = admission.get("modelSelectionDecisionId") or (blocked.get("modelSelectionDecisionId") if isinstance(blocked, Mapping) else None)
+            if linked:
+                add_reference(linked)
+        budget_decision = task.get("budgetDecision", {})
+        if isinstance(budget_decision, Mapping) and budget_decision.get("modelSelectionDecisionId"):
+            add_reference(budget_decision["modelSelectionDecisionId"])
+        agents = [agent] if agent is not None else [item for item in self._objects.values()
+            if item.get("kind") == "AgentInvocation" and item.get("taskExecutionId") == task["id"]]
+        for item in agents:
+            self._validate_owner(item, workflow, task_id=task["id"])
+            self._validate_agent_invocation_bindings(item, task, workflow)
+            self._validate_nested_references(item, workflow, task["id"], visited=set())
+            if item.get("modelSelectionDecisionId"):
+                add_reference(item["modelSelectionDecisionId"])
+        # Failed eligibility decisions may precede ResolvedAgent/admission creation.
+        decisions = _ordered(item for item in self._objects.values() if item.get("kind") == "ModelSelectionDecision"
+                             and item.get("taskExecutionId") == task["id"])
+        for reference in references:
+            self._reference(reference, "ModelSelectionDecision")
+            self._validate_owner(self._get(reference), workflow, task_id=task["id"])
+        if len(references) > 1:
+            raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "selection decision bindings differ")
+        if agent is not None:
+            decision_id = agent.get("modelSelectionDecisionId") or (
+                resolved.get("modelSelectionDecisionId") if resolved is not None and agent.get("resolvedAgentId") == resolved["id"] else None)
+            decisions = [item for item in decisions if item["id"] == decision_id]
+        result = []
+        for item in decisions:
+            self._reference(item.get("id"), "ModelSelectionDecision")
+            self._validate_owner(item, workflow, task_id=task["id"])
+            if item.get("taskRef") != task.get("taskRef"):
+                raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "selection Task reference differs")
+            selected = item.get("selectedModelRef")
+            if selected is not None:
+                snapshot = item.get("selectedModelSnapshot")
+                metadata = snapshot.get("metadata", {}) if isinstance(snapshot, Mapping) else {}
+                if not isinstance(selected, Mapping) or not isinstance(metadata, Mapping) or not isinstance(snapshot, Mapping) or snapshot.get("kind") != "Model" or any(
+                    metadata.get(key) != selected.get(key) for key in ("name", "version")
+                ):
+                    raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "selection Model snapshot reference differs")
+                price = item.get("pricingIdentity")
+                if isinstance(price, Mapping) and price.get("modelRef") != selected:
+                    raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "selection pricing reference differs")
+            models = []
+            for invocation in agents:
+                linked = invocation.get("modelSelectionDecisionId") or (
+                    resolved.get("modelSelectionDecisionId") if resolved is not None and invocation.get("resolvedAgentId") == resolved["id"] else None)
+                if linked != item["id"]:
+                    continue
+                for model_id in invocation.get("modelInvocationIds", ()):
+                    self._reference(model_id, "ModelInvocation")
+                    model = self._get(model_id)
+                    self._validate_owner(model, workflow, task_id=task["id"])
+                    if model.get("agentInvocationId") != invocation["id"] or model.get("modelRef") != item.get("selectedModelRef"):
+                        raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "ModelInvocation selection binding differs")
+                    if model.get("modelSelectionDecisionId", item["id"]) != item["id"]:
+                        raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "ModelInvocation selection decision differs")
+                    config = model.get("modelConfiguration", {})
+                    snapshot = item.get("selectedModelSnapshot", {})
+                    spec = snapshot.get("spec", {}) if isinstance(snapshot, Mapping) else {}
+                    if isinstance(config, Mapping) and any(config.get(key, spec.get(key)) != spec.get(key)
+                                                          for key in ("provider", "model") if key in spec):
+                        raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "ModelInvocation configured identity differs from selection")
+                    models.append(model)
+            result.append(selection_evidence(item, task=task, models=_ordered(models)))
+        return {"state": "RECORDED" if result else "NOT_RECORDED", "decisions": result,
+                "ledger": {"workflowExecutionId": workflow["id"], "sourceExecutionId": workflow.get("sourceExecutionId")}}
 
     def list_executions(self, *, status: str | None = None) -> dict[str, Any]:
         """Return deterministic, safe execution discovery records."""
@@ -144,6 +247,7 @@ class ExecutionInspector:
             self._validate_owner(task_value, workflow, task_id=None)
             self._validate_task_references(task_value, workflow)
             task["budget"] = _task_budget_summary(workflow, task_value)
+            task["modelSelection"] = self._model_selection(task_value)
         tasks.extend(_blocked_plan_nodes(workflow, [self._get(str(task["id"])) for task in tasks]))
         related = [item for item in self._objects.values() if _belongs_to_workflow(item, execution_id)]
         workflow_output = deepcopy(workflow)
@@ -159,19 +263,23 @@ class ExecutionInspector:
                 ),
                 key=lambda item: (item["kind"], item["id"]),
             )
+        selections = [{"taskExecutionId": item["id"], **self._model_selection(item)}
+                      for item in _ordered(self._get(task_id) for task_id in task_ids)]
         return self._safe({
             "workflowExecution": workflow_output,
             "elapsed": _elapsed(workflow),
             "budget": _workflow_budget_summary(workflow),
             "tasks": tasks,
             "relatedObjects": [_summary(item) for item in _ordered(related)],
+            "modelSelections": selections,
+            "modelSelectionState": "RECORDED" if any(s["state"] == "RECORDED" for s in selections) else "NOT_RECORDED",
         }, unsafe=unsafe)
 
     def explain(self, execution_id: str) -> dict[str, Any]:
         execution = self._get(execution_id)
         if execution.get("kind") != "WorkflowExecution":
             raise InspectionError("RUNTIME_KIND_MISMATCH", "runtime object is not a WorkflowExecution")
-        self.execution(execution_id)
+        report = self.execution(execution_id)
         related = _ordered(item for item in self._objects.values() if _belongs_to_workflow(item, execution_id))
         approvals = [item for item in related if item.get("kind") == "Approval"]
         policies = [item for item in related if item.get("kind") == "PolicyDecision"]
@@ -194,6 +302,9 @@ class ExecutionInspector:
             if isinstance(item.get("budgetDecision"), Mapping)
             and item["budgetDecision"].get("allowed") is False
         ]
+        selection_blocked = [decision for task in effective_tasks if task.get("status") != "SUCCEEDED"
+                             for decision in self._model_selection(task)["decisions"][-1:]
+                             if decision.get("status") == "FAILED"]
         if denials:
             decisive, outcome, reason = denials[0], "DENIED", str(denials[0].get("reason", "policy denied action"))
         elif rejected:
@@ -208,6 +319,9 @@ class ExecutionInspector:
             reason = str(decision.get("message", "execution budget exhausted"))
         elif execution.get("status") == "SUCCEEDED":
             decisive, outcome, reason = execution, "SUCCEEDED", "all recorded tasks completed successfully"
+        elif selection_blocked:
+            decisive = selection_blocked[0]
+            outcome, reason = "MODEL_SELECTION_BLOCKED", str(decisive["selectionReason"])
         elif blocked:
             decisive, outcome, reason = blocked[0], "BLOCKED", "a prerequisite task failed"
         elif failed_evaluations:
@@ -217,7 +331,8 @@ class ExecutionInspector:
         else:
             decisive, outcome, reason = execution, str(execution.get("status", "UNKNOWN")), "workflow has no more specific terminal evidence"
         return {"workflowExecutionId": execution_id, "outcome": outcome, "reason": reason,
-                "decisiveEvidence": self._safe(_summary(decisive), unsafe=False), "evidence": self._safe(decisive, unsafe=False)}
+                "decisiveEvidence": self._safe(_summary(decisive), unsafe=False), "evidence": self._safe(decisive, unsafe=False),
+                "modelSelections": report["modelSelections"], "modelSelectionState": report["modelSelectionState"], "budget": report["budget"]}
 
     def _get(self, object_id: str) -> dict[str, Any]:
         if not isinstance(object_id, str) or not object_id.strip():
@@ -384,9 +499,19 @@ class ExecutionInspector:
             safe = {}
             for key, item in value.items():
                 key = str(key)
-                if key == "comparisons" and isinstance(item, Mapping):
+                if key == "cost" and value.get("costSource") == "UNAVAILABLE":
+                    safe[key] = None
+                elif key == "comparisons" and isinstance(item, Mapping):
                     # These keys are operator-authored arm labels, not evidence fields.
                     safe[key] = {str(label): self._safe(comparison, unsafe=False) for label, comparison in item.items()}
+                elif key == "providerMetadata":
+                    safe[key] = self._safe(provider_evidence(item), unsafe=False)
+                elif key == "tokenUsage":
+                    safe[key] = numbers(item, "input output inputTokens outputTokens totalTokens")
+                elif key == "budgetCharge":
+                    safe[key] = charge(item)
+                elif key == "pricing":
+                    safe[key] = pricing(item)
                 elif key == "definitionRetrieval" and isinstance(item, Mapping) and item.get("mode") == "ISSUE":
                     # Issue identifiers are event content, including copies in
                     # ambiguity and per-candidate selection provenance.
@@ -418,7 +543,7 @@ class ExecutionInspector:
 
 
 def _summary(value: Mapping[str, Any]) -> dict[str, Any]:
-    fields = ("id", "kind", "status", "attempt", "outcome", "decision", "eventId", "eventRef", "taskRef", "workflowRef", "sourceExecutionId", "replayProvenance", "agentRef", "promptRef", "modelRef", "toolRef", "toolRefs", "policyRefs", "evaluationRef", "repositoryRevision", "createdAt", "completedAt", "failure", "reason", "mediaType", "contentAddress", "artifactType", "resolvedAgentId", "contextPackageId", "dependencyTaskExecutionIds", "agentInvocationIds", "toolInvocationIds", "generatedArtifactIds", "evaluationResultIds", "policyDecisionIds", "provenance", "policyDecisionId", "requester", "approver", "requestedAt", "decidedAt", "expiresAt", "targetAction", "artifactRequestDigest", "governingPolicyRefs", "target", "artifactDigests", "publicationTarget", "budgetOverrides", "executionBudget", "budgetConsumption", "budgetDecision", "budgetCharge", "effectiveOutputTokenLimit")
+    fields = ("id", "kind", "status", "attempt", "outcome", "decision", "eventId", "eventRef", "taskRef", "workflowRef", "sourceExecutionId", "replayProvenance", "agentRef", "promptRef", "modelRef", "toolRef", "toolRefs", "policyRefs", "evaluationRef", "repositoryRevision", "createdAt", "completedAt", "failure", "reason", "mediaType", "contentAddress", "artifactType", "resolvedAgentId", "contextPackageId", "dependencyTaskExecutionIds", "agentInvocationIds", "toolInvocationIds", "generatedArtifactIds", "evaluationResultIds", "policyDecisionIds", "provenance", "policyDecisionId", "requester", "approver", "requestedAt", "decidedAt", "expiresAt", "targetAction", "artifactRequestDigest", "governingPolicyRefs", "target", "artifactDigests", "publicationTarget", "budgetOverrides", "executionBudget", "budgetConsumption", "budgetDecision", "budgetCharge", "effectiveOutputTokenLimit", "modelSelectionDecisionId", "selectionReason", "policyRef", "selectedModelRef")
     return {field: deepcopy(value[field]) for field in fields if field in value}
 
 
@@ -487,14 +612,15 @@ def _is_sensitive_key(key: str) -> bool:
         "modelinvocations", "reservedmodelinvocations", "reservedinputtokens",
         "reservedoutputtokens", "reservedelapsedms", "reservedcostusd",
         "elapsedms", "costusd", "coststatus", "coststatuscounts",
-        "effectiveoutputtokenlimit", "modeloutputtokenlimit",
+        "effectiveoutputtokenlimit", "modeloutputtokenlimit", "configuredoutputtokenlimit",
         "configuredlimits", "remaining", "reserved", "consumed",
+        "outputtokenallowance", "reservedtokens", "limittokens", "remainingtokens", "resettokensms",
         "blockeddecision", "blockedreason", "lastprovider", "lastmodel",
         "estimatedinputtokens", "invocationcount",
     }:
         return False
-    return normalized in SENSITIVE_FIELDS or normalized in {"logs", "message"} or any(
-        term in normalized for term in ("content", "body", "prompt", "credential", "secret", "token", "authorization", "password")
+    return normalized in SENSITIVE_FIELDS or normalized in {"logs", "message", "selectedmodelsnapshot", "parameters", "providerrequest", "providerresponse", "rawprovidererror", "rawproviderrequest", "rawproviderresponse"} or any(
+        term in normalized for term in ("content", "body", "prompt", "credential", "secret", "token", "authorization", "password", "apikey")
     )
 
 
@@ -789,6 +915,7 @@ def _human(value: Any) -> str:
         )
         lines = [f"Workflow execution: {workflow['id']}", f"Status: {workflow.get('status', 'UNKNOWN')}", f"Workflow: {workflow_ref.get('name', '')}:{workflow_ref.get('version', '')}", f"Repository revision: {workflow.get('repositoryRevision', '')}", f"Elapsed: {elapsed_text}"]
         lines.extend(_human_budget(value.get("budget")))
+        lines.append(f"Model selection evidence: {value.get('modelSelectionState', 'NOT_RECORDED')}")
         lines.append("Tasks:")
         for item in value.get("tasks", ()):
             dependencies = item.get("dependencyTaskExecutionIds") or _human_refs(item.get("dependencyTaskRefs"))
@@ -799,6 +926,7 @@ def _human(value: Any) -> str:
             lines.append(f"{line}\n  evidence: {evidence}" if evidence else line)
             for budget_line in _human_budget(item.get("budget"), prefix="  "):
                 lines.append(budget_line)
+            lines.extend(_human_selection(item.get("modelSelection"), prefix="  "))
             decision = item.get("budgetDecision")
             if isinstance(decision, Mapping) and decision.get("allowed") is False:
                 lines.append(
@@ -810,7 +938,13 @@ def _human(value: Any) -> str:
         return "\n".join(lines)
     if isinstance(value, Mapping) and "decisiveEvidence" in value:
         evidence = value["decisiveEvidence"]
-        return f"Outcome: {value['outcome']}\nReason: {value['reason']}\nDecisive evidence: {evidence.get('kind')} {evidence.get('id')}"
+        lines = [f"Outcome: {value['outcome']}", f"Reason: {value['reason']}",
+                 f"Decisive evidence: {evidence.get('kind')} {evidence.get('id')}"]
+        for item in value.get("modelSelections", ()):
+            lines.append(f"Task: {item.get('taskExecutionId')}")
+            lines.extend(_human_selection(item))
+        lines.extend(_human_budget(value.get("budget")))
+        return "\n".join(lines)
     if isinstance(value, Mapping) and value.get("kind") == "Approval":
         lines = [
             f"Approval: {value.get('id', 'UNKNOWN')}",
@@ -854,8 +988,53 @@ def _human(value: Any) -> str:
             )
         return "\n".join(lines)
     if isinstance(value, Mapping):
-        return "\n".join(f"{key}: {item}" for key, item in value.items())
+        lines = [f"{key}: {item}" for key, item in value.items() if key not in {"modelSelection", "budget"}]
+        lines.extend(_human_selection(value.get("modelSelection")))
+        lines.extend(_human_budget(value.get("budget")))
+        return "\n".join(lines)
     return str(value)
+
+
+def _human_selection(value: Any, *, prefix: str = "") -> list[str]:
+    if not isinstance(value, Mapping):
+        return []
+    lines = [f"{prefix}Model selection: {value.get('state', 'NOT_RECORDED')}"]
+    ledger = value.get("ledger")
+    if isinstance(ledger, Mapping):
+        lines.append(f"{prefix}  Ledger: {ledger.get('workflowExecutionId')}" + (
+            f" (replay; source={ledger['sourceExecutionId']})" if ledger.get("sourceExecutionId") else ""))
+    for item in value.get("decisions", ()):
+        lines.extend([
+            f"{prefix}  Policy: {_human_ref(item.get('policyRef'))}",
+            f"{prefix}  Decision: {item.get('id')} {item.get('selectionReason')}",
+            f"{prefix}  Default: {_human_ref(item.get('declaredDefaultModelRef')) or 'UNAVAILABLE'}",
+            f"{prefix}  Selected: {_human_ref(item.get('selectedModelRef')) or 'none'}",
+            f"{prefix}  Candidates: {', '.join(_human_ref(ref) for ref in item.get('candidates', ())) }",
+        ])
+        for rejected in item.get("rejectedCandidates", ()):
+            lines.append(f"{prefix}  Rejected {_human_ref(rejected.get('modelRef'))}: {rejected.get('reason')} ({rejected.get('constraint')})")
+            if rejected.get("budgetRule"):
+                lines.append(f"{prefix}    budget rule: {json.dumps(rejected['budgetRule'], sort_keys=True)}")
+        lines.append(f"{prefix}  Constraints: {json.dumps(item.get('constraints'), sort_keys=True)}")
+        lines.append(f"{prefix}  Pricing identity: {json.dumps(item.get('pricingIdentity'), sort_keys=True)}")
+        lines.append(f"{prefix}  Selected configuration: {json.dumps(item.get('selectedConfiguration'), sort_keys=True)}")
+        if item.get("sourceDecisionId"):
+            lines.append(f"{prefix}  Source decision: {item['sourceDecisionId']}")
+        lines.append(f"{prefix}  Admission: {json.dumps(item.get('admission'), sort_keys=True)}")
+        for model in item.get("modelInvocations", ()):
+            identity = model["identity"]
+            lines.append(f"{prefix}  ModelInvocation: {model.get('id')} {model.get('status')}")
+            lines.append(f"{prefix}    Requested: {identity.get('requestedModel') or 'UNAVAILABLE'} gateway={identity.get('gateway') or 'UNAVAILABLE'} endpoint={identity.get('configuredInferenceEndpoint') or 'UNAVAILABLE'}")
+            divergence = identity.get("modelDivergence")
+            lines.append(f"{prefix}    Reported: model={identity.get('reportedModel') or 'UNAVAILABLE'} provider={identity.get('reportedProvider') or 'UNAVAILABLE'} divergence={divergence if divergence is not None else 'UNAVAILABLE'}")
+            lines.append(f"{prefix}    Bounds: configured={json.dumps(model['configuredBounds'], sort_keys=True)} effectiveOutput={model.get('effectiveOutputTokenLimit')} effectiveAttempts={model.get('effectiveProviderAttemptLimit')}")
+            for attempt in model["providerEvidence"].get("attempts", ()):
+                lines.append(f"{prefix}    Attempt: {json.dumps(attempt, sort_keys=True)}")
+            cost = model["cost"]
+            lines.append(f"{prefix}    Cost: {cost['amount'] if cost['amount'] is not None else 'UNAVAILABLE'} {cost['fidelity']}")
+            lines.append(f"{prefix}    Usage: {json.dumps(model['tokenUsage'], sort_keys=True)}")
+            lines.append(f"{prefix}    Reconciliation: {json.dumps(model['reconciliation'], sort_keys=True)}")
+    return lines
 
 
 def _human_budget(value: Any, *, prefix: str = "") -> list[str]:
@@ -870,12 +1049,14 @@ def _human_budget(value: Any, *, prefix: str = "") -> list[str]:
     configured = value.get("configuredLimits")
     consumed = value.get("consumed")
     remaining = value.get("remaining")
+    reserved = value.get("reserved")
     if isinstance(configured, Mapping) and configured:
         for field in sorted(configured):
             rule = configured[field] if isinstance(configured[field], Mapping) else {}
             lines.append(
                 f"{prefix}budget {field}: configured={rule.get('value')} "
                 f"consumed={consumed.get(field) if isinstance(consumed, Mapping) else '?'} "
+                f"reserved={reserved.get(field) if isinstance(reserved, Mapping) else '?'} "
                 f"remaining={remaining.get(field) if isinstance(remaining, Mapping) else '?'} "
                 f"rule={rule.get('scope')}"
             )

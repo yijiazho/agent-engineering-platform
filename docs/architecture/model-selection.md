@@ -130,7 +130,7 @@ live composition supports `openai` and `openrouter` through a provider-keyed
 adapter registry. OpenRouter Models declare one inference endpoint with hidden
 fallback disabled; see [OpenRouter operations](../operations/openrouter-model-provider.md).
 
-## Replay And Remaining Work
+## Replay And Inspection
 
 Execution replay collects policy and candidate versions from selection
 provenance and links each Task to its latest source decision. By default the
@@ -147,8 +147,8 @@ budget admission or authorize duplicate provider dispatch.
 `budgetFallback` defaults to `DENY`; `LOWER_PRIORITY_ONLY` explicitly permits
 budget downgrade. AEP-083 links candidate fit and reservations atomically; see
 [selection and budgets](model-selection-budgets.md). Provider-error cross-model fallback
-and hidden provider failover are deferred. AEP-084 adds dedicated selection
-inspection; AEP-081 provides persisted evidence only.
+and hidden provider failover are deferred. AEP-084 exposes persisted selection, budget, identity, and reconciliation evidence
+in the existing inspection CLI; see [model selection inspection](../operations/model-selection-inspection.md).
 
 See [Workflow Runtime](workflow-runtime.md),
 [AEP-081](../tasks/AEP-081-define-deterministic-model-selection-contract.md), and
