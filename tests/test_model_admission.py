@@ -303,6 +303,90 @@ def test_sticky_unknown_spend_blocks_an_admitted_but_unclaimed_task(tmp_path, sc
     assert not any(r["kind"] == "ModelInvocation" for r in store.list_by_task_execution(second_task["id"]))
 
 
+@pytest.mark.parametrize("dimension", ["maxModelInvocations", "maxInputTokens", "maxOutputTokens", "maxCostUsd"])
+@pytest.mark.parametrize("scope", ["workflow", "task", "agent"])
+@pytest.mark.parametrize("durable", [False, True])
+@pytest.mark.parametrize("claimed", [False, True])
+@pytest.mark.parametrize("overrun", [False, True])
+def test_numeric_dispatch_revalidation_counts_the_existing_allowance_once(tmp_path, dimension, scope, durable, claimed, overrun):
+    limits = {"maxModelInvocations": 2, "maxInputTokens": 20, "maxOutputTokens": 2, "maxCostUsd": 1}
+    def change(v):
+        v[PREFERRED]["spec"]["tokenLimit"] = 1
+        resource = {"workflow": WORKFLOW, "task": TASK_REF, "agent": AGENT_REF}[scope]
+        v[resource]["spec"].setdefault("budget", {})[dimension] = limits[dimension]
+    path = tmp_path / "runtime.json"
+    store, bundle, workflow, ctx, task = setup(budget={"maxModelInvocations": 4}, change=change,
+        store=DurableJsonRuntimeObjectStore(path) if durable else None)
+    _, first = admit(store, bundle, workflow, ctx)
+    second_task = dict(task, id=task["id"] + "2", attempt=2)
+    store.create(second_task, deterministic_key="second")
+    second_ctx = dict(ctx, taskExecutionId=second_task["id"])
+    _, second = admit(store, bundle, workflow, second_ctx)
+    allowance = dict(second._reservation)
+    key = "agent-invocation-pair:numeric-second"
+    if claimed:
+        store.claim(key, {"agentInvocationId": "agentinvocation-numeric-second"})
+    usage = dict(input_tokens=10, output_tokens=1, invocation_count=1, timestamp=NOW)
+    if dimension == "maxCostUsd":
+        usage.update(cost=2 if overrun else 1 - allowance["costUsd"], cost_status="EXACT")
+    elif overrun:
+        field = {"maxInputTokens": "input_tokens", "maxOutputTokens": "output_tokens",
+                 "maxModelInvocations": "invocation_count"}[dimension]
+        usage[field] = limits[dimension] + 1
+    first.record(**usage)
+    if durable:
+        store = DurableJsonRuntimeObjectStore(path)
+        _, second = admit(store, bundle, workflow, second_ctx)
+    args = dict(estimated_input_tokens=10, configured_output_token_limit=1,
+                timestamp=NOW, invocation_pair_key=key)
+    if overrun and not claimed:
+        for _ in range(2):
+            with pytest.raises(ExecutionBudgetExceeded) as caught:
+                second.preflight(**args)
+            assert caught.value.decision["dimension"] == dimension
+            assert caught.value.decision["internalScope"] == scope
+            assert caught.value.decision["reason"] == "BUDGET_EXHAUSTED"
+        with pytest.raises(ExecutionBudgetExceeded):
+            admit(store, bundle, workflow, second_ctx)
+    else:
+        assert second.preflight(**args) == second._selection_reservation
+    ledger = store.get(workflow["id"])["budgetConsumption"]["workflow"]
+    retained = int(not overrun or claimed)
+    for field, amount in allowance.items():
+        reserved = "reserved" + field[0].upper() + field[1:]
+        assert ledger[reserved] == pytest.approx(amount * retained)
+    assert ledger["modelInvocations"] == usage["invocation_count"]
+    consumption = store.get(workflow["id"])["budgetConsumption"]
+    scope_record = (consumption["workflow"] if scope == "workflow" else
+                    consumption["tasks" if scope == "task" else "agents"][second.task_key if scope == "task" else second.agent_key])
+    assert scope_record["overrun"] is overrun
+    assert not any(r["kind"] == "ModelInvocation" for r in store.list_by_task_execution(second_task["id"]))
+
+
+@pytest.mark.parametrize("durable", [False, True])
+def test_dispatch_revalidation_requires_the_full_granted_allowance(tmp_path, durable):
+    path = tmp_path / "runtime.json"
+    store, bundle, workflow, ctx, task = setup(budget={"maxCostUsd": 1},
+        store=DurableJsonRuntimeObjectStore(path) if durable else None)
+    _, first = admit(store, bundle, workflow, ctx)
+    second_task = dict(task, id=task["id"] + "2", attempt=2)
+    store.create(second_task, deterministic_key="second")
+    second_ctx = dict(ctx, taskExecutionId=second_task["id"])
+    _, second = admit(store, bundle, workflow, second_ctx)
+    granted_cost = second._reservation["costUsd"]
+    # A minimum request could still fit, but the recorded full grant cannot.
+    first.record(input_tokens=10, output_tokens=1, cost=1 - granted_cost / 2,
+                 cost_status="EXACT", timestamp=NOW)
+    if durable:
+        store = DurableJsonRuntimeObjectStore(path)
+        _, second = admit(store, bundle, workflow, second_ctx)
+    with pytest.raises(ExecutionBudgetExceeded) as caught:
+        second.preflight(estimated_input_tokens=10, configured_output_token_limit=100,
+            timestamp=NOW, invocation_pair_key="agent-invocation-pair:full-grant")
+    assert caught.value.decision["required"] == granted_cost
+    assert store.get(workflow["id"])["budgetConsumption"]["workflow"]["reservedCostUsd"] == 0
+
+
 def test_analyze_schema_mismatch_does_not_commit_an_unused_reservation():
     from aep.model_invocation import ModelResponse, ModelUsage
     from test_analyze_issue import resource_collection, setup_handler, TASK_EXECUTION_ID, WORKFLOW_ID

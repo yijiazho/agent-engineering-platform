@@ -413,7 +413,7 @@ class TaskBudget:
             configured_provider_attempts=configured_provider_attempts, timestamp=timestamp)
 
     def _revalidate_dispatch(self, timestamp: str, pair_key: str | None) -> None:
-        """Recheck sticky and elapsed blocks without spending or reserving again."""
+        """Recheck all limits against the existing allowance without reserving again."""
         def operation(view):
             if pair_key is not None and view.get_claim(pair_key) is not None:
                 return None
@@ -423,19 +423,25 @@ class TaskBudget:
                 if task.get("modelAdmissionRejection") is not None:
                     outcome["decision"] = task["modelAdmissionRejection"]
                     return {}, {}
+                if self._reservation is None:
+                    raise ExecutionBudgetContractError("selected admission has no unspent reservation")
                 state = self._load_state(workflow, task, timestamp)
                 for scope in state["scopeNames"]:
-                    limit = getattr(self.resolved, scope).get("maxElapsedMs")
                     record = state[scope]
-                    blocked = record.get("blockedDecision")
-                    if isinstance(blocked, Mapping) and blocked.get("sticky") is True:
-                        decision = deepcopy(dict(blocked))
-                    else:
-                        elapsed = max(record["elapsedMs"], _elapsed_ms(record["startedAt"], timestamp))
-                        if limit is None or elapsed + 1 <= limit.value:
-                            continue
-                        decision = _blocked_decision(scope, limit, consumed=elapsed,
-                            reserved=0, required=1, timestamp=timestamp)
+                    allowance = self._reservation or {}
+                    other_spend = deepcopy(record)
+                    for field, amount in allowance.items():
+                        reserved_field = "reserved" + field[0].upper() + field[1:]
+                        other_spend[reserved_field] = max(0, other_spend[reserved_field] - amount)
+                    # Check the full committed allowance, counting our own
+                    # reservation once alongside actual and other reserved spend.
+                    decision = _check_scope(scope, getattr(self.resolved, scope), other_spend,
+                        estimated_input_tokens=self._selection_reservation.estimated_input_tokens,
+                        configured_output_token_limit=self._selection_reservation.effective_output_token_limit,
+                        timestamp=timestamp, pricing=self.resolved.model_pricing,
+                        required_allowance=allowance)
+                    if decision is None:
+                        continue
                     # No pair was claimed: release the unused allowance once,
                     # under the same fence, and retain a durable rejection.
                     for entry in state["records"]:
@@ -1323,6 +1329,7 @@ def _check_scope(
     configured_output_token_limit: int | None,
     timestamp: str,
     pricing: Mapping[str, Any] | None,
+    required_allowance: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     blocked = record.get("blockedDecision")
     if isinstance(blocked, Mapping) and blocked.get("sticky") is True:
@@ -1335,6 +1342,9 @@ def _check_scope(
         ("maxInputTokens", "inputTokens", "reservedInputTokens", estimated_input_tokens),
         ("maxOutputTokens", "outputTokens", "reservedOutputTokens", 1),
     )
+    if required_allowance is not None:
+        checks = tuple((field, consumed, reserved, required_allowance[consumed])
+                       for field, consumed, reserved, _ in checks)
     elapsed = max(record.get("elapsedMs", 0), _elapsed_ms(record.get("startedAt"), timestamp))
     for field, consumed_field, reserved_field, required in checks:
         limit = limits.get(field)
@@ -1373,7 +1383,8 @@ def _check_scope(
                 reason=BUDGET_COST_UNAVAILABLE,
                 message="monetary budget requires reliable Model pricing metadata",
             )
-        minimum_cost = _estimate_cost(pricing, estimated_input_tokens, 1)
+        minimum_cost = (required_allowance["costUsd"] if required_allowance is not None
+                        else _estimate_cost(pricing, estimated_input_tokens, 1))
         consumed_cost = _cost_total(
             record.get("costUsd", 0.0), record.get("reservedCostUsd", 0.0)
         )

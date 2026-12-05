@@ -97,12 +97,15 @@ runner. A USD 1 ceiling may bound output or reject work; it does not authorize
 Planner downgrade because that policy uses `DENY`.
 
 Resume reuses the durable admission and allowance without reserving again.
-Before an unclaimed provider dispatch, sticky scope blocks and elapsed limits
-are checked again under the writer fence. A rejection releases that Task's
+Before an unclaimed provider dispatch, numeric limits, sticky scope blocks, and
+elapsed limits are checked again under the writer fence. Numeric checks compare
+actual consumption plus other reservations against the full recorded allowance,
+counting that allowance exactly once. Exact-limit grants remain valid; another
+invocation's overrun can invalidate an unclaimed grant. A rejection releases that Task's
 unused allowance once, preserves other invocations' unknown spend, and records an
 immutable TaskExecution `modelAdmissionRejection`; recovery cannot revive it.
 The store reads pair claims without creating them, so already-claimed work keeps
-its reservation and recovery behavior after elapsed or sticky blocks arise.
+its reservation and recovery behavior after numeric, elapsed, or sticky blocks arise.
 Pinned inputs are checked again. Pair claims prevent duplicate or uncertain
 provider dispatch. New Task attempts share the existing Task-identity ledger.
 Replay reuses the source Model choice and records `sourceDecisionId`, but
