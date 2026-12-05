@@ -81,10 +81,22 @@ def charge(value: Any) -> dict[str, Any] | None:
     remaining = value.get("remaining")
     if isinstance(remaining, Mapping):
         dimensions = "maxModelInvocations maxInputTokens maxOutputTokens maxElapsedMs maxCostUsd"
-        result["remaining"] = {scope: {name: fields(section.get(name), dimensions)
-            for name in ("configured", "consumed", "reserved", "remaining") if name in section}
-            for scope in ("workflow", "task", "agent")
-            if isinstance(section := remaining.get(scope), Mapping)}
+        result["remaining"] = {}
+        for scope in ("workflow", "task", "agent"):
+            section = remaining.get(scope)
+            if not isinstance(section, Mapping):
+                continue
+            projected = {name: numbers(section[name], dimensions)
+                         for name in ("consumed", "reserved", "remaining") if name in section}
+            configured = section.get("configured")
+            if isinstance(configured, Mapping):
+                projected["configured"] = {
+                    dimension: {**fields(rule, "value scope"),
+                                **({"resourceRef": reference(rule["resourceRef"])} if "resourceRef" in rule else {})}
+                    for dimension in dimensions.split()
+                    if isinstance(rule := configured.get(dimension), Mapping)
+                }
+            result["remaining"][scope] = projected
     return result
 
 

@@ -108,7 +108,9 @@ no timestamps, so repeated reads of the same checkpoint are byte-identical.
 is recorded. Known zero cost remains zero with its recorded fidelity. Other
 fidelity labels are `EXACT`, `CONFIGURED`, and `ESTIMATED`. Budget consumption is
 the ledger's known accumulated amount, accompanied by its separate cost status;
-it is not an assertion that missing provider cost was zero.
+it is not an assertion that missing provider cost was zero. Reconciliation retains
+each scope's `remaining.configured` rule objects (`value`, `scope`, and optional
+`resourceRef`), alongside scalar consumed, reserved, and remaining amounts.
 
 Reported identities use `REPORTED` or `UNAVAILABLE`. Missing identity produces
 null divergence, not a substitution claim. Inspection displays reported

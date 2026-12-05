@@ -261,3 +261,35 @@ def test_cross_execution_or_inconsistent_links_fail_closed(corrupt):
         values = [v for v in values if v["kind"] != "ModelSelectionDecision"]
     with pytest.raises(InspectionError, match="reference|binding"):
         inspector(values).show("task-1", "TaskExecution")
+
+
+@pytest.mark.parametrize("object_id", ["model-1", "task-1", "agent-1", "wf-1", "explain"])
+def test_reconciliation_preserves_configured_rules_and_provenance(object_id):
+    from aep.execution_budgets import BudgetLimit, summarize_limits
+
+    values = records()
+    dimensions = {"maxModelInvocations": 4, "maxInputTokens": 100,
+                  "maxOutputTokens": 100, "maxElapsedMs": 1000, "maxCostUsd": 1.0}
+    remaining = {}
+    for scope, kind in (("workflow", "Workflow"), ("task", "Task"), ("agent", "Agent")):
+        ref = {"kind": kind, "name": scope + "-budget", "version": "1.0.0"}
+        limits = {name: BudgetLimit(name, amount, kind, ref) for name, amount in dimensions.items()}
+        remaining[scope] = summarize_limits(limits, {"modelInvocations": 1, "inputTokens": 10,
+            "outputTokens": 5, "elapsedMs": 20, "costUsd": .25, "reservedCostUsd": .1})
+    values[-1]["budgetCharge"]["remaining"] = deepcopy(remaining)
+    # Unknown nested data must still be excluded from the safe projection.
+    for section in values[-1]["budgetCharge"]["remaining"].values():
+        section["configured"]["maxCostUsd"]["opaque"] = PRIVATE
+        section["configured"]["maxCostUsd"]["resourceRef"]["opaque"] = PRIVATE
+        section["consumed"]["opaque"] = PRIVATE
+    view = inspector(values)
+    report = view.explain("wf-1") if object_id == "explain" else view.show(object_id, {"task-1": "TaskExecution", "wf-1": "WorkflowExecution"}.get(object_id))
+    if object_id == "model-1":
+        charges = [report["budgetCharge"], report["modelEvidence"]["reconciliation"]]
+    else:
+        selection = report["modelSelections"][0] if object_id in {"wf-1", "explain"} else report["modelSelection"]
+        choice = selection["decisions"][0]
+        charges = [choice["modelInvocations"][0]["reconciliation"], choice["causalChain"][-1]["charge"]]
+    for projected in charges:
+        assert projected["remaining"] == remaining
+    assert PRIVATE not in json.dumps(report)
