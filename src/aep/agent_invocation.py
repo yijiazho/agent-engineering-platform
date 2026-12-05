@@ -115,6 +115,8 @@ def invoke_agent(
         "outputSchemaValidation": "NOT_RUN",
         "startedAt": started_at,
     }
+    if "modelSelectionDecisionId" in agent:
+        agent_record["modelSelectionDecisionId"] = agent["modelSelectionDecisionId"]
     _validate_runtime(agent_record, "AgentInvocation")
     input_address = _content_address(assembled_input)
     model_provenance = {
@@ -141,6 +143,8 @@ def invoke_agent(
         "schemaValidation": "NOT_RUN",
         "startedAt": started_at,
     }
+    if "modelSelectionDecisionId" in agent:
+        model_record["modelSelectionDecisionId"] = agent["modelSelectionDecisionId"]
     _validate_runtime(model_record, "ModelInvocation")
 
     existing_agent = store.get(invocation_id)
@@ -169,6 +173,7 @@ def invoke_agent(
                 configured_output_token_limit=model_configuration.token_limit,
                 configured_provider_attempts=model_configuration.max_attempts,
                 timestamp=started_at,
+                invocation_pair_key=f"agent-invocation-pair:{invocation_id}",
             )
         except ExecutionBudgetExceeded:
             raise
@@ -193,13 +198,13 @@ def invoke_agent(
     )
     if not claimed:
         if dict(prior_pair) != pair:
-            if budget is not None:
+            if budget is not None and not hasattr(budget, "_selection_reservation"):
                 budget.release()
             raise AgentInvocationContractError(
                 f"AgentInvocation {invocation_id!r} is claimed for a different "
                 "ModelInvocation"
             )
-        if budget is not None:
+        if budget is not None and not hasattr(budget, "_selection_reservation"):
             budget.release()
         current = store.get(invocation_id)
         return current if current is not None else agent_record

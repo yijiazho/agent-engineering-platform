@@ -1,0 +1,232 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "ModelSelectionDecision",
+  "id": "modelselectiondecision-b988691bccd14eaf50cb723c",
+  "traceId": "trace-agent-resolver-123",
+  "createdAt": "2026-11-27T12:00:00Z",
+  "updatedAt": "2026-11-27T12:00:00Z",
+  "completedAt": "2026-11-27T12:00:00Z",
+  "taskExecutionId": "taskexecution-123456789abc",
+  "provenance": {
+    "actor": "model-selector",
+    "workflowExecutionId": "workflowexecution-123456789abc",
+    "taskExecutionId": "taskexecution-123456789abc",
+    "resourceRefs": [
+      {
+        "kind": "Task",
+        "name": "analyze-issue",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Agent",
+        "name": "issue-analyzer",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "ModelSelectionPolicy",
+        "name": "coding",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Model",
+        "name": "preferred",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Model",
+        "name": "default-reasoning",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "taskRef": {
+    "kind": "Task",
+    "name": "analyze-issue",
+    "version": "1.0.0"
+  },
+  "agentRef": {
+    "kind": "Agent",
+    "name": "issue-analyzer",
+    "version": "1.0.0"
+  },
+  "policyRef": {
+    "kind": "ModelSelectionPolicy",
+    "name": "coding",
+    "version": "1.0.0"
+  },
+  "defaultModelRef": {
+    "kind": "Model",
+    "name": "default-reasoning",
+    "version": "1.0.0"
+  },
+  "candidates": [
+    {
+      "kind": "Model",
+      "name": "preferred",
+      "version": "1.0.0"
+    },
+    {
+      "kind": "Model",
+      "name": "default-reasoning",
+      "version": "1.0.0"
+    }
+  ],
+  "constraints": {},
+  "constraintScopes": [
+    {
+      "scope": "Policy",
+      "constraints": {}
+    },
+    {
+      "scope": "Workflow",
+      "constraints": {}
+    },
+    {
+      "scope": "Task",
+      "constraints": {}
+    },
+    {
+      "scope": "Agent",
+      "constraints": {}
+    },
+    {
+      "scope": "Execution",
+      "constraints": {}
+    }
+  ],
+  "rejectedCandidates": [
+    {
+      "modelRef": {
+        "kind": "Model",
+        "name": "preferred",
+        "version": "1.0.0"
+      },
+      "reason": "BUDGET_INSUFFICIENT",
+      "constraint": "maxCostUsd",
+      "details": {
+        "allowed": false,
+        "reason": "BUDGET_EXHAUSTED",
+        "dimension": "maxCostUsd",
+        "scope": "Workflow",
+        "internalScope": "workflow",
+        "resourceRef": {
+          "kind": "Workflow",
+          "name": "pipeline",
+          "version": "1.0.0"
+        },
+        "limit": 1,
+        "consumed": 0.0,
+        "reserved": 0.0,
+        "remaining": 1.0,
+        "required": 10.000002,
+        "sticky": false,
+        "message": "execution budget exhausted: Workflow pipeline/1.0.0 maxCostUsd=1 has 1.0 remaining but requires 10.000002 (rule workflow)",
+        "decidedAt": "2026-11-27T12:00:00Z",
+        "minimumRequirement": {
+          "inputTokens": 10,
+          "outputTokens": 1,
+          "providerAttempts": 1,
+          "costUsd": 10.000002
+        }
+      }
+    }
+  ],
+  "selectedModelRef": {
+    "kind": "Model",
+    "name": "default-reasoning",
+    "version": "1.0.0"
+  },
+  "selectedModelSnapshot": {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Model",
+    "metadata": {
+      "name": "default-reasoning",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "provider": "openai",
+      "model": "gpt-5",
+      "parameters": {
+        "temperature": 0.2
+      },
+      "tokenLimit": 50,
+      "capabilities": {
+        "contextWindow": 2000,
+        "maxOutputTokens": 500,
+        "structuredOutput": true,
+        "toolCalling": true
+      },
+      "pricing": {
+        "inputPerMillionTokens": 1,
+        "outputPerMillionTokens": 2,
+        "currency": "USD",
+        "source": "reviewed-prices-v1",
+        "effectiveAt": "2026-11-27T12:00:00Z"
+      }
+    }
+  },
+  "pricingIdentity": {
+    "modelRef": {
+      "kind": "Model",
+      "name": "default-reasoning",
+      "version": "1.0.0"
+    },
+    "pricing": {
+      "inputPerMillionTokens": 1,
+      "outputPerMillionTokens": 2,
+      "currency": "USD",
+      "source": "reviewed-prices-v1",
+      "effectiveAt": "2026-11-27T12:00:00Z"
+    }
+  },
+  "budgetFallback": "LOWER_PRIORITY_ONLY",
+  "inputTokens": 10,
+  "outputTokens": 50,
+  "selectionReason": "BUDGET_CONSTRAINED",
+  "status": "SUCCEEDED",
+  "budgetSnapshot": {
+    "consumption": {},
+    "allowance": {
+      "modelRef": {
+        "kind": "Model",
+        "name": "default-reasoning",
+        "version": "1.0.0"
+      },
+      "configuredOutputTokenLimit": 50,
+      "configuredProviderAttempts": 1,
+      "effectiveOutputTokenLimit": 50,
+      "effectiveProviderAttemptLimit": 1,
+      "estimatedInputTokens": 10,
+      "reservedOutputTokens": 0,
+      "reservedCostUsd": 0.00011
+    }
+  },
+  "budgetRejections": [
+    {
+      "allowed": false,
+      "reason": "BUDGET_EXHAUSTED",
+      "dimension": "maxCostUsd",
+      "scope": "Workflow",
+      "internalScope": "workflow",
+      "resourceRef": {
+        "kind": "Workflow",
+        "name": "pipeline",
+        "version": "1.0.0"
+      },
+      "limit": 1,
+      "consumed": 0.0,
+      "reserved": 0.0,
+      "remaining": 1.0,
+      "required": 10.000002,
+      "sticky": false,
+      "message": "execution budget exhausted: Workflow pipeline/1.0.0 maxCostUsd=1 has 1.0 remaining but requires 10.000002 (rule workflow)",
+      "decidedAt": "2026-11-27T12:00:00Z",
+      "minimumRequirement": {
+        "inputTokens": 10,
+        "outputTokens": 1,
+        "providerAttempts": 1,
+        "costUsd": 10.000002
+      }
+    }
+  ]
+}

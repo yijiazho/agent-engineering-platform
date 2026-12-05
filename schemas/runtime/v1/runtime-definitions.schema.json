@@ -95,7 +95,8 @@
                       "MODEL_CONFIGURATION_INVALID",
                       "INPUT_TOKEN_LIMIT_EXCEEDED",
                       "OUTPUT_TOKEN_LIMIT_EXCEEDED",
-                      "COST_LIMIT_EXCEEDED"
+                      "COST_LIMIT_EXCEEDED",
+                      "BUDGET_INSUFFICIENT"
                     ]
                   },
                   "constraint": {
@@ -151,7 +152,10 @@
               "enum": [
                 "DECLARED_ORDER",
                 "MODEL_SELECTION_NO_ELIGIBLE_CANDIDATE",
-                "REPLAY_REUSED"
+                "REPLAY_REUSED",
+                "BUDGET_CONSTRAINED",
+                "BUDGET_INSUFFICIENT",
+                "BUDGET_INSUFFICIENT_FOR_ALL_CANDIDATES"
               ]
             },
             "status": {
@@ -184,12 +188,12 @@
               "then": {"properties": {
                 "selectedModelRef": {"$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef"},
                 "selectedModelSnapshot": {"type": "object"},
-                "selectionReason": {"enum": ["DECLARED_ORDER", "REPLAY_REUSED"]}
+                "selectionReason": {"enum": ["DECLARED_ORDER", "REPLAY_REUSED", "BUDGET_CONSTRAINED"]}
               }},
               "else": {"properties": {
                 "selectedModelRef": {"type": "null"},
                 "selectedModelSnapshot": {"type": "null"},
-                "selectionReason": {"const": "MODEL_SELECTION_NO_ELIGIBLE_CANDIDATE"}
+                "selectionReason": {"enum": ["MODEL_SELECTION_NO_ELIGIBLE_CANDIDATE", "BUDGET_INSUFFICIENT", "BUDGET_INSUFFICIENT_FOR_ALL_CANDIDATES"]}
               }}
             }
           ],
@@ -446,6 +450,8 @@
             "executionBudget": { "$ref": "#/$defs/jsonObject" },
             "budgetConsumption": { "$ref": "#/$defs/jsonObject" },
             "budgetDecision": { "$ref": "#/$defs/jsonObject" },
+            "modelAdmission": { "$ref": "#/$defs/jsonObject" },
+            "modelAdmissionRejection": { "$ref": "#/$defs/jsonObject" },
             "agentInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "toolInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "generatedArtifactIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
@@ -626,6 +632,7 @@
             "taskExecutionId": { "$ref": "#/$defs/runtimeId" },
             "resolvedAgentId": { "$ref": "#/$defs/runtimeId" },
             "contextPackageId": { "$ref": "#/$defs/runtimeId" },
+            "modelSelectionDecisionId": {"$ref": "#/$defs/runtimeId"},
             "status": { "$ref": "#/$defs/status" },
             "modelInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "toolInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
@@ -652,6 +659,7 @@
           "properties": {
             "kind": { "const": "ModelInvocation" },
             "agentInvocationId": { "$ref": "#/$defs/runtimeId" },
+            "modelSelectionDecisionId": {"$ref": "#/$defs/runtimeId"},
             "modelRef": { "$ref": "../../resources/v1/resource-definitions.schema.json#/$defs/modelRef" },
             "modelConfiguration": { "$ref": "#/$defs/jsonObject" },
             "status": { "$ref": "#/$defs/status" },

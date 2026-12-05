@@ -1,12 +1,12 @@
 """Deterministic, provider-neutral selection from immutable Model Resources.
 
-Selection records eligibility only. Budget reservation and provider dispatch
-remain separate control-plane boundaries.
+Selection evaluates immutable eligibility and can consult atomic budget admission.
+Provider dispatch remains a separate control-plane boundary.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal
@@ -272,6 +272,7 @@ def select_model(
     budget_snapshot: Mapping[str, Any] | None = None,
     source_decision: Mapping[str, Any] | None = None, override: bool = False,
     store: RuntimeObjectStore | None = None,
+    admit_candidate: Callable[[Resource, int | None], Mapping[str, Any] | None] | None = None,
 ) -> ModelSelectionDecision:
     """Select the first eligible Model and optionally persist terminal evidence.
 
@@ -314,6 +315,7 @@ def select_model(
     rejected = []
     selected_output = output_tokens
     selected_input = input_tokens if input_tokens is not None else constraints.get("maxInputTokens")
+    budget_rejections = []
     if source_decision is not None and not override:
         source = ModelSelectionDecision.from_mapping(source_decision).as_dict()
         for field, expected in (("taskRef", _ref(task)), ("agentRef", _ref(agent)),
@@ -331,7 +333,16 @@ def select_model(
             model = _require(resources, selected, "Model")
             if model.data != source["selectedModelSnapshot"]:
                 raise ModelSelectionError("replay selected Model differs from pinned evidence")
+            if admit_candidate is not None:
+                denial = admit_candidate(model, source["outputTokens"])
+                if denial is not None:
+                    budget_rejections.append(denial)
+                    selected = None
         rejected = source["rejectedCandidates"]
+        if budget_rejections:
+            denial = budget_rejections[-1]
+            rejected.append({"modelRef": source["selectedModelRef"], "reason": "BUDGET_INSUFFICIENT",
+                             "constraint": str(denial.get("dimension", "budget")), "details": dict(denial)})
         selected_output = source["outputTokens"]
         selected_input = source["inputTokens"]
     else:
@@ -345,6 +356,15 @@ def select_model(
             if reason is not None:
                 rejected.append({"modelRef": candidate, "reason": reason[0], "constraint": reason[1]})
                 continue
+            if admit_candidate is not None:
+                denial = admit_candidate(model, requested_output)
+                if denial is not None:
+                    budget_rejections.append(denial)
+                    rejected.append({"modelRef": candidate, "reason": "BUDGET_INSUFFICIENT",
+                                     "constraint": str(denial.get("dimension", "budget")), "details": dict(denial)})
+                    if policy_spec.get("budgetFallback", "DENY") == "DENY":
+                        break
+                    continue
             selected, selected_output = candidate, requested_output
             break
     model = _require(resources, selected, "Model") if selected else None
@@ -369,6 +389,11 @@ def select_model(
     }
     if budget_snapshot is not None:
         record["budgetSnapshot"] = _thaw(budget_snapshot)
+    if budget_rejections:
+        record["selectionReason"] = "BUDGET_CONSTRAINED" if selected else (
+            "BUDGET_INSUFFICIENT_FOR_ALL_CANDIDATES" if policy_spec.get("budgetFallback") == "LOWER_PRIORITY_ONLY"
+            else "BUDGET_INSUFFICIENT")
+        record["budgetRejections"] = _thaw(budget_rejections)
     if source_decision is not None:
         record["sourceDecisionId"] = source_decision["id"]
     decision = ModelSelectionDecision.from_mapping(record)

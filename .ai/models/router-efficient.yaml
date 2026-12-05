@@ -1,0 +1,38 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "Model",
+  "metadata": {
+    "name": "router-efficient",
+    "version": "1.0.0"
+  },
+  "spec": {
+    "provider": "openrouter",
+    "model": "openai/gpt-4.1-mini-2025-04-14",
+    "providerRouting": {
+      "endpoint": "openai"
+    },
+    "tokenLimit": 32000,
+    "timeoutMs": 120000,
+    "retryPolicy": {
+      "maxAttempts": 1,
+      "backoffMs": 1000
+    },
+    "rateLimitPolicy": {
+      "requestsPerMinute": 2,
+      "tokensPerMinute": 80000
+    },
+    "capabilities": {
+      "contextWindow": 1047576,
+      "maxOutputTokens": 32768,
+      "structuredOutput": true,
+      "toolCalling": true
+    },
+    "pricing": {
+      "currency": "USD",
+      "inputPerMillionTokens": 0.4,
+      "outputPerMillionTokens": 1.6,
+      "source": "https://openrouter.ai/api/v1/models/openai/gpt-4.1-mini-2025-04-14/endpoints",
+      "effectiveAt": "2026-11-29T00:00:00Z"
+    }
+  }
+}

@@ -10,7 +10,8 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from aep.agent_invocation import AgentInvocationContractError, invoke_agent
-from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError, resolve_agent
+from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError
+from aep.model_admission import resolve_agent_with_budget
 from aep.analyze_issue import (
     AnalyzeIssueContractError,
     AnalyzeIssueTaskHandler,
@@ -225,7 +226,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
             agent_ref = _required_ref(
                 task_spec.get("agentRef"), "Agent", "Task.spec.agentRef"
             )
-            resolved = resolve_agent(
+            resolved_agent, budget = resolve_agent_with_budget(
                 task.ref,
                 agent_ref,
                 self._resources,
@@ -234,7 +235,9 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 store=self._runtime_store,
                 workflow_execution=workflow,
                 input_tokens=context_package.get("tokenCount"),
-            ).as_dict()
+                validate_resolved=lambda agent: self._validate_resolved_contract(agent, output_schema),
+            )
+            resolved = resolved_agent.as_dict()
             saved_agent = self._runtime_store.create(
                 resolved,
                 deterministic_key=f"resolved-agent:{task_execution['id']}",
@@ -244,10 +247,6 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                     "TaskExecution already has a different ResolvedAgent"
                 )
             self._attach(task_execution["id"], {"resolvedAgentId": saved_agent["id"]})
-            if dict(saved_agent.get("outputSchema", {})) != dict(output_schema):
-                raise GeneratePatchContractError(
-                    "GeneratePatch Agent outputSchema must match Task.spec.outputs"
-                )
             tools = self._authorized_tools(saved_agent)
 
             prompt = self._require_resource(
@@ -255,15 +254,6 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
             )
             model = self._require_resource(
                 ResourceRef.from_mapping(dict(saved_agent["modelRef"])), "Model"
-            )
-            budget = self._budget_manager.prepare(
-                workflow_execution=workflow,
-                task_execution=task_execution,
-                task=task,
-                agent=self._require_resource(
-                    ResourceRef.from_mapping(dict(saved_agent["agentRef"])), "Agent"
-                ),
-                model=model,
             )
             invocation_id = self._runtime_id(
                 "agentinvocation", str(task_execution["id"])
@@ -1001,6 +991,10 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 "evidence-bound GeneratePatch Task must declare exactly one reconciliation Evaluation"
             )
         return matches[0]
+
+    def _validate_resolved_contract(self, agent: JsonMapping, output_schema: JsonMapping) -> None:
+        super()._validate_resolved_contract(agent, output_schema)
+        self._authorized_tools(agent)
 
     def _authorized_tools(self, resolved_agent: JsonMapping) -> dict[str, dict[str, Any]]:
         records: dict[str, dict[str, Any]] = {}

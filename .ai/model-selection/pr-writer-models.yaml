@@ -1,0 +1,33 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "ModelSelectionPolicy",
+  "metadata": {
+    "name": "pr-writer-models",
+    "version": "1.0.0"
+  },
+  "spec": {
+    "strategy": "DECLARED_ORDER",
+    "candidates": [
+      {
+        "kind": "Model",
+        "name": "router-efficient",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Model",
+        "name": "router-coding",
+        "version": "1.0.0"
+      }
+    ],
+    "constraints": {
+      "requiredCapabilities": [
+        "structuredOutput"
+      ],
+      "minContextWindow": 32000,
+      "maxOutputTokens": 32000,
+      "maxCostUsd": 0.2,
+      "maxInputTokens": 16000
+    },
+    "budgetFallback": "LOWER_PRIORITY_ONLY"
+  }
+}

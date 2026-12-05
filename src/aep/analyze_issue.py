@@ -10,11 +10,11 @@ import re
 from typing import Any
 
 from aep.agent_invocation import AgentInvocationContractError, invoke_agent
-from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError, resolve_agent
+from aep.agent_resolver import AgentResolutionError, AgentToolDeniedError
+from aep.model_admission import resolve_agent_with_budget
 from aep.context_builder import ContextBuilder, ContextBuilderError
 from aep.execution_budgets import (
     ExecutionBudgetExceeded,
-    TaskBudgetManager,
 )
 from aep.generated_artifact_store import GeneratedArtifactStore
 from aep.model_invocation import ModelAdapter, ModelConfiguration
@@ -78,7 +78,6 @@ class AnalyzeIssueTaskHandler:
         self._model_adapter = model_adapter
         self._event_resolver = event_resolver
         self._clock = clock
-        self._budget_manager = TaskBudgetManager(runtime_store, resources, clock)
 
     def execute(
         self, task: Resource, task_execution: RuntimeObject
@@ -108,7 +107,7 @@ class AnalyzeIssueTaskHandler:
 
             task_ref = task.ref
             agent_ref = _required_ref(task_spec.get("agentRef"), "Agent", "Task.spec.agentRef")
-            resolved_agent = resolve_agent(
+            resolved_agent, budget = resolve_agent_with_budget(
                 task_ref,
                 agent_ref,
                 self._resources,
@@ -117,6 +116,7 @@ class AnalyzeIssueTaskHandler:
                 store=self._runtime_store,
                 workflow_execution=workflow,
                 input_tokens=context_package.get("tokenCount"),
+                validate_resolved=lambda agent: self._validate_resolved_contract(agent, task_output_schema),
             )
             resolved_record = resolved_agent.as_dict()
             saved_agent = self._runtime_store.create(
@@ -128,14 +128,6 @@ class AnalyzeIssueTaskHandler:
                     "TaskExecution already has a different ResolvedAgent"
                 )
             self._attach(task_execution["id"], {"resolvedAgentId": saved_agent["id"]})
-            agent_output_schema = saved_agent.get("outputSchema")
-            if (
-                not isinstance(agent_output_schema, Mapping)
-                or dict(agent_output_schema) != dict(task_output_schema)
-            ):
-                raise AnalyzeIssueContractError(
-                    f"{self.task_label} Agent outputSchema must match Task.spec.outputs"
-                )
 
             prompt = self._require_resource(
                 ResourceRef.from_mapping(dict(saved_agent["promptRef"])), "Prompt"
@@ -144,15 +136,6 @@ class AnalyzeIssueTaskHandler:
                 ResourceRef.from_mapping(dict(saved_agent["modelRef"])), "Model"
             )
             model_configuration = _model_configuration(model, saved_agent)
-            budget = self._budget_manager.prepare(
-                workflow_execution=workflow,
-                task_execution=task_execution,
-                task=task,
-                agent=self._require_resource(
-                    ResourceRef.from_mapping(dict(saved_agent["agentRef"])), "Agent"
-                ),
-                model=model,
-            )
             invocation_id = self._runtime_id("agentinvocation", str(task_execution["id"]))
             model_invocation_id = self._runtime_id(
                 "modelinvocation", str(task_execution["id"])
@@ -353,6 +336,13 @@ class AnalyzeIssueTaskHandler:
         if resource is None:
             raise AnalyzeIssueContractError(f"missing Resource {_ref_record(ref)!r}")
         return resource
+
+    def _validate_resolved_contract(self, agent: JsonMapping, output_schema: JsonMapping) -> None:
+        schema = agent.get("outputSchema")
+        if not isinstance(schema, Mapping) or dict(schema) != dict(output_schema):
+            raise AnalyzeIssueContractError(
+                f"{self.task_label} Agent outputSchema must match Task.spec.outputs"
+            )
 
     def _schema_evaluation(self, task_spec: JsonMapping) -> Resource:
         evaluations = self._resolve_declared(

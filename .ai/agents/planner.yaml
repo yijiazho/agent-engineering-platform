@@ -3,20 +3,18 @@
   "kind": "Agent",
   "metadata": {
     "name": "planner",
-    "version": "1.15.0"
+    "version": "1.16.0"
   },
   "spec": {
+    "modelSelectionRef": {"kind": "ModelSelectionPolicy", "name": "planner-models", "version": "1.0.0"},
+
     "role": "Implementation Planner",
     "promptRef": {
       "kind": "Prompt",
       "name": "implementation-planning",
       "version": "1.14.0"
     },
-    "modelRef": {
-      "kind": "Model",
-      "name": "default-reasoning",
-      "version": "1.1.0"
-    },
+    "modelRef": {"kind": "Model", "name": "router-coding", "version": "1.0.0"},
     "policyRefs": [
       {
         "kind": "Policy",

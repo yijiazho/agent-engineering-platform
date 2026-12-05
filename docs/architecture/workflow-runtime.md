@@ -663,6 +663,12 @@ resolves the effective budget and checks the known minimum requirement:
   monetary allowance; when no safely priced bound can be established, the
   invocation is blocked.
 
+For policy-selected Models, [AEP-083 admission](model-selection-budgets.md)
+checks otherwise eligible candidates against one ledger state and commits the
+selection decision and winning allowance under the same writer fence. Budget
+fallback requires explicit policy permission; Model changes never create new
+consumption scopes.
+
 An allowed check writes a durable reservation before dispatch. The reservation
 covers the full provider-attempt, input-token, output-token, and cost allowance
 granted to that invocation, so two concurrent Tasks cannot each receive the

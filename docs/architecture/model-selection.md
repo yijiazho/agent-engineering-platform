@@ -2,7 +2,8 @@
 
 AEP-081 adds opt-in selection before ModelInvocation creation. Agents without
 `spec.modelSelectionRef` continue resolving their required `spec.modelRef`
-directly. Production `.ai/` Resources remain unchanged until AEP-083.
+directly. Production Agents declare individual policies and share the
+[execution budget admission contract](model-selection-budgets.md).
 
 ## Configuration And Priority
 
@@ -143,9 +144,9 @@ Resume uses the same durable decision for identical selection inputs. Replay
 starts a new budget ledger under AEP-062. Selection reuse does not bypass later
 budget admission or authorize duplicate provider dispatch.
 
-`budgetFallback` defaults to `DENY`; `LOWER_PRIORITY_ONLY` is an explicit future
-admission permission, not implemented budget routing in AEP-081. AEP-083 links
-candidate fit and reservations atomically. Provider-error cross-model fallback
+`budgetFallback` defaults to `DENY`; `LOWER_PRIORITY_ONLY` explicitly permits
+budget downgrade. AEP-083 links candidate fit and reservations atomically; see
+[selection and budgets](model-selection-budgets.md). Provider-error cross-model fallback
 and hidden provider failover are deferred. AEP-084 adds dedicated selection
 inspection; AEP-081 provides persisted evidence only.
 

@@ -770,7 +770,7 @@ def setup_handler(
     )
     if repository_resources:
         resources = ResourceLoader(ROOT).load()
-        task = resources.get(ResourceRef("Task", "create-pull-request", "1.2.0"))
+        task = resources.get(ResourceRef("Task", "create-pull-request", "1.3.0"))
         assert task is not None
     repository_spec = resources.workspace.data["spec"]["repository"]
     repository = f"{repository_spec['owner']}/{repository_spec['name']}"

@@ -1,6 +1,6 @@
 # AEP-083: Wire Model Selection Into Execution Budgets
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -12,7 +12,7 @@ eligible Model is selected from an ordered candidate policy. AEP-082 adds the
 OpenRouter adapter. Those pieces are not sufficient until a candidate attempt
 and its budget charge are the same durable decision.
 
-The four Agent Resources under `.ai/agents/` currently select the same
+Before AEP-083, the four Agent Resources under `.ai/agents/` selected the same
 `default-reasoning` Model. The desired behavior is that the Issue Analyzer,
 Planner, Code Generator, and PR Writer may prefer different models for their
 different jobs while remaining bound by one workflow budget. A fallback must
@@ -130,6 +130,38 @@ the issue-to-PR workflow declares explicit budgets.
 * Automatic model promotion from ExperimentResult or EvaluationSuite scores.
 * Live price lookup or provider-driven candidate ordering.
 * Cross-registration budget pooling.
+
+## Implementation State
+
+`model_admission.py` now joins deterministic selection to the AEP-062 ledger.
+Candidate plans read one fenced ledger snapshot; only the selected allowance is
+reserved. The decision, ResolvedAgent, reservation, and immutable TaskExecution
+recovery link commit together, with rollback on failure. Both cognitive handler
+paths use this boundary; static `modelRef` retains its existing preflight.
+
+Budget fallback records stable selection-level reasons, underlying rule/scope,
+and minimum requirements. Invocation evidence links the selection decision and
+records configured/effective bounds. Resume reuses admission and pair claims;
+replay retains source choice provenance but reserves against a new ledger.
+Recovery normalizes incomplete pricing before validating persisted budget
+evidence. Unclaimed dispatch rechecks numeric limits, sticky scope blocks, and
+elapsed limits, counting its full existing allowance once without reserving
+twice; rejected admissions retain rejection evidence and
+release unused allowances once.
+Handler schema and Tool checks run before the admission transaction commits.
+
+The production bundle version-bumps all four Agents and cognitive Tasks and
+adds four policies, two dated OpenRouter Models with pinned prices, and explicit
+workflow/task budgets. The self-hosting inventory and references are synchronized.
+See [selection and budgets](../architecture/model-selection-budgets.md) for
+per-Agent order, bounded issue-to-PR/evaluation examples, reasons, and recovery.
+
+Focused tests cover admission denial/fallback, missing prices, minimum positive
+allowances, exact limits, overrun/retry accounting, concurrent writers, rollback,
+resume/replay, uncertain dispatch, linked handler evidence, and Agent differences.
+The curated KnowledgeBase already includes the updated README, architecture,
+tasks, schemas, source, and tests; its source configuration needs no version bump.
+No derived knowledge snapshot is hand-edited and no live Model call is claimed.
 
 ## Implementation Notes
 

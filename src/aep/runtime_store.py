@@ -32,7 +32,7 @@ KIND_IDENTITY_FIELDS: Final = {
 KIND_WRITE_ONCE_FIELDS: Final = {
     "TaskExecution": frozenset({
         "contextPackageId", "resolvedAgentId", "terminalEvidence",
-        "dispatchState", "dispatchOwnerId", "executionBudget",
+        "dispatchState", "dispatchOwnerId", "executionBudget", "modelAdmission", "modelAdmissionRejection",
     }),
     "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget", "modelSelectionConstraints"}),
 }
@@ -208,6 +208,14 @@ class RuntimeObjectStore(ABC):
                                 expected_current_approval_id: str | None,
                                 updated_at: str) -> RuntimeObject:
         raise NotImplementedError("store does not support atomic approval request creation")
+
+    def model_admission(self, operation: Callable[[Any], Any]) -> Any:
+        """Atomically select and reserve; unsupported stores fail closed."""
+        raise NotImplementedError("store does not support atomic model admission")
+
+    def get_claim(self, deterministic_key: str) -> RuntimeObject | None:
+        """Read a durable claim without creating one."""
+        raise NotImplementedError("store does not support reading claims")
 
     def mutate_execution_budget(
         self,
@@ -435,6 +443,15 @@ class InMemoryRuntimeObjectStore(RuntimeObjectStore):
                 self._restore_memory_snapshot(snapshot)
                 raise
 
+    def model_admission(self, operation: Callable[[Any], Any]) -> Any:
+        with self._lock:
+            snapshot = self._memory_snapshot()
+            try:
+                return operation(_AdmissionView(self))
+            except Exception:
+                self._restore_memory_snapshot(snapshot)
+                raise
+
     def mutate_execution_budget(
         self,
         workflow_execution_id: str,
@@ -618,6 +635,11 @@ class InMemoryRuntimeObjectStore(RuntimeObjectStore):
             value = self._objects.get(object_id)
             return _snapshot(value) if value is not None else None
 
+    def get_claim(self, deterministic_key: str) -> RuntimeObject | None:
+        with self._lock:
+            value = self._claims.get(deterministic_key)
+            return _snapshot(value) if value is not None else None
+
     def list_by_workflow_execution(self, workflow_execution_id: str) -> tuple[RuntimeObject, ...]:
         with self._lock:
             return tuple(
@@ -758,6 +780,16 @@ class DurableJsonRuntimeObjectStore(InMemoryRuntimeObjectStore):
             updated_at=updated_at,
         ))
 
+    def model_admission(self, operation: Callable[[Any], Any]) -> Any:
+        for attempt in range(100):
+            try:
+                return self._mutate(lambda: InMemoryRuntimeObjectStore.model_admission(self, operation))
+            except RuntimeStoreError as error:
+                if error.diagnostic.get("category") != "busy" or attempt == 99:
+                    raise
+                time.sleep(0.02)
+        raise AssertionError("unreachable model admission fence retry state")
+
     def mutate_execution_budget(
         self,
         workflow_execution_id: str,
@@ -874,6 +906,9 @@ class DurableJsonRuntimeObjectStore(InMemoryRuntimeObjectStore):
 
     def get(self, object_id: str) -> RuntimeObject | None:
         return self._read(lambda: InMemoryRuntimeObjectStore.get(self, object_id))
+
+    def get_claim(self, deterministic_key: str) -> RuntimeObject | None:
+        return self._read(lambda: InMemoryRuntimeObjectStore.get_claim(self, deterministic_key))
 
     def list_by_workflow_execution(self, workflow_execution_id: str) -> tuple[RuntimeObject, ...]:
         return self._read(lambda: InMemoryRuntimeObjectStore.list_by_workflow_execution(self, workflow_execution_id))
@@ -1252,3 +1287,16 @@ def _task_execution_id(value: RuntimeObject) -> str | None:
 def _snapshot(value: dict[str, Any]) -> RuntimeObject:
     # A deep copy prevents callers from mutating stored evidence through aliases.
     return MappingProxyType(deepcopy(value))
+
+
+class _AdmissionView:
+    """Transaction-local operations without reacquiring the file writer fence."""
+
+    def __init__(self, store: InMemoryRuntimeObjectStore) -> None:
+        self._store = store
+
+    def __getattr__(self, name: str) -> Any:
+        if name not in {"get", "get_claim", "create", "update_status", "mutate_execution_budget"}:
+            raise AttributeError(name)
+        method = getattr(InMemoryRuntimeObjectStore, name)
+        return lambda *args, **kwargs: method(self._store, *args, **kwargs)

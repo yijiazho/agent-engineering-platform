@@ -1,5 +1,5 @@
-# Optional overlay for adding OpenRouter to the existing OpenAI dogfood profile.
-# Use with compose.yaml; the production Resource bundle remains OpenAI-backed.
+# Model credentials overlay required by the repository selection policies.
+# Use with compose.yaml; the base profile retains its legacy OpenAI mount.
 services:
   workflow-runtime:
     environment:

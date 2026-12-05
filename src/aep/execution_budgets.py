@@ -261,11 +261,19 @@ class TaskBudgetManager:
         task: Any,
         agent: Any,
         model: Any,
+        initialize: bool = True,
+        require_pinned_pricing: bool = False,
     ) -> "TaskBudget | None":
         workflow_resource = self._resource(workflow_execution.get("workflowRef"))
         task_spec = task.data.get("spec") if isinstance(task.data.get("spec"), Mapping) else {}
         agent_spec = agent.data.get("spec") if isinstance(agent.data.get("spec"), Mapping) else {}
         model_spec = model.data.get("spec") if isinstance(model.data.get("spec"), Mapping) else {}
+        pricing = model_spec.get("pricing")
+        if require_pinned_pricing:
+            from aep.model_selection import complete_pricing
+
+            if not complete_pricing(model_spec):
+                pricing = None
         workflow_spec = (
             workflow_resource.data.get("spec")
             if workflow_resource is not None
@@ -284,17 +292,13 @@ class TaskBudgetManager:
             task_ref=task_ref,
             agent_ref=agent_ref,
             model_token_limit=model_spec.get("tokenLimit"),
-            model_pricing=model_spec.get("pricing"),
+            model_pricing=pricing,
         )
         if not resolved.has_limits():
             return None
         timestamp = self._clock()
-        self._initialize_evidence(
-            workflow_execution,
-            task_execution,
-            resolved,
-            timestamp,
-        )
+        if initialize:
+            self._initialize_evidence(workflow_execution, task_execution, resolved, timestamp)
         return TaskBudget(
             store=self._store,
             workflow_execution_id=str(workflow_execution["id"]),
@@ -395,12 +399,89 @@ class TaskBudget:
         }
 
     def preflight(
+        self, *, estimated_input_tokens: int,
+        configured_output_token_limit: int | None,
+        configured_provider_attempts: int | None = None, timestamp: str,
+        invocation_pair_key: str | None = None,
+    ) -> BudgetReservation:
+        """Reserve once, or reuse the allowance atomically admitted with selection."""
+        if hasattr(self, "_selection_reservation"):
+            self._revalidate_dispatch(timestamp, invocation_pair_key)
+            return self._selection_reservation
+        return self._preflight(estimated_input_tokens=estimated_input_tokens,
+            configured_output_token_limit=configured_output_token_limit,
+            configured_provider_attempts=configured_provider_attempts, timestamp=timestamp)
+
+    def _revalidate_dispatch(self, timestamp: str, pair_key: str | None) -> None:
+        """Recheck all limits against the existing allowance without reserving again."""
+        def operation(view):
+            if pair_key is not None and view.get_claim(pair_key) is not None:
+                return None
+            outcome = {}
+
+            def mutate(workflow, task):
+                if task.get("modelAdmissionRejection") is not None:
+                    outcome["decision"] = task["modelAdmissionRejection"]
+                    return {}, {}
+                if self._reservation is None:
+                    raise ExecutionBudgetContractError("selected admission has no unspent reservation")
+                state = self._load_state(workflow, task, timestamp)
+                for scope in state["scopeNames"]:
+                    record = state[scope]
+                    allowance = self._reservation or {}
+                    other_spend = deepcopy(record)
+                    for field, amount in allowance.items():
+                        reserved_field = "reserved" + field[0].upper() + field[1:]
+                        other_spend[reserved_field] = max(0, other_spend[reserved_field] - amount)
+                    # Check the full committed allowance, counting our own
+                    # reservation once alongside actual and other reserved spend.
+                    decision = _check_scope(scope, getattr(self.resolved, scope), other_spend,
+                        estimated_input_tokens=self._selection_reservation.estimated_input_tokens,
+                        configured_output_token_limit=self._selection_reservation.effective_output_token_limit,
+                        timestamp=timestamp, pricing=self.resolved.model_pricing,
+                        required_allowance=allowance)
+                    if decision is None:
+                        continue
+                    # No pair was claimed: release the unused allowance once,
+                    # under the same fence, and retain a durable rejection.
+                    for entry in state["records"]:
+                        for field, amount in (self._reservation or {}).items():
+                            reserved_field = "reserved" + field[0].upper() + field[1:]
+                            entry[reserved_field] = max(0, entry[reserved_field] - amount)
+                    self._apply_block_decision(state, decision)
+                    workflow_changes, task_changes = self._changes_for_state(workflow, state, decision=decision)
+                    task_changes["modelAdmissionRejection"] = decision
+                    outcome["decision"] = decision
+                    return workflow_changes, task_changes
+                return {}, {}
+
+            view.mutate_execution_budget(self.workflow_execution_id, self.task_execution_id,
+                                         mutate=mutate, updated_at=timestamp)
+            return outcome.get("decision")
+
+        decision = self._store.model_admission(operation)
+        if decision is not None:
+            self._reservation = None
+            raise ExecutionBudgetExceeded(decision)
+
+    def plan(
+        self, *, ledger: tuple[Mapping[str, Any], Mapping[str, Any]],
+        estimated_input_tokens: int, configured_output_token_limit: int | None,
+        configured_provider_attempts: int | None = None, timestamp: str,
+    ) -> BudgetReservation:
+        """Calculate candidate fit against a fenced snapshot without writing it."""
+        return self._preflight(ledger=ledger, estimated_input_tokens=estimated_input_tokens,
+            configured_output_token_limit=configured_output_token_limit,
+            configured_provider_attempts=configured_provider_attempts, timestamp=timestamp)
+
+    def _preflight(
         self,
         *,
         estimated_input_tokens: int,
         configured_output_token_limit: int | None,
         configured_provider_attempts: int | None = None,
         timestamp: str,
+        ledger: tuple[Mapping[str, Any], Mapping[str, Any]] | None = None,
     ) -> BudgetReservation:
         """Reserve budget or raise ``ExecutionBudgetExceeded`` before dispatch."""
 
@@ -411,6 +492,7 @@ class TaskBudget:
             workflow: Mapping[str, Any], task: Mapping[str, Any]
         ) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
             state = self._load_state(workflow, task, timestamp)
+            state["boundOutputByCost"] = ledger is not None
             decision, _ = self._evaluate(
                 state,
                 estimated_input_tokens=estimated,
@@ -505,12 +587,13 @@ class TaskBudget:
             outcome["reservedCostUsd"] = reserved_cost
             return self._changes_for_state(workflow, state)
 
-        self._store.mutate_execution_budget(
-            self.workflow_execution_id,
-            self.task_execution_id,
-            mutate=mutate,
-            updated_at=timestamp,
-        )
+        if ledger is None:
+            self._store.mutate_execution_budget(
+                self.workflow_execution_id, self.task_execution_id,
+                mutate=mutate, updated_at=timestamp,
+            )
+        else:
+            self._planned_changes = mutate(*ledger)
         if "decision" in outcome:
             raise ExecutionBudgetExceeded(outcome["decision"])
         self._reservation = {
@@ -962,6 +1045,13 @@ class TaskBudget:
                         min(configured_output_token_limit or output_cap, output_cap),
                     )
 
+        if state.get("boundOutputByCost") and remaining_cost is not None and self.resolved.model_pricing:
+            pricing = self.resolved.model_pricing
+            output_price = _decimal(pricing["outputPerMillionTokens"]) / Decimal(1_000_000)
+            if output_price > 0:
+                input_cost = _decimal(estimated_input_tokens) * _decimal(pricing["inputPerMillionTokens"]) / Decimal(1_000_000)
+                affordable = int(((_decimal(remaining_cost) / attempt_limit - input_cost) / output_price).to_integral_value(rounding=ROUND_FLOOR))
+                per_attempt_output = min(per_attempt_output or max(1, affordable), max(1, affordable))
         reserved_input = estimated_input_tokens * attempt_limit
         reserved_output = (
             int(per_attempt_output or 0) * attempt_limit
@@ -1239,6 +1329,7 @@ def _check_scope(
     configured_output_token_limit: int | None,
     timestamp: str,
     pricing: Mapping[str, Any] | None,
+    required_allowance: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     blocked = record.get("blockedDecision")
     if isinstance(blocked, Mapping) and blocked.get("sticky") is True:
@@ -1251,6 +1342,9 @@ def _check_scope(
         ("maxInputTokens", "inputTokens", "reservedInputTokens", estimated_input_tokens),
         ("maxOutputTokens", "outputTokens", "reservedOutputTokens", 1),
     )
+    if required_allowance is not None:
+        checks = tuple((field, consumed, reserved, required_allowance[consumed])
+                       for field, consumed, reserved, _ in checks)
     elapsed = max(record.get("elapsedMs", 0), _elapsed_ms(record.get("startedAt"), timestamp))
     for field, consumed_field, reserved_field, required in checks:
         limit = limits.get(field)
@@ -1289,7 +1383,8 @@ def _check_scope(
                 reason=BUDGET_COST_UNAVAILABLE,
                 message="monetary budget requires reliable Model pricing metadata",
             )
-        minimum_cost = _estimate_cost(pricing, estimated_input_tokens, 1)
+        minimum_cost = (required_allowance["costUsd"] if required_allowance is not None
+                        else _estimate_cost(pricing, estimated_input_tokens, 1))
         consumed_cost = _cost_total(
             record.get("costUsd", 0.0), record.get("reservedCostUsd", 0.0)
         )

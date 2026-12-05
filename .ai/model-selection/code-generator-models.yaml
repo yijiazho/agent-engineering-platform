@@ -1,0 +1,31 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "ModelSelectionPolicy",
+  "metadata": {
+    "name": "code-generator-models",
+    "version": "1.0.0"
+  },
+  "spec": {
+    "strategy": "DECLARED_ORDER",
+    "candidates": [
+      {
+        "kind": "Model",
+        "name": "router-coding",
+        "version": "1.0.0"
+      },
+      {
+        "kind": "Model",
+        "name": "router-efficient",
+        "version": "1.0.0"
+      }
+    ],
+    "constraints": {
+      "requiredCapabilities": [
+        "structuredOutput",
+        "toolCalling"
+      ],
+      "minContextWindow": 256000
+    },
+    "budgetFallback": "LOWER_PRIORITY_ONLY"
+  }
+}
