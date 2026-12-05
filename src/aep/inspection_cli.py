@@ -130,17 +130,21 @@ class ExecutionInspector:
             if not isinstance(reference, str) or not reference:
                 raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "selection decision reference is malformed")
             references.add(reference)
+        admission = task.get("modelAdmission", {})
+        admission_resolved_id = admission.get("resolvedAgentId") if isinstance(admission, Mapping) else None
+        task_resolved_id = task.get("resolvedAgentId")
+        if task_resolved_id and admission_resolved_id and task_resolved_id != admission_resolved_id:
+            raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "admission ResolvedAgent binding differs")
+        # Admission commits its reference before handlers attach the top-level link.
+        resolved_id = task_resolved_id or admission_resolved_id
         resolved = None
-        if task.get("resolvedAgentId"):
-            self._reference(task["resolvedAgentId"], "ResolvedAgent")
-            resolved = self._get(task["resolvedAgentId"])
+        if resolved_id:
+            self._reference(resolved_id, "ResolvedAgent")
+            resolved = self._get(resolved_id)
             self._validate_owner(resolved, workflow, task_id=task["id"])
             if resolved.get("modelSelectionDecisionId"):
                 add_reference(resolved["modelSelectionDecisionId"])
-        admission = task.get("modelAdmission", {})
         if isinstance(admission, Mapping):
-            if admission.get("resolvedAgentId") and admission["resolvedAgentId"] != task.get("resolvedAgentId"):
-                raise InspectionError("RUNTIME_REFERENCE_MALFORMED", "admission ResolvedAgent binding differs")
             blocked = admission.get("blockedDecision", {})
             linked = admission.get("modelSelectionDecisionId") or (blocked.get("modelSelectionDecisionId") if isinstance(blocked, Mapping) else None)
             if linked:

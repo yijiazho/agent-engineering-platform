@@ -132,6 +132,11 @@ the original reason, dimension, scope, Resource reference, required amount, and
 remaining allowance. Numeric overruns, sticky unknown spend, and elapsed
 rejections retain their persisted evidence.
 
+An admitted checkpoint remains inspectable before the handler attaches the Task's
+top-level `resolvedAgentId`: inspection validates and follows
+`modelAdmission.resolvedAgentId` during that recovery interval. Two present,
+conflicting links are rejected.
+
 Resume displays the same ledger and decision. Replay displays the new ledger
 alongside `sourceDecisionId` and its source execution ID; it never reads or adds
 source consumption to current totals. A historical Task or invocation without

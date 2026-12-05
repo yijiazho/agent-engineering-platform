@@ -293,3 +293,60 @@ def test_reconciliation_preserves_configured_rules_and_provenance(object_id):
     for projected in charges:
         assert projected["remaining"] == remaining
     assert PRIVATE not in json.dumps(report)
+
+
+def admission_checkpoint():
+    values = [v for v in records() if v["id"] not in {"agent-1", "model-1"}]
+    task = next(v for v in values if v["id"] == "task-1")
+    task.pop("resolvedAgentId")
+    task["agentInvocationIds"] = []
+    task["status"] = "RUNNING"
+    return values
+
+
+@pytest.mark.parametrize("command", [["tasks", "show", "task-1"],
+    ["executions", "show", "wf-1"], ["explain", "wf-1"]])
+def test_admission_checkpoint_before_task_attachment_is_inspectable(tmp_path, capsys, command):
+    values = admission_checkpoint()
+    state = _checkpoint(tmp_path, values)
+    before = state.read_bytes()
+    args = ["--state-file", str(state), "--output", "json", *command]
+    assert main(args) == 0
+    first = capsys.readouterr().out
+    report = json.loads(first)
+    selection = report["modelSelection"] if command[0] == "tasks" else report["modelSelections"][0]
+    assert selection["state"] == "RECORDED"
+    assert selection["decisions"][0]["id"] == "selection-1"
+    assert selection["decisions"][0]["admission"]["reservation"]["costUsd"] == .1
+    assert selection["decisions"][0]["modelInvocations"] == []
+    assert main(args) == 0
+    assert capsys.readouterr().out == first
+    assert state.read_bytes() == before
+
+
+@pytest.mark.parametrize("corruption", ["missing", "kind", "owner", "decision", "conflicting-links"])
+@pytest.mark.parametrize("operation", ["task", "workflow", "explain"])
+def test_admission_only_reference_is_validated(corruption, operation):
+    values = admission_checkpoint()
+    task = next(v for v in values if v["id"] == "task-1")
+    resolved = next(v for v in values if v["id"] == "resolved-1")
+    if corruption == "missing":
+        values.remove(resolved)
+    elif corruption == "kind":
+        resolved["kind"] = "ContextPackage"
+    elif corruption == "owner":
+        resolved["provenance"]["workflowExecutionId"] = "other"
+    elif corruption == "decision":
+        resolved["modelSelectionDecisionId"] = "other"
+    else:
+        task["resolvedAgentId"] = "other"
+        values.append(dict(deepcopy(resolved), id="other"))
+    view = inspector(values)
+    with pytest.raises(InspectionError) as error:
+        if operation == "task":
+            view.show("task-1", "TaskExecution")
+        elif operation == "workflow":
+            view.execution("wf-1")
+        else:
+            view.explain("wf-1")
+    assert error.value.code == "RUNTIME_REFERENCE_MALFORMED"
