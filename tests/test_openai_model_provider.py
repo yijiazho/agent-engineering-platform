@@ -78,6 +78,9 @@ class RedirectOriginHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         type(self).authorizations.append(self.headers.get("Authorization"))
+        # Consume the POST body before closing the loopback connection; unread
+        # data can cause Windows to abort it before the redirect is received.
+        self.rfile.read(int(self.headers.get("Content-Length", "0")))
         self.send_response(302)
         self.send_header("Location", type(self).redirect_url)
         self.send_header("Content-Length", "0")
