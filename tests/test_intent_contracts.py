@@ -398,3 +398,185 @@ def test_denied_or_pending_decisions_cannot_route_to_continue(decision):
     item["payload"]["decision"] = decision
     with pytest.raises(IntentContractError, match="INVALID_DECISION_ROUTING"):
         contracts.validate(item["metadata"], item["payload"])
+
+
+def publish_variant(contracts, item, number):
+    item["metadata"]["id"] = f"generatedartifact-{number:012x}"
+    return reference(contracts.publish(item["metadata"], item["payload"]), item["payload"])
+
+
+def candidate_with_two_scopes():
+    fixture, _, contracts = setup()
+    context = entry(fixture, "context")
+    first = context["payload"]["targets"][0]
+    first["span"]["endByte"] = 8
+    second = deepcopy(first)
+    second.update(id="readme-second", selector="Second section", span={"startByte": 8, "endByte": 19})
+    context["payload"]["targets"].append(second)
+    context_ref = publish_variant(contracts, context, 200)
+    plan = entry(fixture, "plan")
+    plan["payload"]["context"] = context_ref
+    plan_ref = publish_variant(contracts, plan, 201)
+    grant = entry(fixture, "grant")
+    grant["payload"].update(context=context_ref, plan=plan_ref)
+    grant["payload"]["units"] = [
+        {"groundingId": target["id"], "path": target["path"], "preimageDigest": target["preimageDigest"],
+         "span": target["span"], "operations": [operation]}
+        for target, operation in zip(context["payload"]["targets"], ["REPLACE", "DELETE"])
+    ]
+    grant_ref = publish_variant(contracts, grant, 202)
+    candidate = entry(fixture, "candidate")
+    candidate["payload"].update(plan=plan_ref, grant=grant_ref)
+    first_change = candidate["payload"]["changes"][0]
+    first_change["spans"] = [{"startByte": 0, "endByte": 8}]
+    second_change = deepcopy(first_change)
+    second_change.update(operation="DELETE", spans=[{"startByte": 8, "endByte": 19}])
+    candidate["payload"]["changes"].append(second_change)
+    return contracts, candidate
+
+
+def test_same_file_can_have_different_operations_in_distinct_granted_regions():
+    contracts, candidate = candidate_with_two_scopes()
+    ref = publish_variant(contracts, candidate, 203)
+    assert contracts.read(ref)["changes"] == candidate["payload"]["changes"]
+
+
+@pytest.mark.parametrize("field", ["preimageDigest", "postimageDigest"])
+def test_same_file_operations_require_consistent_file_identities(field):
+    contracts, candidate = candidate_with_two_scopes()
+    candidate["payload"]["changes"][1][field] = content_digest(b"inconsistent file")
+    with pytest.raises(IntentContractError, match="CANDIDATE_FILE_IDENTITY_MISMATCH"):
+        contracts.validate(candidate["metadata"], candidate["payload"])
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda change: change.update(operation="REPLACE"),
+    lambda change: change.update(spans=[{"startByte": 7, "endByte": 19}]),
+])
+def test_each_same_file_operation_still_requires_its_own_granted_scope(mutation):
+    contracts, candidate = candidate_with_two_scopes()
+    mutation(candidate["payload"]["changes"][1])
+    with pytest.raises(IntentContractError, match="CANDIDATE_SCOPE_MISMATCH"):
+        contracts.validate(candidate["metadata"], candidate["payload"])
+
+
+@pytest.mark.parametrize("extra_outcome", ["PASS", "UNKNOWN"])
+@pytest.mark.parametrize("failure_applies", [True, False])
+def test_fail_aggregates_applicable_contradictions_without_discarding_mixed_evidence(extra_outcome, failure_applies):
+    fixture, _, contracts = setup()
+    plan = entry(fixture, "plan")
+    extra_assertion = deepcopy(plan["payload"]["assertions"][1])
+    extra_assertion.update(id="A-SAFE", criterionIds=["AC-ABSENT"], expected="Unrelated content preserved.")
+    plan["payload"]["assertions"].append(extra_assertion)
+    plan_ref = publish_variant(contracts, plan, 200)
+    grant = entry(fixture, "grant")
+    grant["payload"]["plan"] = plan_ref
+    grant_ref = publish_variant(contracts, grant, 201)
+    candidate = entry(fixture, "candidate")
+    candidate["payload"].update(plan=plan_ref, grant=grant_ref)
+    candidate_ref = publish_variant(contracts, candidate, 202)
+    evidence_refs = []
+    for number, (ids, outcome) in enumerate([
+        (["A-SAFE"], extra_outcome),
+        (["A-ABSENT"] if failure_applies else ["A-PRESENT"], "FAIL"),
+        (["A-PRESENT"], "PASS"),
+    ], start=203):
+        evidence = entry(fixture, "verification")
+        evidence["payload"].update(plan=plan_ref, candidate=candidate_ref, assertionIds=ids, outcome=outcome)
+        evidence_refs.append(publish_variant(contracts, evidence, number))
+    result = entry(fixture, "results")
+    result["payload"].update(plan=plan_ref, candidate=candidate_ref, routing="BLOCKED")
+    result["payload"]["results"][0].update(status="FAIL", assertionIds=["A-ABSENT", "A-SAFE"], evidence=evidence_refs[:2])
+    for other in result["payload"]["results"][1:]:
+        other["evidence"] = evidence_refs[2:]
+    if failure_applies:
+        ref = publish_variant(contracts, result, 206)
+        assert contracts.read(ref)["results"][0]["status"] == "FAIL"
+        result["payload"]["results"][0]["status"] = "PASS"
+        with pytest.raises(IntentContractError, match="UNPROVEN_PASS"):
+            contracts.validate(result["metadata"], result["payload"])
+    else:
+        with pytest.raises(IntentContractError, match="UNPROVEN_FAIL"):
+            contracts.validate(result["metadata"], result["payload"])
+
+
+@pytest.mark.parametrize("criterion_ids", [[], ["AC-ABSENT"], ["UNKNOWN-CRITERION"]])
+def test_verification_feedback_and_followups_resolve_original_intent(criterion_ids):
+    fixture, _, contracts = setup()
+    feedback = entry(fixture, "feedback")
+    feedback["payload"].update(subject=fixture["references"]["verification"], category="CLARIFICATION",
+                               reason="UNSUPPORTED_VERIFICATION", routing="REVIEW_REQUIRED", criterionIds=criterion_ids)
+    if criterion_ids == ["UNKNOWN-CRITERION"]:
+        with pytest.raises(IntentContractError, match="UNKNOWN_CRITERION"):
+            contracts.validate(feedback["metadata"], feedback["payload"])
+        return
+    feedback_ref = publish_variant(contracts, feedback, 200)
+    proposal = entry(fixture, "followup")
+    proposal["payload"].update(feedback=feedback_ref, response={"kind": "CLARIFICATION",
+        "criterionIds": ["AC-ABSENT"], "questions": ["Which verification is required?"]})
+    proposal_ref = publish_variant(contracts, proposal, 201)
+    assert contracts.read(proposal_ref)["feedback"] == feedback_ref
+    # Valid feedback for one intent cannot authorize a response for its amendment.
+    intent = entry(fixture, "intent")
+    intent["payload"].update(parentIntent=fixture["references"]["intent"], amendmentReason="Clarify interpretation.")
+    intent["payload"]["criteria"][0]["interpretation"] = "Amended interpretation."
+    amended_ref = publish_variant(contracts, intent, 202)
+    proposal["payload"]["intent"] = amended_ref
+    with pytest.raises(IntentContractError, match="INTENT_BINDING_MISMATCH"):
+        contracts.validate(proposal["metadata"], proposal["payload"])
+
+
+def test_full_hundred_attempt_lineage_can_be_published_and_read():
+    fixture, store, original = setup()
+    limits = dict(original.authority.followup_limits, context=100, total=100)
+    contracts = IntentContracts(store, replace(original.authority, followup_limits=limits))
+    parent = None
+    for attempt in range(1, 101):
+        item = entry(fixture, "followup")
+        item["metadata"]["id"] = f"generatedartifact-{1000 + attempt:012x}"
+        item["payload"].update(limits=limits, feedback=None, attempt=attempt, parentProposal=parent)
+        # Seed immutable history; the public API validates the entire lineage on
+        # the final publication and again when it is read.
+        metadata = (contracts if attempt == 100 else store).publish(item["metadata"], item["payload"])
+        parent = reference(metadata, item["payload"])
+    assert contracts.read(parent)["attempt"] == 100
+    wrong_type = dict(parent, contractType="INTENT_CONTRACT")
+    with pytest.raises(IntentContractError, match="REFERENCE_TYPE_MISMATCH"):
+        contracts.read(wrong_type)
+
+
+def test_uncached_reference_descent_still_has_a_depth_limit():
+    fixture, store, contracts = setup()
+    parent = fixture["references"]["intent"]
+    for number in range(100):
+        item = entry(fixture, "intent")
+        item["metadata"]["id"] = f"generatedartifact-{1000 + number:012x}"
+        item["payload"].update(parentIntent=parent, amendmentReason="Clarify interpretation.")
+        metadata = store.publish(item["metadata"], item["payload"])
+        parent = reference(metadata, item["payload"])
+    with pytest.raises(IntentContractError, match="EVIDENCE_LIMIT_EXCEEDED"):
+        contracts.read(parent)
+
+
+@pytest.mark.parametrize("provenance_revision", [None, "a" * 40, "b" * 40])
+def test_raw_verification_revision_provenance_cannot_conflict(provenance_revision):
+    fixture, store, contracts = setup()
+    report = entry(fixture, "raw-report")
+    report["metadata"]["id"] = "generatedartifact-abcdef123456"
+    if provenance_revision is None:
+        report["metadata"]["provenance"].pop("repositoryRevision")
+    else:
+        report["metadata"]["provenance"]["repositoryRevision"] = provenance_revision
+    raw_metadata = store.publish(report["metadata"], report["payload"])
+    evidence = entry(fixture, "verification")
+    evidence["metadata"]["id"] = "generatedartifact-abcdef123457"
+    evidence["payload"]["evidence"] = [{"artifactId": raw_metadata["id"], "contentDigest": raw_metadata["contentAddress"]}]
+    if provenance_revision == "b" * 40:
+        with pytest.raises(IntentContractError, match="REVISION_MISMATCH"):
+            contracts.publish(evidence["metadata"], evidence["payload"])
+        metadata = store.publish(evidence["metadata"], evidence["payload"])
+        with pytest.raises(IntentContractError, match="REVISION_MISMATCH"):
+            contracts.read(reference(metadata, evidence["payload"]))
+    else:
+        ref = publish_variant(contracts, evidence, 200)
+        assert contracts.read(ref)["outcome"] == "PASS"

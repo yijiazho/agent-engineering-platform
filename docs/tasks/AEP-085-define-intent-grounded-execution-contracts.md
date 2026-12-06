@@ -86,10 +86,19 @@ Validation commands:
 git diff --check
 ```
 
-Validation on CPython 3.12.1: the full suite passed (1,734 passed, 4 skipped);
-the final focused contract set passed (63 tests), and the related regression
-set passed (165 tests). Documentation links and `git diff --check` passed.
+Validation on CPython 3.12.1 after PR review fixes: the full suite passed
+(1,773 passed, 4 skipped), and the focused contract set passed (80 tests).
+Documentation links, README and all 94 task statuses/counts, and
+`git diff --check` passed.
 No validation-image inputs changed, so the Docker image gate is not required.
+
+PR #147 review regressions cover multiple operation classes in one file with
+consistent full-file digests and per-operation scope checks; FAIL aggregation
+that retains passing/unknown evidence but requires an applicable contradiction;
+verification-subject feedback and follow-ups bound through the candidate's
+intent; readable 100-attempt history with uncached depth limits intact; and raw
+report provenance revision conflicts while preserving optional legacy fields.
+README Current Status now agrees with the completed task and execution plan.
 
 Production handler switching, new graph/verifier behavior, live pilots and
 Resource promotion remain assigned to AEP-086 through AEP-094.

@@ -48,6 +48,8 @@ against the artifact store and controller-owned `ContractAuthority`:
 * IDs, content digests, exact payload versions, producing execution and revision
   must agree, including dependencies reached through a reference.
   A read is limited to 100 active reference levels and 4,096 distinct artifacts.
+  Already validated references reuse the cache without consuming another descent
+  level; a complete 100-proposal attempt lineage remains readable at its limit.
 * Reference roles cannot be interchanged: a plan or context is not a grant.
 * Every criterion must remain in plan and result coverage. An assertion may cover
   several criteria; a criterion may require several assertions. No insertion map,
@@ -59,13 +61,22 @@ against the artifact store and controller-owned `ContractAuthority`:
   operation restrictions. Absent targets permit CREATE only. Whole-file rewrite
   or deletion requires an explicit FILE unit; a document section is insufficient.
 * Candidate declarations must cite matching grant paths, preimages and operations,
-  with declared spans inside granted units. These checks do not independently
-  derive a diff or prove actual preservation; AEP-089 implements that boundary.
+  with declared spans inside granted units. Several change records may address
+  one file, including different operation classes in separately granted regions.
+  All records for that path must agree on the complete file preimage and final
+  postimage digests, and every operation must match a permitted unit and span.
+  These checks do not independently derive a diff or prove actual preservation;
+  AEP-089 implements that boundary.
 * Supported verifier name/version pairs come from the controller, with none
   enabled by default. Non-UNKNOWN verification must cite an enabled verifier.
-  Raw evidence is checked for content integrity, ownership and revision.
+  Raw evidence is checked for content integrity, ownership and revision. An
+  explicitly recorded provenance revision must agree with the top-level revision;
+  legacy raw reports without that optional provenance field remain supported.
 * PASS requires passing candidate-bound evidence covering every assertion for
-  that criterion. FAIL requires contradicting evidence for an applicable assertion.
+  that criterion. FAIL requires contradicting evidence for an applicable assertion,
+  even when other cited assertions have PASS or UNKNOWN evidence. An unrelated
+  failed assertion cannot establish this criterion's failure. Mixed evidence
+  remains retained and does not weaken the requirements for a PASS result.
   Ambiguous criteria remain UNKNOWN. Missing/unsupported evidence cannot become
   PASS; neither passing builds nor model summaries substitute for other assertions.
 * Mandatory FAIL/UNKNOWN or unresolved ambiguity prevents CONTINUE routing.
@@ -99,6 +110,11 @@ Attempt numbers advance through immutable parent proposals; the aggregate and
 per-kind counts cannot reset in that lineage. POLICY_DENIED,
 INVALID_CONFIGURATION and ATTEMPTS_EXHAUSTED feedback routes to STOP, never an
 automatic correction. Provider failures remain a distinct category.
+
+Feedback and follow-up validation resolve an exact subject's original intent,
+including verification evidence through its candidate and feedback through its
+own subject. Criterion IDs must belong to that intent. Omitting criterion IDs
+does not permit attaching a follow-up for a different intent or amendment.
 
 These schemas do not schedule work, reserve budgets, or arbitrate competing
 proposal branches. AEP-091 must instantiate a finite acyclic Task frontier,

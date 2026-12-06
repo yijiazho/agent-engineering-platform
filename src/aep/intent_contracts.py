@@ -122,8 +122,6 @@ class IntentContracts:
         self._validate(metadata, payload, {}, set())
 
     def _load(self, reference, seen, active):
-        if len(active) >= 100 or len(seen) >= 4096:
-            raise IntentContractError("EVIDENCE_LIMIT_EXCEEDED")
         metadata = self.store.get(reference["artifactId"])
         if metadata is None or metadata["contentAddress"] != reference["contentDigest"]:
             raise IntentContractError("STALE_ARTIFACT_BINDING")
@@ -133,6 +131,8 @@ class IntentContracts:
         if artifact_id in seen:
             payload = seen[artifact_id]
         else:
+            if len(active) >= 100 or len(seen) >= 4096:
+                raise IntentContractError("EVIDENCE_LIMIT_EXCEEDED")
             raw = self.store.get_content(artifact_id)
             if content_digest(raw) != reference["contentDigest"]:
                 raise IntentContractError("STALE_ARTIFACT_BINDING")
@@ -254,8 +254,12 @@ class IntentContracts:
         elif kind == "CANDIDATE_CHANGE":
             if loaded["grant"]["plan"] != p["plan"]:
                 raise IntentContractError("PLAN_BINDING_MISMATCH")
-            _index(p["changes"], "path")
+            file_identities = {}
             for change in p["changes"]:
+                identity = (change["preimageDigest"], change["postimageDigest"])
+                if change["path"] in file_identities and file_identities[change["path"]] != identity:
+                    raise IntentContractError("CANDIDATE_FILE_IDENTITY_MISMATCH")
+                file_identities[change["path"]] = identity
                 for span in change["spans"]:
                     _span(span)
                 if (change["preimageDigest"] is None) != (change["operation"] == "CREATE"):
@@ -286,14 +290,11 @@ class IntentContracts:
         elif kind == "REQUIREMENT_RESULTS":
             self._results(p, loaded, seen, active)
         elif kind == "EXECUTION_FEEDBACK":
-            subject = self._load(p["subject"], seen, active)
+            intent_ref = self._subject_intent(p["subject"], seen, active)
             if p["reason"] in {"POLICY_DENIED", "INVALID_CONFIGURATION", "ATTEMPTS_EXHAUSTED"} and p["routing"] != "STOP":
                 raise IntentContractError("INVALID_FEEDBACK_ROUTING")
             if p["criterionIds"]:
-                intent_ref = subject.get("intent")
-                original = subject if subject["contractType"] == "INTENT_CONTRACT" else self._load(intent_ref, seen, active) if intent_ref else None
-                if original is None:
-                    raise IntentContractError("UNKNOWN_CRITERION")
+                original = self._load(intent_ref, seen, active)
                 _subset(p["criterionIds"], _index(original["criteria"], "id"), "UNKNOWN_CRITERION")
         elif kind == "FOLLOWUP_PROPOSAL":
             self._followup(p, loaded, seen, active)
@@ -326,7 +327,9 @@ class IntentContracts:
             raise IntentContractError("STALE_ARTIFACT_BINDING")
         if metadata["provenance"].get("workflowExecutionId") != self.authority.workflow_execution_id:
             raise IntentContractError("CROSS_EXECUTION_EVIDENCE")
-        if metadata["repositoryRevision"] != self.authority.repository_revision:
+        revision = metadata["repositoryRevision"]
+        if (revision != self.authority.repository_revision or
+                metadata["provenance"].get("repositoryRevision", revision) != revision):
             raise IntentContractError("REVISION_MISMATCH")
         if content_digest(self.store.get_content(reference["artifactId"])) != reference["contentDigest"]:
             raise IntentContractError("STALE_ARTIFACT_BINDING")
@@ -346,6 +349,7 @@ class IntentContracts:
             if set(result["assertionIds"]) != expected:
                 raise IntentContractError("ASSERTION_COVERAGE_MISMATCH")
             covered = set()
+            contradicted = set()
             for reference in result["evidence"]:
                 if reference["contractType"] != "VERIFICATION_EVIDENCE":
                     raise IntentContractError("REFERENCE_TYPE_MISMATCH")
@@ -359,12 +363,12 @@ class IntentContracts:
                         raise IntentContractError("VERIFIER_BINDING_MISMATCH")
                 if result["status"] == "PASS" and evidence["outcome"] != "PASS":
                     raise IntentContractError("UNPROVEN_PASS")
-                if result["status"] == "FAIL" and evidence["outcome"] != "FAIL":
-                    raise IntentContractError("UNPROVEN_FAIL")
                 covered.update(evidence["assertionIds"])
+                if evidence["outcome"] == "FAIL":
+                    contradicted.update(evidence["assertionIds"])
             if result["status"] == "PASS" and not expected.issubset(covered):
                 raise IntentContractError("UNPROVEN_PASS")
-            if result["status"] == "FAIL" and not expected.intersection(covered):
+            if result["status"] == "FAIL" and not expected.intersection(contradicted):
                 raise IntentContractError("UNPROVEN_FAIL")
         uncertain = any(c["ambiguities"] for c in criteria.values())
         blocking = any(criteria[key]["mandatory"] and value["status"] != "PASS" for key, value in results.items())
@@ -390,8 +394,7 @@ class IntentContracts:
             raise IntentContractError("ATTEMPTS_EXHAUSTED")
         feedback = loaded.get("feedback")
         if feedback is not None:
-            subject = self._load(feedback["subject"], seen, active)
-            subject_intent = feedback["subject"] if subject["contractType"] == "INTENT_CONTRACT" else subject.get("intent")
+            subject_intent = self._subject_intent(feedback["subject"], seen, active)
             if subject_intent != p["intent"]:
                 raise IntentContractError("INTENT_BINDING_MISMATCH")
             if feedback["routing"] == "STOP":
@@ -407,6 +410,18 @@ class IntentContracts:
             if context["contractType"] != "GROUNDED_CONTEXT" or context["intent"] != p["intent"]:
                 raise IntentContractError("CONTEXT_BINDING_MISMATCH")
             _subset(response["targetIds"], _index(context["targets"], "id"), "UNKNOWN_GROUNDING")
+
+    def _subject_intent(self, reference, seen, active):
+        """Resolve every supported feedback subject through exact typed bindings."""
+        for _ in range(100):
+            subject = self._load(reference, seen, active)
+            kind = subject["contractType"]
+            if kind == "INTENT_CONTRACT":
+                return reference
+            if "intent" in subject:
+                return subject["intent"]
+            reference = subject["candidate"] if kind == "VERIFICATION_EVIDENCE" else subject["subject"]
+        raise IntentContractError("EVIDENCE_LIMIT_EXCEEDED")
 
     def _decision(self, p, loaded):
         if (loaded["candidate"]["grant"] != p["grant"] or loaded["results"]["candidate"] != p["candidate"]):
