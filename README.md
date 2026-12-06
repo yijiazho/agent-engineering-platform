@@ -593,11 +593,10 @@ from `AEP_OPENROUTER_API_KEY_FILE`, and `AEP_OPENROUTER_API_URL` defaults to
 `https://openrouter.ai/api/v1`. Live composition requires credentials only for
 referenced providers and can dispatch both providers in one workflow. See the
 [OpenRouter operator guide](docs/operations/openrouter-model-provider.md) for
-request parameters, cost fidelity, failure mapping, and the optional self-hosting
-Compose overlay. The production Agents use explicit OpenRouter selection policies
-and workflow/task budgets. Run that bundle with the OpenRouter overlay and
-`AEP_OPENROUTER_API_KEY_FILE`; the base Compose profile still mounts its legacy
-OpenAI secret. The unused static OpenAI Model remains available.
+request parameters, cost fidelity, failure mapping, and self-hosting configuration.
+The production Agents use explicit OpenRouter selection policies and workflow/task
+budgets. The single self-hosting `compose.yaml` mounts the required OpenRouter
+secret using `AEP_OPENROUTER_API_KEY_FILE` and retains the OpenAI secret. The unused static OpenAI Model remains available.
 
 On self-hosting host bind mounts, Resource checkout verification uses the host
 checkout's configured line-ending normalization and read-only, lock-free Git

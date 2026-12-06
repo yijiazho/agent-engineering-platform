@@ -261,3 +261,32 @@ def _local_definition_target(reference: Any) -> str | None:
         return None
     decoded = encoded.replace("~1", "/").replace("~0", "~")
     return decoded
+
+
+_SCHEMA_MAP_KEYWORDS = frozenset({"$defs", "definitions", "dependentSchemas", "patternProperties", "properties"})
+
+
+def project_openai_strict_schema(value: Any) -> Any:
+    """Project an AEP schema to the provider-supported structural subset.
+
+    The coordinator still validates the returned value against the complete,
+    immutable ResolvedAgent schema. Removing unsupported generation hints here
+    never weakens AEP's publication contract.
+    """
+
+    if isinstance(value, Mapping):
+        projected: dict[str, Any] = {}
+        for key, item in value.items():
+            if key in OPENAI_RESPONSES_GPT5_AEP_ONLY_KEYWORDS:
+                continue
+            if key in _SCHEMA_MAP_KEYWORDS and isinstance(item, Mapping):
+                projected[str(key)] = {
+                    str(name): project_openai_strict_schema(schema)
+                    for name, schema in item.items()
+                }
+            else:
+                projected[str(key)] = project_openai_strict_schema(item)
+        return projected
+    if isinstance(value, (list, tuple)):
+        return [project_openai_strict_schema(item) for item in value]
+    return value

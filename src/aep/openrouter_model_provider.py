@@ -23,7 +23,7 @@ from aep.model_provider_runtime import (
     _safe_rate_limit_evidence,
 )
 from aep.model_selection import complete_pricing
-from aep.provider_schema import StrictProviderSchemaError, validate_openai_strict_schema
+from aep.provider_schema import StrictProviderSchemaError, project_openai_strict_schema, validate_openai_strict_schema
 
 
 DEFAULT_API_URL = "https://openrouter.ai/api/v1"
@@ -106,7 +106,7 @@ class OpenRouterModelAdapter(BoundedResponsesAdapter):
                 "model": config.model, "instructions": instructions,
                 "input": json.dumps(provider_input, sort_keys=True, separators=(",", ":"), allow_nan=False),
                 "text": {"format": {"type": "json_schema", "name": "aep_structured_output",
-                                    "strict": True, "schema": schema}},
+                                    "strict": True, "schema": project_openai_strict_schema(schema)}},
                 "provider": {"only": [config.provider_routing["endpoint"]],
                              "allow_fallbacks": False, "require_parameters": True},
                 "stream": False, **dict(config.parameters),

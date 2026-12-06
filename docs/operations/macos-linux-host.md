@@ -122,7 +122,7 @@ chmod 600 deploy/self-hosting/secrets/*
 
 Follow [GitHub App Provider Operations](github-app.md) for App permissions and
 [OpenRouter Model Provider Operations](openrouter-model-provider.md) for the
-production policy credentials and required Compose overlay. The base profile
+production policy credentials in the single Compose configuration. The profile
 also retains its legacy OpenAI secret mount. Do not commit secret values.
 The webhook secret is mounted only into
 Event Controller, the App key only into Workflow Runtime and Tool Runtime, and
@@ -164,13 +164,13 @@ The local pytest suite is not a substitute for the published-image gate.
 
 ```sh
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml config --quiet
+  -f deploy/self-hosting/compose.yaml config --quiet
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml pull
+  -f deploy/self-hosting/compose.yaml pull
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml up -d
+  -f deploy/self-hosting/compose.yaml up -d
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml ps
+  -f deploy/self-hosting/compose.yaml ps
 ```
 
 Verify one repository and Workspace identity:
@@ -193,16 +193,16 @@ Provider readiness:
 
 ```sh
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml exec -T workflow-runtime \
+  -f deploy/self-hosting/compose.yaml exec -T workflow-runtime \
   python -c "import json,os; from aep.github_app_provider import github_app_provider_from_environment; print(json.dumps(github_app_provider_from_environment(os.environ).readiness(),sort_keys=True))"
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml exec -T workflow-runtime \
+  -f deploy/self-hosting/compose.yaml exec -T workflow-runtime \
   /usr/local/bin/python -m aep.github_app_provider askpass-readiness
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml exec -T workflow-runtime \
+  -f deploy/self-hosting/compose.yaml exec -T workflow-runtime \
   python -c "import json,os; from aep.openai_model_provider import openai_model_adapter_from_environment; print(json.dumps(openai_model_adapter_from_environment('openai',environ=os.environ).readiness(),sort_keys=True))"
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml exec -T workflow-runtime \
+  -f deploy/self-hosting/compose.yaml exec -T workflow-runtime \
   docker version --format '{{.Server.Version}}'
 ```
 
@@ -270,7 +270,7 @@ raw request bodies:
 
 ```sh
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml exec -T event-controller \
+  -f deploy/self-hosting/compose.yaml exec -T event-controller \
   python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print({'events':c.execute('select count(*) from github_webhook_events').fetchone()[0],'outbox':c.execute('select status,count(*) from reconciliation_outbox group by status').fetchall(),'failures':c.execute('select count(*) from reconciliation_failures').fetchone()[0]})"
 ```
 
@@ -289,11 +289,11 @@ simple offline copy is:
 
 ```sh
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml down
+  -f deploy/self-hosting/compose.yaml down
 tar -czf "$HOME/aep-backup-$(date +%Y%m%dT%H%M%S).tgz" \
   -C "$(dirname "$AEP_STATE_DIRECTORY")" "$(basename "$AEP_STATE_DIRECTORY")"
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml up -d
+  -f deploy/self-hosting/compose.yaml up -d
 ```
 
 Rotate the GitHub App private key or Model provider key by atomically replacing the
@@ -305,7 +305,7 @@ Stop and remove the stack without deleting recoverable state:
 
 ```sh
 docker compose --env-file deploy/self-hosting/.env \
-  -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml down
+  -f deploy/self-hosting/compose.yaml down
 ```
 
 Add `--volumes` only when intentionally discarding the local Compose volume.
@@ -330,5 +330,5 @@ after preserving required evidence.
 * [Self-hosting dogfood runbook](self-hosting-dogfood.md)
 * [GitHub App provider operations](github-app.md)
 * [OpenAI model provider operations](openai-model-provider.md)
-* [OpenRouter model provider operations and repository-policy overlay](openrouter-model-provider.md)
+* [OpenRouter model provider operations and repository-policy credentials](openrouter-model-provider.md)
 * [Validation image runbook](../../deploy/validation/README.md)

@@ -76,7 +76,9 @@ services:
       <<: *aep-environment
       AEP_SERVICE_NAME: workflow-runtime
       AEP_SERVICE_PORT: "8083"
-    secrets: [github_app_private_key, openai_api_key]
+      AEP_OPENROUTER_API_KEY_FILE: /run/secrets/openrouter_api_key
+      AEP_OPENROUTER_API_URL: ${AEP_OPENROUTER_API_URL:-https://openrouter.ai/api/v1}
+    secrets: [github_app_private_key, openai_api_key, openrouter_api_key]
     volumes:
       - ${AEP_RESOURCE_CHECKOUT:?set AEP_RESOURCE_CHECKOUT}:/srv/aep/resources:ro
       - ${AEP_STATE_DIRECTORY:?set AEP_STATE_DIRECTORY}:/var/lib/aep
@@ -92,7 +94,9 @@ services:
       <<: *aep-environment
       AEP_SERVICE_NAME: agent-resolver
       AEP_SERVICE_PORT: "8084"
-    secrets: [openai_api_key]
+      AEP_OPENROUTER_API_KEY_FILE: /run/secrets/openrouter_api_key
+      AEP_OPENROUTER_API_URL: ${AEP_OPENROUTER_API_URL:-https://openrouter.ai/api/v1}
+    secrets: [openai_api_key, openrouter_api_key]
     ports: ["127.0.0.1:8084:8084"]
     healthcheck:
       <<: *aep-healthcheck
@@ -143,3 +147,5 @@ secrets:
     file: ${AEP_GITHUB_APP_PRIVATE_KEY_FILE:?set AEP_GITHUB_APP_PRIVATE_KEY_FILE}
   openai_api_key:
     file: ${AEP_OPENAI_API_KEY_FILE:?set AEP_OPENAI_API_KEY_FILE}
+  openrouter_api_key:
+    file: ${AEP_OPENROUTER_API_KEY_FILE:?set AEP_OPENROUTER_API_KEY_FILE}
