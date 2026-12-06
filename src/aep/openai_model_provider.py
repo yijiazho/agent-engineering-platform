@@ -18,15 +18,13 @@ from aep.model_provider_runtime import (
     _request_id, _safe_provider_id, _provider_input,
 )
 from aep.provider_schema import (
-    OPENAI_RESPONSES_GPT5_AEP_ONLY_KEYWORDS, StrictProviderSchemaError,
+    StrictProviderSchemaError, project_openai_strict_schema as _provider_schema,
     validate_openai_strict_schema,
 )
 
 _DEFAULT_API_URL = "https://api.openai.com/v1"
 _ALLOWED_PARAMETERS = frozenset({"temperature", "top_p"})
 _PROVIDER_MODEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
-_UNSUPPORTED_SCHEMA_KEYWORDS = OPENAI_RESPONSES_GPT5_AEP_ONLY_KEYWORDS
-_SCHEMA_MAP_KEYWORDS = frozenset({"$defs", "definitions", "dependentSchemas", "patternProperties", "properties"})
 
 @dataclass(frozen=True)
 class OpenAIProviderConfig:
@@ -536,29 +534,3 @@ def _safe_schema_parameter(value: Any) -> str | None:
     if redact_next:
         return None
     return ".".join((prefix, *rendered))
-
-
-def _provider_schema(value: Any) -> Any:
-    """Project an AEP schema to the provider-supported structural subset.
-
-    The coordinator still validates the returned value against the complete,
-    immutable ResolvedAgent schema. Removing unsupported generation hints here
-    never weakens AEP's publication contract.
-    """
-
-    if isinstance(value, Mapping):
-        projected: dict[str, Any] = {}
-        for key, item in value.items():
-            if key in _UNSUPPORTED_SCHEMA_KEYWORDS:
-                continue
-            if key in _SCHEMA_MAP_KEYWORDS and isinstance(item, Mapping):
-                projected[str(key)] = {
-                    str(name): _provider_schema(schema)
-                    for name, schema in item.items()
-                }
-            else:
-                projected[str(key)] = _provider_schema(item)
-        return projected
-    if isinstance(value, (list, tuple)):
-        return [_provider_schema(item) for item in value]
-    return value

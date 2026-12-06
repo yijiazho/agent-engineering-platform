@@ -63,8 +63,8 @@ normalization while still rejecting content changes and untracked files.
 macOS and Linux checkouts normally use the default `false`. If the host reports
 a clean checkout but container startup reports a dirty checkout, check this
 setting in the active `.env` first. Recreate services with `docker compose ... up
--d` after changing it; `restart` retains the old container environment. Use the
-OpenRouter overlay when starting the current selection-policy bundle, and verify
+-d` after changing it; `restart` retains the old container environment. The single
+self-hosting `compose.yaml` includes OpenRouter credentials; verify
 `AEP_OPENROUTER_API_KEY_FILE` points to an existing file (for example,
 `./secrets/openrouter-api-key.txt`, relative to the Compose directory).
 Verification also
@@ -85,13 +85,13 @@ Create four distinct non-empty files outside Git and reference them from
 `deploy/self-hosting/.env`:
 
 * a random webhook HMAC secret;
-* the GitHub App PEM private key; and
+* the GitHub App PEM private key;
 * the legacy base-profile OpenAI API key described by [OpenAI Model Provider Operations](openai-model-provider.md); and
 * the OpenRouter API key used by the repository Agent policies.
 
 The production bundle uses per-Agent OpenRouter policies and shared execution
-budgets. Include `compose.openrouter.yaml` with the base Compose profile; it
-mounts the required OpenRouter credential. The base profile retains its legacy
+budgets. The single `compose.yaml` mounts the required OpenRouter credential
+and retains its legacy
 OpenAI secret mount for static custom Resources. See
 [OpenRouter Model Provider Operations](openrouter-model-provider.md) for the
 single-endpoint routing contract and configuration. Existing pilot gates still
@@ -191,7 +191,7 @@ if ($statePath.StartsWith($resourcePath + '\', [StringComparison]::OrdinalIgnore
 
 docker manifest inspect "$imageRepository@sha256:$imageDigest" | Out-Null
 python deploy/validation/verify.py published
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml config --quiet
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml config --quiet
 ```
 
 Verify secret presence without reading their values. Relative secret paths are
@@ -269,11 +269,11 @@ publication when the service Dockerfile or askpass executable contract changes.
 the explicit durable state directory:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml down
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml pull
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml up -d --force-recreate
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml down
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml pull
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml up -d --force-recreate
 Start-Sleep -Seconds 30
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
 docker inspect self-hosting-event-controller-1 self-hosting-resource-controller-1 self-hosting-workflow-runtime-1 self-hosting-agent-resolver-1 self-hosting-context-builder-1 self-hosting-tool-runtime-1 self-hosting-evaluation-engine-1 --format '{{.Name}} restarts={{.RestartCount}} status={{.State.Status}} health={{.State.Health.Status}}'
 ```
 
@@ -341,10 +341,10 @@ host-mounted Docker socket. The image build verifies that the client binary is
 available before publication.
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime python -c "import json,os; from aep.github_app_provider import github_app_provider_from_environment; print(json.dumps(github_app_provider_from_environment(os.environ).readiness(),sort_keys=True))"
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime /usr/local/bin/python -m aep.github_app_provider askpass-readiness
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime python -c "import json,os; from aep.openrouter_model_provider import openrouter_model_adapter_from_environment; print(json.dumps(openrouter_model_adapter_from_environment(environ=os.environ).readiness(),sort_keys=True))"
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime docker version --format '{{.Server.Version}}'
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime python -c "import json,os; from aep.github_app_provider import github_app_provider_from_environment; print(json.dumps(github_app_provider_from_environment(os.environ).readiness(),sort_keys=True))"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime /usr/local/bin/python -m aep.github_app_provider askpass-readiness
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime python -c "import json,os; from aep.openrouter_model_provider import openrouter_model_adapter_from_environment; print(json.dumps(openrouter_model_adapter_from_environment(environ=os.environ).readiness(),sort_keys=True))"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime docker version --format '{{.Server.Version}}'
 ```
 
 Pass only if GitHub reports `READY` for the configured repository, App,
@@ -387,11 +387,11 @@ Workflow. Instead, stop the main stack and start only Event Controller under a
 separate Compose project and isolated state directory:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml down
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml down
 $env:AEP_STATE_DIRECTORY = 'C:/aep/state/agent-engineering-platform-ingress-test'
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml up -d event-controller
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml up -d event-controller
 Start-Sleep -Seconds 20
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
 ```
 
 Run the signed fixture procedure in **Validate Authentication, Replay, And
@@ -441,7 +441,7 @@ delivery ID, and require `422 repository_mismatch` or `422 unsupported_action`.
 Inspect only outbox metadata, never `event_json` or `request_json`:
 
 ```powershell
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print({'events':c.execute('select count(*) from github_webhook_events').fetchone()[0],'outbox':c.execute('select status,count(*) from reconciliation_outbox group by status').fetchall(),'failures':c.execute('select count(*) from reconciliation_failures').fetchone()[0]})"
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print({'events':c.execute('select count(*) from github_webhook_events').fetchone()[0],'outbox':c.execute('select status,count(*) from reconciliation_outbox group by status').fetchall(),'failures':c.execute('select count(*) from reconciliation_failures').fetchone()[0]})"
 ```
 
 Pass only if the isolated database contains exactly one Event and one `PENDING`
@@ -450,9 +450,9 @@ Stop the isolated project, preserve its state as test evidence, clear the
 process-level override, and restart the real stack:
 
 ```powershell
-docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml down
+docker compose -p aep-ingress-test --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml down
 Remove-Item Env:AEP_STATE_DIRECTORY
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml up -d
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml up -d
 ```
 
 ### MTP-07: Emergency Disable
@@ -461,9 +461,9 @@ Count live admission rows before the test, create the exact durable marker, and
 restart Event Controller:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select count(*) from reconciliation_outbox').fetchone()[0])"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select count(*) from reconciliation_outbox').fetchone()[0])"
 Set-Content -NoNewline C:\aep\state\agent-engineering-platform\control\EMERGENCY_DISABLE 'manual preflight'
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml restart event-controller
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml restart event-controller
 Start-Sleep -Seconds 20
 curl.exe --silent --show-error --output NUL --write-out "%{http_code}`n" -X POST -H "Content-Type: application/json" -H "X-GitHub-Event: issues" -H "X-GitHub-Delivery: aep-disabled-preflight" --data-binary "{}" http://127.0.0.1:8081/v1/webhooks/github
 ```
@@ -476,7 +476,7 @@ restart Event Controller, and require `ready` health:
 $disableMarker = 'C:\aep\state\agent-engineering-platform\control\EMERGENCY_DISABLE'
 if ((Resolve-Path $disableMarker).Path -ne $disableMarker) { throw 'unexpected disable marker target' }
 Remove-Item -LiteralPath $disableMarker
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml restart event-controller
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml restart event-controller
 Start-Sleep -Seconds 20
 Invoke-RestMethod http://127.0.0.1:8081/healthz
 ```
@@ -517,8 +517,8 @@ the delivery ID shown in the GitHub App delivery UI.
 Observe the GitHub delivery and local ingress:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml logs --since 10m --no-color event-controller workflow-runtime
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select event_id,status from reconciliation_outbox order by rowid desc limit 5').fetchall()); print(c.execute('select event_id,failure_class,message from reconciliation_failures order by failed_at desc limit 5').fetchall())"
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml logs --since 10m --no-color event-controller workflow-runtime
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T event-controller python -c "import sqlite3; c=sqlite3.connect('/var/lib/aep/shared/github-webhook.sqlite3'); print(c.execute('select event_id,status from reconciliation_outbox order by rowid desc limit 5').fetchall()); print(c.execute('select event_id,failure_class,message from reconciliation_failures order by failed_at desc limit 5').fetchall())"
 ```
 
 Require GitHub HTTP `202`, one new Event/outbox identity, and no terminal
@@ -555,7 +555,7 @@ print({'contexts': [(value.get('taskRef', {}).get('name'), value.get('tokenBudge
 print({'pullRequests': [(value.get('pullRequestNumber'), value.get('pullRequestUrl'), value.get('headRevision')) for value in prs]})
 print({'policyDecisions': [{'id': value.get('id'), 'gate': value.get('gate'), 'action': value.get('action'), 'decision': value.get('decision'), 'reason': value.get('reason'), 'policyRefs': value.get('policyRefs'), 'repositoryRevision': value.get('repositoryRevision'), 'matchedRules': value.get('matchedRules'), 'evaluatedRule': value.get('evaluatedRule'), 'evidence': value.get('evidence'), 'generatedArtifactIds': value.get('generatedArtifactIds'), 'evaluationResultIds': value.get('evaluationResultIds')} for value in policies]})
 '@
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml exec -T workflow-runtime python -c $runtimeAudit
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml exec -T workflow-runtime python -c $runtimeAudit
 ```
 
 Require one `SUCCEEDED` WorkflowExecution at `$baseSha` and exactly six
@@ -656,9 +656,9 @@ Record the Event, WorkflowExecution, branch, PR, and restart counts. Restart the
 stack without deleting state:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml restart
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml restart
 Start-Sleep -Seconds 30
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
 docker inspect self-hosting-event-controller-1 self-hosting-resource-controller-1 self-hosting-workflow-runtime-1 self-hosting-agent-resolver-1 self-hosting-context-builder-1 self-hosting-tool-runtime-1 self-hosting-evaluation-engine-1 --format '{{.Name}} restarts={{.RestartCount}} status={{.State.Status}} health={{.State.Health.Status}}'
 ```
 
@@ -674,7 +674,7 @@ Review container health, safe runtime metadata, content-addressed directories,
 and checkout ownership:
 
 ```powershell
-docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml -f .\deploy\self-hosting\compose.openrouter.yaml ps
+docker compose --env-file .\deploy\self-hosting\.env -f .\deploy\self-hosting\compose.yaml ps
 Get-ChildItem C:\aep\state\agent-engineering-platform\runtime
 Get-ChildItem C:\aep\state\agent-engineering-platform\artifacts\objects
 Get-ChildItem C:\aep\state\agent-engineering-platform\docker-logs
@@ -697,10 +697,10 @@ Validate the rendered configuration before starting, then require all seven
 containers to become healthy:
 
 ```powershell
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml config --quiet
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml pull
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml up -d
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml ps
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml config --quiet
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml pull
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml up -d
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml ps
 Invoke-RestMethod http://127.0.0.1:8081/healthz
 Invoke-RestMethod http://127.0.0.1:8082/v1/resources
 ```
@@ -854,8 +854,8 @@ each transition warning as the next diagnostic boundary while an outbox row
 remains pending.
 
 ```powershell
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml ps
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml logs --since 30m
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml ps
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml logs --since 30m
 Get-ChildItem C:\aep\state\agent-engineering-platform\execution-worktrees
 ```
 
@@ -911,7 +911,7 @@ Create the durable marker first whenever publication safety is uncertain:
 
 ```powershell
 Set-Content C:\aep\state\agent-engineering-platform\control\EMERGENCY_DISABLE "disabled by operator"
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml restart
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml restart
 ```
 
 The Event Controller then rejects new deliveries, health reports `disabled`,

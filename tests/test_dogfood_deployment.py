@@ -150,7 +150,19 @@ def test_self_hosting_compose_is_pinned_read_only_durable_and_least_privilege() 
     assert "AEP_DOCKER_SOCKET=/var/run/docker.sock" in environment_example
     assert "//./pipe/docker_engine" not in environment_example
     assert compose.count("github_webhook_secret]") == 1
-    assert compose.count("openai_api_key]") == 2
+    import yaml
+    config = yaml.safe_load(compose)
+    for name in ("workflow-runtime", "agent-resolver"):
+        service = config["services"][name]
+        assert "openai_api_key" in service["secrets"]
+        assert "openrouter_api_key" in service["secrets"]
+        assert service["environment"]["AEP_OPENROUTER_API_KEY_FILE"] == "/run/secrets/openrouter_api_key"
+        assert service["environment"]["AEP_OPENROUTER_API_URL"] == "${AEP_OPENROUTER_API_URL:-https://openrouter.ai/api/v1}"
+    for name, service in config["services"].items():
+        if name not in {"workflow-runtime", "agent-resolver"}:
+            assert "openrouter_api_key" not in service.get("secrets", [])
+    assert config["secrets"]["openrouter_api_key"]["file"] == "${AEP_OPENROUTER_API_KEY_FILE:?set AEP_OPENROUTER_API_KEY_FILE}"
+    assert not (ROOT / "deploy/self-hosting/compose.openrouter.yaml").exists()
     assert compose.count("github_app_private_key") >= 3
     for service in (
         "event-controller",

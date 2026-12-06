@@ -571,3 +571,56 @@ def test_invalid_output_preserves_accounting_and_reconciles_monetary_budget(unkn
         assert budget.preflight(estimated_input_tokens=20, configured_output_token_limit=100,
             configured_provider_attempts=1, timestamp=TIMESTAMP) is not None
         budget.release()
+
+
+@pytest.mark.parametrize("agent_name", ["issue-analyzer", "planner", "code-generator", "pr-writer"])
+def test_production_agent_schema_is_projected_without_mutating_local_contract(agent_name):
+    root = Path(__file__).parents[1]
+    schema = json.loads((root / f".ai/agents/{agent_name}.yaml").read_text(encoding="utf-8"))["spec"]["outputSchema"]
+    original = deepcopy(schema)
+    req = replace(request(), input={**request().input, "outputSchema": schema})
+    model, _, _ = adapter([])
+    projected = json.loads(model._encode_request(req))["text"]["format"]["schema"]
+
+    def verify(source, target):
+        if isinstance(source, dict):
+            for keyword in ("uniqueItems", "minLength", "maxLength"):
+                assert keyword not in target
+            for key, item in source.items():
+                if key in ("uniqueItems", "minLength", "maxLength"):
+                    continue
+                if key in ("properties", "$defs"):
+                    assert target[key].keys() == item.keys()
+                    for name in item:
+                        verify(item[name], target[key][name])
+                else:
+                    verify(item, target[key])
+        elif isinstance(source, list):
+            assert len(source) == len(target)
+            for item, projected_item in zip(source, target):
+                verify(item, projected_item)
+        else:
+            assert source == target
+    verify(schema, projected)
+    assert schema == original
+
+
+@pytest.mark.parametrize("field,value", [("names", ["duplicate", "duplicate"]), ("label", "")])
+def test_projected_constraints_are_still_enforced_on_returned_output(field, value):
+    schema = {"type": "object", "properties": {
+        "names": {"type": "array", "items": {"type": "string"}, "uniqueItems": True},
+        "label": {"type": "string", "minLength": 1, "maxLength": 8}},
+        "required": ["names", "label"], "additionalProperties": False}
+    output = {"names": ["one"], "label": "valid", field: value}
+    result = document()
+    result["output"][0]["content"][0]["text"] = json.dumps(output)
+    model, transport, _ = adapter([response(document=result)])
+    req = replace(request(), input={**request().input, "outputSchema": schema})
+    with pytest.raises(ModelInvocationError) as error:
+        model.invoke(req)
+    assert error.value.code == "invalid_structured_output"
+    sent = json.loads(transport.requests[0]["body"])["text"]["format"]["schema"]
+    assert "uniqueItems" not in sent["properties"]["names"]
+    assert "minLength" not in sent["properties"]["label"]
+    assert "maxLength" not in sent["properties"]["label"]
+    assert req.input["outputSchema"] == schema

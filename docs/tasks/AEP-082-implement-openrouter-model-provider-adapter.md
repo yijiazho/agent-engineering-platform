@@ -122,12 +122,14 @@ registry is restored. Empty capability mappings normalize consistently on the
 static Model path.
 
 Credential-free tests cover request enforcement, identities, costs, failure
-mapping, retry/deadline bounds, quota isolation, two provider invocations in one
+mapping, production-Agent schema projection with full local validation,
+retry/deadline bounds, quota isolation, two provider invocations in one
 workflow, pair-claim reuse, deployment guards, and credential redaction. The
-sample Model and self-hosting overlay are documented in
+sample Model and self-hosting configuration are documented in
 [OpenRouter operations](../operations/openrouter-model-provider.md). Production
 `.ai/` Resources were unchanged by AEP-082; AEP-083 adds per-Agent production
-policies and makes that overlay required for the repository bundle. Existing curated KnowledgeBase source paths
+policies. The self-hosting Compose file now includes the required OpenRouter
+secret directly; no overlay is needed. Existing curated KnowledgeBase source paths
 cover the maintained README, architecture, task, schemas, source, and tests;
 no derived knowledge snapshot is hand-edited. No live OpenRouter call is claimed.
 

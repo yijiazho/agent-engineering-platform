@@ -158,18 +158,20 @@ configured request/token capacities, under a credential-scoped durable root.
 Normalized rate-limit counts, reset hints, and retry delays are persisted;
 arbitrary headers are not. Current coordination still requires one worker.
 
-## Self-Hosting Overlay
+## Self-Hosting Configuration
 
-The base self-hosting profile keeps its legacy OpenAI mount. The repository
-Agent policies require OpenRouter. Populate its settings in `.env`, mount the
-additional secret, and include the overlay alongside the base profile:
+The single self-hosting `compose.yaml` includes the OpenRouter secret required
+by the repository Agent policies and retains the OpenAI mount. Populate the
+settings in `.env`, including `AEP_OPENROUTER_API_KEY_FILE`, and use:
 
 ```sh
-docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml -f deploy/self-hosting/compose.openrouter.yaml config --quiet
+docker compose --env-file deploy/self-hosting/.env -f deploy/self-hosting/compose.yaml config --quiet
 ```
 
-The overlay adds the OpenRouter secret only to Workflow Runtime and Agent
-Resolver. Base OpenAI secret requirements remain for that combined profile.
+The Compose file mounts the OpenRouter secret only into Workflow Runtime and
+Agent Resolver. OpenAI secret requirements remain. Deployments previously started
+with an overlay should now use only `compose.yaml` and recreate containers with
+`up -d`; `restart` does not update environment variables or secret mounts.
 Provider selection changes only when reviewed, version-bumped Agent/Model
 Resources reference OpenRouter. Complete the existing
 [self-hosting gates](self-hosting-dogfood.md) before accepting live work.
@@ -210,3 +212,12 @@ Reviewed on 2026-11-28:
 * [Provider routing](https://openrouter.ai/docs/guides/routing/provider-selection)
 * [Structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs)
 * [Errors and debugging](https://openrouter.ai/docs/api_reference/errors-and-debugging)
+
+## Structured Output Schema Projection
+
+OpenAI and OpenRouter share one projection of the strict output schema.
+AEP-only constraints (`uniqueItems`, `minLength`, and `maxLength`) are removed
+from the provider request, including nested schemas. The immutable Agent schema
+is retained and the full constraints are enforced on returned output. This
+prevents provider HTTP 400 schema rejections while preserving local acceptance
+checks. Production Agent schemas are covered by offline request-encoding tests.

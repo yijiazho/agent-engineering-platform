@@ -81,8 +81,7 @@ and [coding endpoint metadata](https://openrouter.ai/api/v1/models/openai/gpt-4.
 on 2026-11-29. Runtime never fetches prices. Updating rates or capabilities
 requires a new Model version and updated policy references.
 
-Use the self-hosting `compose.openrouter.yaml` overlay with the base Compose
-profile and set `AEP_OPENROUTER_API_KEY_FILE`; see
+Use the single self-hosting `compose.yaml` and set `AEP_OPENROUTER_API_KEY_FILE`; see
 [OpenRouter operations](../operations/openrouter-model-provider.md).
 
 ## Evaluation, Resume, And Replay
