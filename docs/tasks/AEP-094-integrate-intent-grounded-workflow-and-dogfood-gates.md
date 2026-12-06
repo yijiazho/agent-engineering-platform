@@ -53,4 +53,3 @@ of that earlier live pilot is not a prerequisite for implementing its remediatio
 * [Intent-grounded execution](../architecture/intent-grounded-execution.md)
 * [ADR-009](../adr/ADR-009-intent-grounded-execution.md)
 * [Execution plan](../execution-plan.md)
-

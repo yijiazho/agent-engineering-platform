@@ -46,4 +46,3 @@ implementation. Do not claim an unimplemented graph, verifier or live pilot.
 * [Intent-grounded execution](../architecture/intent-grounded-execution.md)
 * [ADR-009](../adr/ADR-009-intent-grounded-execution.md)
 * [Execution plan](../execution-plan.md)
-
