@@ -211,6 +211,30 @@ def test_dogfood_accepts_clean_windows_crlf_resource_checkout(
         verify_dogfood_environment(environment)
 
 
+@pytest.mark.parametrize("configured", [None, "false"])
+def test_crlf_checkout_with_missing_or_wrong_mode_explains_recovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, configured: str | None,
+) -> None:
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "missing-gitconfig"))
+    environment = dogfood_environment(tmp_path, resource_git_autocrlf="true")
+    repository = Path(environment["AEP_REPOSITORY_ROOT"])
+    assert git(repository, "status", "--porcelain") == ""
+    # Simulate Linux Git defaults and foreign bind-mount stat data.
+    git(repository, "config", "core.autocrlf", "false")
+    workspace = repository / ".ai/workspace.yaml"
+    stamp = workspace.stat()
+    os.utime(workspace, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 2_000_000_000))
+    if configured is None:
+        environment.pop("AEP_RESOURCE_GIT_AUTOCRLF")
+    else:
+        environment["AEP_RESOURCE_GIT_AUTOCRLF"] = configured
+    with pytest.raises(LocalServiceConfigurationError, match="AEP_RESOURCE_GIT_AUTOCRLF=true"):
+        verify_dogfood_environment(environment)
+    environment["AEP_RESOURCE_GIT_AUTOCRLF"] = "true"
+    assert verify_dogfood_environment(environment)["status"] == "READY"
+
+
 def test_dogfood_rejects_invalid_resource_git_autocrlf(tmp_path: Path) -> None:
     environment = dogfood_environment(tmp_path)
     environment["AEP_RESOURCE_GIT_AUTOCRLF"] = "sometimes"

@@ -424,7 +424,11 @@ def verify_resource_checkout(
         )
     if status.stdout:
         raise LocalServiceConfigurationError(
-            "the Resource checkout must be clean before Resources are loaded"
+            "the Resource checkout must be clean before Resources are loaded; "
+            "if host Git reports a clean Windows CRLF checkout, set "
+            "AEP_RESOURCE_GIT_AUTOCRLF=true to match its line-ending policy "
+            "and recreate the containers; actual edits and untracked files "
+            "must still be resolved"
         )
     if require_detached and symbolic.returncode == 0:
         raise LocalServiceConfigurationError(
