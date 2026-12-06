@@ -605,7 +605,9 @@ probes with a bounded 60-second timeout. This avoids false dirty or transient
 startup failures under concurrent container checks without allowing actual
 tracked or untracked changes. Windows checkouts created with
 `core.autocrlf=true` must set `AEP_RESOURCE_GIT_AUTOCRLF=true`; macOS and Linux
-checkouts normally use `false`.
+checkouts normally use `false`. A host-clean checkout that appears dirty only
+inside Docker usually indicates this setting differs; correct the active `.env`
+and recreate containers with `docker compose ... up -d` so it takes effect.
 The shared container image runs the copied `/opt/aep/src` tree so its
 source-relative runtime validators resolve the matching `/opt/aep/schemas`
 bundle included in the same immutable image.

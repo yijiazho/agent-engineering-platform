@@ -60,7 +60,14 @@ Because this profile can mount a checkout prepared by Windows Git into Linux
 containers, Windows operators explicitly verify cleanliness with
 `AEP_RESOURCE_GIT_AUTOCRLF=true`. This matches the host's CRLF worktree
 normalization while still rejecting content changes and untracked files.
-macOS and Linux checkouts normally use the default `false`. Verification also
+macOS and Linux checkouts normally use the default `false`. If the host reports
+a clean checkout but container startup reports a dirty checkout, check this
+setting in the active `.env` first. Recreate services with `docker compose ... up
+-d` after changing it; `restart` retains the old container environment. Use the
+OpenRouter overlay when starting the current selection-policy bundle, and verify
+`AEP_OPENROUTER_API_KEY_FILE` points to an existing file (for example,
+`./secrets/openrouter-api-key.txt`, relative to the Compose directory).
+Verification also
 disables Git's optional index locks and allows up to 60 seconds per bounded Git
 probe so all seven read-only startup checks can safely run concurrently on a
 bind mount. Recreate the checkout with the platform's Git if it was prepared
