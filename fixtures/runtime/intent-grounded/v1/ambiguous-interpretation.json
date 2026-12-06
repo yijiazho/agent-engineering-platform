@@ -1,0 +1,878 @@
+{
+  "authority": {
+    "workflow_execution_id": "workflowexecution-111111111111",
+    "repository_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "event_id": "event-333333333333",
+    "request_digest": "sha256:a97ec179cd01cde6ba2f0b86b183498dcd64f28ae2e21fb93e5b3cab80e23d88",
+    "policy_refs": [
+      {
+        "kind": "Policy",
+        "name": "intent-safety",
+        "version": "1.0.0"
+      }
+    ],
+    "supported_verifiers": [
+      [
+        "text-outcomes",
+        "1.0.0"
+      ]
+    ],
+    "followup_limits": {
+      "candidate": 2,
+      "context": 2,
+      "scope": 1,
+      "clarification": 1,
+      "total": 4,
+      "budgetLedgerId": "execution-budget-1",
+      "configurationRefs": [
+        {
+          "kind": "Workflow",
+          "name": "intent-example",
+          "version": "1.0.0"
+        }
+      ]
+    }
+  },
+  "artifacts": [
+    {
+      "name": "intent",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000001",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "INTENT_CONTRACT",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "controller",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "INTENT_CONTRACT",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "eventId": "event-333333333333",
+        "requestDigest": "sha256:a97ec179cd01cde6ba2f0b86b183498dcd64f28ae2e21fb93e5b3cab80e23d88",
+        "criteria": [
+          {
+            "id": "AC-ABSENT",
+            "source": {
+              "eventId": "event-333333333333",
+              "requestDigest": "sha256:a97ec179cd01cde6ba2f0b86b183498dcd64f28ae2e21fb93e5b3cab80e23d88",
+              "location": "body:lines:1-3",
+              "quote": "Remove the obsolete sentence."
+            },
+            "mandatory": true,
+            "objective": "Obsolete sentence is absent.",
+            "interpretation": "Obsolete sentence is absent.",
+            "literalMode": "OUTCOME",
+            "literal": null,
+            "ambiguities": []
+          },
+          {
+            "id": "AC-PRESENT",
+            "source": {
+              "eventId": "event-333333333333",
+              "requestDigest": "sha256:a97ec179cd01cde6ba2f0b86b183498dcd64f28ae2e21fb93e5b3cab80e23d88",
+              "location": "body:lines:1-3",
+              "quote": "Use updated wording."
+            },
+            "mandatory": true,
+            "objective": "Replacement wording is present.",
+            "interpretation": "Replacement wording is present.",
+            "literalMode": "OUTCOME",
+            "literal": null,
+            "ambiguities": [
+              "The replacement wording needs clarification."
+            ]
+          },
+          {
+            "id": "AC-SHARED",
+            "source": {
+              "eventId": "event-333333333333",
+              "requestDigest": "sha256:a97ec179cd01cde6ba2f0b86b183498dcd64f28ae2e21fb93e5b3cab80e23d88",
+              "location": "body:lines:1-3",
+              "quote": "> Updated wording"
+            },
+            "mandatory": true,
+            "objective": "The document describes the new behavior.",
+            "interpretation": "The document describes the new behavior.",
+            "literalMode": "EXAMPLE",
+            "literal": null,
+            "ambiguities": []
+          }
+        ],
+        "constraints": {
+          "allowedPaths": [
+            "README.md"
+          ],
+          "forbiddenPaths": [
+            "secrets.txt"
+          ],
+          "forbiddenOperations": [
+            "REWRITE_FILE",
+            "DELETE_FILE"
+          ]
+        },
+        "parentIntent": null,
+        "amendmentReason": null
+      }
+    },
+    {
+      "name": "context",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000002",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "GROUNDED_CONTEXT",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "controller",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "GROUNDED_CONTEXT",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "intent": {
+          "artifactId": "generatedartifact-000000000001",
+          "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+          "contractType": "INTENT_CONTRACT",
+          "schemaVersion": "1.0.0"
+        },
+        "snapshotDigest": "sha256:16a0eeb0791b6c92451fd284dd9f599e0a7dbe7f6ebea6e2d2d06c7f74aec112",
+        "targets": [
+          {
+            "id": "readme-body",
+            "path": "README.md",
+            "unitKind": "DOCUMENT_SECTION",
+            "selector": "Overview",
+            "preimageDigest": "sha256:114f9e4b683d455fb2b6992c3720650a89a15e398fcbcde75436f41dafc2dd6d",
+            "span": {
+              "startByte": 0,
+              "endByte": 19
+            },
+            "complete": true,
+            "sourceId": "repository-reader"
+          }
+        ],
+        "relevance": [
+          {
+            "groundingId": "readme-body",
+            "reason": "Exact request target",
+            "relationship": "EXACT",
+            "confidence": "DETERMINISTIC"
+          }
+        ],
+        "omissions": []
+      }
+    },
+    {
+      "name": "plan",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000003",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "OUTCOME_PLAN",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "planner",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "OUTCOME_PLAN",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "intent": {
+          "artifactId": "generatedartifact-000000000001",
+          "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+          "contractType": "INTENT_CONTRACT",
+          "schemaVersion": "1.0.0"
+        },
+        "context": {
+          "artifactId": "generatedartifact-000000000002",
+          "contentDigest": "sha256:178b49796e8fbedc8a960d90fd4b42a3105b5ab4f0e70a4bde98c0dd47c987e3",
+          "contractType": "GROUNDED_CONTEXT",
+          "schemaVersion": "1.0.0"
+        },
+        "strategy": "Replace the obsolete sentence once; verify absence and presence on the postimage.",
+        "assertions": [
+          {
+            "id": "A-ABSENT",
+            "criterionIds": [
+              "AC-ABSENT"
+            ],
+            "targetIds": [
+              "readme-body"
+            ],
+            "kind": "ABSENCE",
+            "expected": "Obsolete sentence.",
+            "verifier": {
+              "name": "text-outcomes",
+              "version": "1.0.0"
+            }
+          },
+          {
+            "id": "A-PRESENT",
+            "criterionIds": [
+              "AC-PRESENT",
+              "AC-SHARED"
+            ],
+            "targetIds": [
+              "readme-body"
+            ],
+            "kind": "PRESENCE",
+            "expected": "Updated wording",
+            "verifier": {
+              "name": "text-outcomes",
+              "version": "1.0.0"
+            }
+          }
+        ],
+        "readOnlyTargetIds": [],
+        "risks": [
+          "Preserve surrounding text."
+        ]
+      }
+    },
+    {
+      "name": "grant",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000004",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "SCOPE_GRANT",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "controller",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "SCOPE_GRANT",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "intent": {
+          "artifactId": "generatedartifact-000000000001",
+          "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+          "contractType": "INTENT_CONTRACT",
+          "schemaVersion": "1.0.0"
+        },
+        "plan": {
+          "artifactId": "generatedartifact-000000000003",
+          "contentDigest": "sha256:1214721ca84df674296558ff6423722f4ec5e6e10dc7c6a295c2c090f64ff1eb",
+          "contractType": "OUTCOME_PLAN",
+          "schemaVersion": "1.0.0"
+        },
+        "context": {
+          "artifactId": "generatedartifact-000000000002",
+          "contentDigest": "sha256:178b49796e8fbedc8a960d90fd4b42a3105b5ab4f0e70a4bde98c0dd47c987e3",
+          "contractType": "GROUNDED_CONTEXT",
+          "schemaVersion": "1.0.0"
+        },
+        "units": [
+          {
+            "groundingId": "readme-body",
+            "path": "README.md",
+            "preimageDigest": "sha256:114f9e4b683d455fb2b6992c3720650a89a15e398fcbcde75436f41dafc2dd6d",
+            "span": {
+              "startByte": 0,
+              "endByte": 19
+            },
+            "operations": [
+              "REPLACE",
+              "DELETE"
+            ]
+          }
+        ],
+        "policyRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ],
+        "requiredApprovalIds": [],
+        "supersedes": null
+      }
+    },
+    {
+      "name": "candidate",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000005",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "CANDIDATE_CHANGE",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "editor",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "CANDIDATE_CHANGE",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "intent": {
+          "artifactId": "generatedartifact-000000000001",
+          "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+          "contractType": "INTENT_CONTRACT",
+          "schemaVersion": "1.0.0"
+        },
+        "plan": {
+          "artifactId": "generatedartifact-000000000003",
+          "contentDigest": "sha256:1214721ca84df674296558ff6423722f4ec5e6e10dc7c6a295c2c090f64ff1eb",
+          "contractType": "OUTCOME_PLAN",
+          "schemaVersion": "1.0.0"
+        },
+        "grant": {
+          "artifactId": "generatedartifact-000000000004",
+          "contentDigest": "sha256:72134bbb8d1018a60127cca81d309c3ee4ad668a8ac2f9c2de2012553e246a96",
+          "contractType": "SCOPE_GRANT",
+          "schemaVersion": "1.0.0"
+        },
+        "patchDigest": "sha256:f84ac929a31677b47687e89451868656c925761ada8b2d3987b8bb07a753056b",
+        "treeDigest": "sha256:5beae08ec78ed6571d66173e440faf0b3fd89079e66713d07568312e1f0d1c58",
+        "environmentDigest": "sha256:1a6092e8b51c302308012f12499cf3f3f3229a5b6f38e0d62b4c88f06b9281d4",
+        "changes": [
+          {
+            "path": "README.md",
+            "preimageDigest": "sha256:114f9e4b683d455fb2b6992c3720650a89a15e398fcbcde75436f41dafc2dd6d",
+            "postimageDigest": "sha256:45718829562eadf620ad2d74a7da77bd3f09b8f7d725d34dd1aa61d9de0d1bce",
+            "operation": "REPLACE",
+            "spans": [
+              {
+                "startByte": 0,
+                "endByte": 19
+              }
+            ]
+          }
+        ],
+        "attempt": 1
+      }
+    },
+    {
+      "name": "raw-report",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000064",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "EVALUATION_REPORT",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "verifier",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "summary": "Fixture-only deterministic text evidence."
+      },
+      "legacy": true
+    },
+    {
+      "name": "verification",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000007",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "VERIFICATION_EVIDENCE",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "verifier",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "VERIFICATION_EVIDENCE",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "candidate": {
+          "artifactId": "generatedartifact-000000000005",
+          "contentDigest": "sha256:0a0739e58627a21840d44fda8d00152347cd4933c2bde4bf2dd297b19d972974",
+          "contractType": "CANDIDATE_CHANGE",
+          "schemaVersion": "1.0.0"
+        },
+        "plan": {
+          "artifactId": "generatedartifact-000000000003",
+          "contentDigest": "sha256:1214721ca84df674296558ff6423722f4ec5e6e10dc7c6a295c2c090f64ff1eb",
+          "contractType": "OUTCOME_PLAN",
+          "schemaVersion": "1.0.0"
+        },
+        "environmentDigest": "sha256:1a6092e8b51c302308012f12499cf3f3f3229a5b6f38e0d62b4c88f06b9281d4",
+        "assertionIds": [
+          "A-ABSENT"
+        ],
+        "verifier": {
+          "name": "text-outcomes",
+          "version": "1.0.0"
+        },
+        "outcome": "PASS",
+        "evidence": [
+          {
+            "artifactId": "generatedartifact-000000000064",
+            "contentDigest": "sha256:de759037625c321d54bf4bb79641b3d97d13846e713977ac839ba766cd1b0d97"
+          }
+        ]
+      }
+    },
+    {
+      "name": "results",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000008",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "REQUIREMENT_RESULTS",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "controller",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "REQUIREMENT_RESULTS",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "intent": {
+          "artifactId": "generatedartifact-000000000001",
+          "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+          "contractType": "INTENT_CONTRACT",
+          "schemaVersion": "1.0.0"
+        },
+        "plan": {
+          "artifactId": "generatedartifact-000000000003",
+          "contentDigest": "sha256:1214721ca84df674296558ff6423722f4ec5e6e10dc7c6a295c2c090f64ff1eb",
+          "contractType": "OUTCOME_PLAN",
+          "schemaVersion": "1.0.0"
+        },
+        "candidate": {
+          "artifactId": "generatedartifact-000000000005",
+          "contentDigest": "sha256:0a0739e58627a21840d44fda8d00152347cd4933c2bde4bf2dd297b19d972974",
+          "contractType": "CANDIDATE_CHANGE",
+          "schemaVersion": "1.0.0"
+        },
+        "results": [
+          {
+            "criterionId": "AC-ABSENT",
+            "assertionIds": [
+              "A-ABSENT"
+            ],
+            "status": "PASS",
+            "reason": "Fixture verifier evidence covers this outcome.",
+            "evidence": [
+              {
+                "artifactId": "generatedartifact-000000000007",
+                "contentDigest": "sha256:a12ba126d15b93b954221d1baa32ba8186bc1cc285d66f95dac4585cbc929b4c",
+                "contractType": "VERIFICATION_EVIDENCE",
+                "schemaVersion": "1.0.0"
+              }
+            ]
+          },
+          {
+            "criterionId": "AC-PRESENT",
+            "assertionIds": [
+              "A-PRESENT"
+            ],
+            "status": "UNKNOWN",
+            "reason": "Ambiguous or unsupported verification.",
+            "evidence": []
+          },
+          {
+            "criterionId": "AC-SHARED",
+            "assertionIds": [
+              "A-PRESENT"
+            ],
+            "status": "UNKNOWN",
+            "reason": "Ambiguous or unsupported verification.",
+            "evidence": []
+          }
+        ],
+        "routing": "REVIEW_REQUIRED"
+      }
+    },
+    {
+      "name": "decision",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-000000000009",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "INTENT_DECISION",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "controller",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "INTENT_DECISION",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "intent": {
+          "artifactId": "generatedartifact-000000000001",
+          "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+          "contractType": "INTENT_CONTRACT",
+          "schemaVersion": "1.0.0"
+        },
+        "grant": {
+          "artifactId": "generatedartifact-000000000004",
+          "contentDigest": "sha256:72134bbb8d1018a60127cca81d309c3ee4ad668a8ac2f9c2de2012553e246a96",
+          "contractType": "SCOPE_GRANT",
+          "schemaVersion": "1.0.0"
+        },
+        "candidate": {
+          "artifactId": "generatedartifact-000000000005",
+          "contentDigest": "sha256:0a0739e58627a21840d44fda8d00152347cd4933c2bde4bf2dd297b19d972974",
+          "contractType": "CANDIDATE_CHANGE",
+          "schemaVersion": "1.0.0"
+        },
+        "results": {
+          "artifactId": "generatedartifact-000000000008",
+          "contentDigest": "sha256:b9eaeff343c13ac598d5fa5ca2a026462bbb39a148a57c87122fd4ddf88852a2",
+          "contractType": "REQUIREMENT_RESULTS",
+          "schemaVersion": "1.0.0"
+        },
+        "policyRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ],
+        "action": "PUBLISH_ACCEPTED",
+        "target": {
+          "repository": "example/widgets",
+          "branch": "intent-example"
+        },
+        "actionDigest": "sha256:0d82ae80a38963454416b1a28d42ea1d51e111b8f4707b1e4c6355618ca8f84a",
+        "decision": "DENY",
+        "routing": "BLOCKED",
+        "approvals": []
+      }
+    },
+    {
+      "name": "feedback",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-00000000000a",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "EXECUTION_FEEDBACK",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "controller",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "EXECUTION_FEEDBACK",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "subject": {
+          "artifactId": "generatedartifact-000000000005",
+          "contentDigest": "sha256:0a0739e58627a21840d44fda8d00152347cd4933c2bde4bf2dd297b19d972974",
+          "contractType": "CANDIDATE_CHANGE",
+          "schemaVersion": "1.0.0"
+        },
+        "category": "CONTEXT",
+        "reason": "INCOMPLETE_CONTEXT",
+        "message": "Request related read-only documentation.",
+        "criterionIds": [
+          "AC-SHARED"
+        ],
+        "routing": "EXPAND_CONTEXT"
+      }
+    },
+    {
+      "name": "followup",
+      "metadata": {
+        "apiVersion": "aep.dev/v1alpha1",
+        "kind": "GeneratedArtifact",
+        "id": "generatedartifact-00000000000b",
+        "traceId": "trace-intent-fixture",
+        "createdAt": "2026-12-06T00:00:00Z",
+        "updatedAt": "2026-12-06T00:00:00Z",
+        "taskExecutionId": "taskexecution-222222222222",
+        "artifactType": "FOLLOWUP_PROPOSAL",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mediaType": "application/json",
+        "provenance": {
+          "actor": "editor",
+          "workflowExecutionId": "workflowexecution-111111111111",
+          "taskExecutionId": "taskexecution-222222222222",
+          "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceRefs": [
+            {
+              "kind": "Policy",
+              "name": "intent-safety",
+              "version": "1.0.0"
+            }
+          ]
+        }
+      },
+      "payload": {
+        "schemaVersion": "1.0.0",
+        "contractType": "FOLLOWUP_PROPOSAL",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "intent": {
+          "artifactId": "generatedartifact-000000000001",
+          "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+          "contractType": "INTENT_CONTRACT",
+          "schemaVersion": "1.0.0"
+        },
+        "feedback": {
+          "artifactId": "generatedartifact-00000000000a",
+          "contentDigest": "sha256:1173d4c72182f06e8e8d1f40959a346120c1251ff6e2c8298e7877c5bcfbfe97",
+          "contractType": "EXECUTION_FEEDBACK",
+          "schemaVersion": "1.0.0"
+        },
+        "parentProposal": null,
+        "attempt": 1,
+        "limits": {
+          "candidate": 2,
+          "context": 2,
+          "scope": 1,
+          "clarification": 1,
+          "total": 4,
+          "budgetLedgerId": "execution-budget-1",
+          "configurationRefs": [
+            {
+              "kind": "Workflow",
+              "name": "intent-example",
+              "version": "1.0.0"
+            }
+          ]
+        },
+        "response": {
+          "kind": "CONTEXT",
+          "paths": [
+            "docs/guide.md"
+          ],
+          "reason": "Read-only background."
+        }
+      }
+    }
+  ],
+  "references": {
+    "intent": {
+      "artifactId": "generatedartifact-000000000001",
+      "contentDigest": "sha256:dcbd4f2f9c3b2105d16a5ccdcea4d29703a4618597af622a019171a7083e8598",
+      "contractType": "INTENT_CONTRACT",
+      "schemaVersion": "1.0.0"
+    },
+    "context": {
+      "artifactId": "generatedartifact-000000000002",
+      "contentDigest": "sha256:178b49796e8fbedc8a960d90fd4b42a3105b5ab4f0e70a4bde98c0dd47c987e3",
+      "contractType": "GROUNDED_CONTEXT",
+      "schemaVersion": "1.0.0"
+    },
+    "plan": {
+      "artifactId": "generatedartifact-000000000003",
+      "contentDigest": "sha256:1214721ca84df674296558ff6423722f4ec5e6e10dc7c6a295c2c090f64ff1eb",
+      "contractType": "OUTCOME_PLAN",
+      "schemaVersion": "1.0.0"
+    },
+    "grant": {
+      "artifactId": "generatedartifact-000000000004",
+      "contentDigest": "sha256:72134bbb8d1018a60127cca81d309c3ee4ad668a8ac2f9c2de2012553e246a96",
+      "contractType": "SCOPE_GRANT",
+      "schemaVersion": "1.0.0"
+    },
+    "candidate": {
+      "artifactId": "generatedartifact-000000000005",
+      "contentDigest": "sha256:0a0739e58627a21840d44fda8d00152347cd4933c2bde4bf2dd297b19d972974",
+      "contractType": "CANDIDATE_CHANGE",
+      "schemaVersion": "1.0.0"
+    },
+    "verification": {
+      "artifactId": "generatedartifact-000000000007",
+      "contentDigest": "sha256:a12ba126d15b93b954221d1baa32ba8186bc1cc285d66f95dac4585cbc929b4c",
+      "contractType": "VERIFICATION_EVIDENCE",
+      "schemaVersion": "1.0.0"
+    },
+    "results": {
+      "artifactId": "generatedartifact-000000000008",
+      "contentDigest": "sha256:b9eaeff343c13ac598d5fa5ca2a026462bbb39a148a57c87122fd4ddf88852a2",
+      "contractType": "REQUIREMENT_RESULTS",
+      "schemaVersion": "1.0.0"
+    },
+    "decision": {
+      "artifactId": "generatedartifact-000000000009",
+      "contentDigest": "sha256:6d0f6cd4e427d34130f48c21122204843496c9631532454988f116089a73a9ec",
+      "contractType": "INTENT_DECISION",
+      "schemaVersion": "1.0.0"
+    },
+    "feedback": {
+      "artifactId": "generatedartifact-00000000000a",
+      "contentDigest": "sha256:1173d4c72182f06e8e8d1f40959a346120c1251ff6e2c8298e7877c5bcfbfe97",
+      "contractType": "EXECUTION_FEEDBACK",
+      "schemaVersion": "1.0.0"
+    },
+    "followup": {
+      "artifactId": "generatedartifact-00000000000b",
+      "contentDigest": "sha256:d1036bd2f27159f2c4fc1de6134b620cbce513249bbe0a60d902b47d29d8e2c1",
+      "contractType": "FOLLOWUP_PROPOSAL",
+      "schemaVersion": "1.0.0"
+    }
+  },
+  "request": "Remove the obsolete sentence.\nUse updated wording.\n> Updated wording\n"
+}

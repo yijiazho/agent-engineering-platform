@@ -898,7 +898,7 @@
             "taskExecutionId": { "$ref": "#/$defs/runtimeId" },
             "artifactType": {
               "type": "string",
-              "enum": ["ISSUE_ANALYSIS", "IMPLEMENTATION_PLAN", "DESIGN_DOCUMENT", "PATCH", "PULL_REQUEST_DESCRIPTION", "REVIEW_REPORT", "EVALUATION_REPORT"]
+              "enum": ["ISSUE_ANALYSIS", "IMPLEMENTATION_PLAN", "DESIGN_DOCUMENT", "PATCH", "PULL_REQUEST_DESCRIPTION", "REVIEW_REPORT", "EVALUATION_REPORT", "INTENT_CONTRACT", "GROUNDED_CONTEXT", "OUTCOME_PLAN", "SCOPE_GRANT", "CANDIDATE_CHANGE", "VERIFICATION_EVIDENCE", "REQUIREMENT_RESULTS", "EXECUTION_FEEDBACK", "FOLLOWUP_PROPOSAL", "INTENT_DECISION"]
             },
             "contentAddress": { "$ref": "#/$defs/contentAddress" },
             "repositoryRevision": { "$ref": "#/$defs/repositoryRevision" },

@@ -1,6 +1,6 @@
 # AEP-085: Define Intent-Grounded Execution Contracts
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -47,3 +47,58 @@ implementation. Do not claim an unimplemented graph, verifier or live pilot.
 * [Intent-grounded execution](../architecture/intent-grounded-execution.md)
 * [ADR-009](../adr/ADR-009-intent-grounded-execution.md)
 * [Execution plan](../execution-plan.md)
+
+## Implementation
+
+Version `1.0.0` payload schemas under `schemas/runtime/intent-grounded/v1/`
+define ten evidence families: intent, grounding, outcome proposals, grants,
+candidates, verification evidence, requirement results, feedback, follow-up
+proposals and decision bindings. The existing GeneratedArtifact envelope accepts
+their new artifact types; no declarative Artifact Resource or runtime lifecycle
+status was added.
+
+`src/aep/intent_contracts.py` provides explicit schema selection, canonical UTF-8
+SHA-256 identities, trusted ownership/issuer/Policy checks, immutable artifact
+publication and exact historical reads. It checks reference roles, request and
+revision bindings, complete criterion/assertion coverage, declared grant scope,
+candidate/environment-bound evidence, UNKNOWN/review routing, action/approval
+digests and configured attempt lineage/ceilings. Verifier capabilities default
+to empty. This is a contract validator, not an edit applier, verifier, approval
+resolver, scheduler or publication controller.
+
+Deterministic fixtures and `tests/test_intent_contracts.py` cover deletion without
+insertion, shared outcomes, issue quote syntax, ambiguity, unsupported
+verification, schema failures, stale/mixed/cross-execution bindings, privilege
+escalation, canonical bytes, attempt limits, immutable amendments and historical
+reads. The [contract reference](../architecture/intent-grounded-contracts.md)
+specifies exact version dispatch and migration/legacy replay requirements.
+
+README, ADR-009, architecture and operator guidance distinguish these opt-in
+contracts from the unchanged production route. Existing curated KnowledgeBase
+source paths already include the changed maintained documents, schemas, source
+and tests, so no production Resource update or derived-snapshot edit is needed.
+
+Validation commands:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_contracts.py tests/test_generated_artifact_store.py tests/test_approval.py tests/test_planning_evidence.py tests/test_schema_evaluation.py -q
+.\.venv\Scripts\python.exe -m pytest -q
+git diff --check
+```
+
+Validation on CPython 3.12.1 after PR review fixes: the full suite passed
+(1,773 passed, 4 skipped), and the focused contract set passed (80 tests).
+Documentation links, README and all 94 task statuses/counts, and
+`git diff --check` passed.
+No validation-image inputs changed, so the Docker image gate is not required.
+
+PR #147 review regressions cover multiple operation classes in one file with
+consistent full-file digests and per-operation scope checks; FAIL aggregation
+that retains passing/unknown evidence but requires an applicable contradiction;
+verification-subject feedback and follow-ups bound through the candidate's
+intent; readable 100-attempt history with uncached depth limits intact; and raw
+report provenance revision conflicts while preserving optional legacy fields.
+README Current Status now agrees with the completed task and execution plan.
+
+Production handler switching, new graph/verifier behavior, live pilots and
+Resource promotion remain assigned to AEP-086 through AEP-094.

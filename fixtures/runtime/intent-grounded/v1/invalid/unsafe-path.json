@@ -1,0 +1,38 @@
+{
+  "schemaVersion": "1.0.0",
+  "contractType": "GROUNDED_CONTEXT",
+  "workflowExecutionId": "workflowexecution-111111111111",
+  "taskExecutionId": "taskexecution-222222222222",
+  "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "intent": {
+    "artifactId": "generatedartifact-000000000001",
+    "contentDigest": "sha256:d25f23eba58d44346c761181d4af0afc8a3cfec662b8b11e7bc099f66e7c6dd3",
+    "contractType": "INTENT_CONTRACT",
+    "schemaVersion": "1.0.0"
+  },
+  "snapshotDigest": "sha256:16a0eeb0791b6c92451fd284dd9f599e0a7dbe7f6ebea6e2d2d06c7f74aec112",
+  "targets": [
+    {
+      "id": "readme-body",
+      "path": "../secret",
+      "unitKind": "DOCUMENT_SECTION",
+      "selector": "Overview",
+      "preimageDigest": "sha256:114f9e4b683d455fb2b6992c3720650a89a15e398fcbcde75436f41dafc2dd6d",
+      "span": {
+        "startByte": 0,
+        "endByte": 19
+      },
+      "complete": true,
+      "sourceId": "repository-reader"
+    }
+  ],
+  "relevance": [
+    {
+      "groundingId": "readme-body",
+      "reason": "Exact request target",
+      "relationship": "EXACT",
+      "confidence": "DETERMINISTIC"
+    }
+  ],
+  "omissions": []
+}

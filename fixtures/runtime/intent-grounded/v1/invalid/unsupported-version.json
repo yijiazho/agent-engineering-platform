@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "2.0.0",
+  "contractType": "INTENT_CONTRACT",
+  "workflowExecutionId": "workflowexecution-111111111111",
+  "taskExecutionId": "taskexecution-222222222222",
+  "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "eventId": "event-333333333333",
+  "requestDigest": "sha256:bf2cf6bc9d4e48f81a42226820394165fc36bf01494dd6daad234490545eadb6",
+  "criteria": [
+    {
+      "id": "AC-ABSENT",
+      "source": {
+        "eventId": "event-333333333333",
+        "requestDigest": "sha256:bf2cf6bc9d4e48f81a42226820394165fc36bf01494dd6daad234490545eadb6",
+        "location": "body:lines:1-3",
+        "quote": "Remove the obsolete sentence."
+      },
+      "mandatory": true,
+      "objective": "Obsolete sentence is absent.",
+      "interpretation": "Obsolete sentence is absent.",
+      "literalMode": "OUTCOME",
+      "literal": null,
+      "ambiguities": []
+    },
+    {
+      "id": "AC-PRESENT",
+      "source": {
+        "eventId": "event-333333333333",
+        "requestDigest": "sha256:bf2cf6bc9d4e48f81a42226820394165fc36bf01494dd6daad234490545eadb6",
+        "location": "body:lines:1-3",
+        "quote": "Use updated wording."
+      },
+      "mandatory": true,
+      "objective": "Replacement wording is present.",
+      "interpretation": "Replacement wording is present.",
+      "literalMode": "OUTCOME",
+      "literal": null,
+      "ambiguities": []
+    },
+    {
+      "id": "AC-SHARED",
+      "source": {
+        "eventId": "event-333333333333",
+        "requestDigest": "sha256:bf2cf6bc9d4e48f81a42226820394165fc36bf01494dd6daad234490545eadb6",
+        "location": "body:lines:1-3",
+        "quote": "> Updated wording"
+      },
+      "mandatory": true,
+      "objective": "The document describes the new behavior.",
+      "interpretation": "The document describes the new behavior.",
+      "literalMode": "EXAMPLE",
+      "literal": null,
+      "ambiguities": []
+    }
+  ],
+  "constraints": {
+    "allowedPaths": [
+      "README.md"
+    ],
+    "forbiddenPaths": [
+      "secrets.txt"
+    ],
+    "forbiddenOperations": [
+      "REWRITE_FILE",
+      "DELETE_FILE"
+    ]
+  },
+  "parentIntent": null,
+  "amendmentReason": null
+}

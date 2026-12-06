@@ -24,9 +24,9 @@ or `Blocked` as implementation state changes.
 
 | Status | Count |
 | ------ | ----: |
-| Completed | 68 |
+| Completed | 69 |
 | In Progress | 2 |
-| Not Started | 24 |
+| Not Started | 23 |
 | Blocked | 0 |
 | Total | 94 |
 
@@ -234,7 +234,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 80 | [AEP-082: Implement The OpenRouter Model Provider Adapter](tasks/AEP-082-implement-openrouter-model-provider-adapter.md) | Completed |
 | 81 | [AEP-083: Wire Model Selection Into Execution Budgets](tasks/AEP-083-wire-model-selection-into-execution-budgets.md) | Completed |
 | 82 | [AEP-084: Expose Model Selection Decisions In Execution Inspection](tasks/AEP-084-expose-model-selection-decisions-in-inspection.md) | Completed |
-| 83 | [AEP-085: Define Intent-Grounded Execution Contracts](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Not Started |
+| 83 | [AEP-085: Define Intent-Grounded Execution Contracts](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Completed |
 | 84 | [AEP-086: Ground Intent And Outcome-Based Plans](tasks/AEP-086-ground-intent-and-outcome-based-plans.md) | Not Started |
 | 85 | [AEP-072: Bind Documentation Scope Constraints to Patch Evidence](tasks/AEP-072-bind-documentation-scope-constraints.md) | Not Started |
 | 86 | [AEP-043: Deploy Self-Hosting Dogfood Pilot](tasks/AEP-043-deploy-self-hosting-dogfood-pilot.md) | In Progress |
@@ -255,7 +255,8 @@ AEP-085 through AEP-094 implement [ADR-009](adr/ADR-009-intent-grounded-executio
 and the [target architecture](architecture/intent-grounded-execution.md).
 Contracts precede grounding/planning, bounded relationships/context, general scoped
 edits, outcome verification, correction orchestration, drift audit, inspection and
-publication, then the new production generation. All ten tasks are Not Started.
+publication, then the new production generation. AEP-085 contracts are Completed;
+AEP-086 through AEP-094 remain Not Started.
 AEP-072 reuses AEP-085/AEP-086 contracts for changed-path verification and feeds
 AEP-090; AEP-071 durability is required before AEP-091 follow-up orchestration.
 Existing scope/preimage checks remain active until explicit versioned migration.
@@ -351,7 +352,7 @@ pilot or change current publication authority.
 | AEP-082 | AEP-014, AEP-042, AEP-046, AEP-052, AEP-062, AEP-081 | Completed |
 | AEP-083 | AEP-010, AEP-011, AEP-012, AEP-013, AEP-040, AEP-046, AEP-058, AEP-062, AEP-081, AEP-082 | Completed |
 | AEP-084 | AEP-056, AEP-057, AEP-062, AEP-081, AEP-082, AEP-083 | Completed |
-| AEP-085 | AEP-002, AEP-018, AEP-053, AEP-059, AEP-062, AEP-067, AEP-068 | Not Started |
+| AEP-085 | AEP-002, AEP-018, AEP-053, AEP-059, AEP-062, AEP-067, AEP-068 | Completed |
 | AEP-086 | AEP-085, AEP-029, AEP-030, AEP-053, AEP-068 | Not Started |
 | AEP-087 | AEP-016, AEP-017, AEP-039, AEP-063, AEP-085 | Not Started |
 | AEP-088 | AEP-085, AEP-086, AEP-087, AEP-017, AEP-020, AEP-039, AEP-062 | Not Started |
@@ -385,7 +386,7 @@ pilot or change current publication authority.
 | Small-Scale Deployment And Recovery | AEP-077, AEP-078 | Not Started |
 | Multi-Repository Registration | AEP-079, AEP-080 | Not Started |
 | Model Selection And Routing | AEP-081, AEP-082, AEP-083, AEP-084 | Completed |
-| Intent-Grounded Execution And Bounded Adaptation | AEP-085, AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-094 | Not Started |
+| Intent-Grounded Execution And Bounded Adaptation | AEP-085, AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-094 | In Progress |
 
 ---
 

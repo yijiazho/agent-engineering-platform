@@ -1,0 +1,679 @@
+[
+  {
+    "name": "grant",
+    "expectedCode": "GROUNDING_BINDING_MISMATCH",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000c8",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "SCOPE_GRANT",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "controller",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "SCOPE_GRANT",
+      "workflowExecutionId": "workflowexecution-111111111111",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "plan": {
+        "artifactId": "generatedartifact-000000000003",
+        "contentDigest": "sha256:e2de03f5142f6f42112922d0b2f2a98eefcd0d3e80a15e3b1a58cc36cbce4c50",
+        "contractType": "OUTCOME_PLAN",
+        "schemaVersion": "1.0.0"
+      },
+      "context": {
+        "artifactId": "generatedartifact-000000000002",
+        "contentDigest": "sha256:c2f90cd44f92880df6c9bf93746d75b2617ce27428d28a9c8100c28df422edf2",
+        "contractType": "GROUNDED_CONTEXT",
+        "schemaVersion": "1.0.0"
+      },
+      "units": [
+        {
+          "groundingId": "readme-body",
+          "path": "README.md",
+          "preimageDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "span": {
+            "startByte": 0,
+            "endByte": 19
+          },
+          "operations": [
+            "REPLACE",
+            "DELETE"
+          ]
+        }
+      ],
+      "policyRefs": [
+        {
+          "kind": "Policy",
+          "name": "intent-safety",
+          "version": "1.0.0"
+        }
+      ],
+      "requiredApprovalIds": [],
+      "supersedes": null
+    }
+  },
+  {
+    "name": "grant",
+    "expectedCode": "UNTRUSTED_ISSUER",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000c9",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "SCOPE_GRANT",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "editor",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "SCOPE_GRANT",
+      "workflowExecutionId": "workflowexecution-111111111111",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "plan": {
+        "artifactId": "generatedartifact-000000000003",
+        "contentDigest": "sha256:e2de03f5142f6f42112922d0b2f2a98eefcd0d3e80a15e3b1a58cc36cbce4c50",
+        "contractType": "OUTCOME_PLAN",
+        "schemaVersion": "1.0.0"
+      },
+      "context": {
+        "artifactId": "generatedartifact-000000000002",
+        "contentDigest": "sha256:c2f90cd44f92880df6c9bf93746d75b2617ce27428d28a9c8100c28df422edf2",
+        "contractType": "GROUNDED_CONTEXT",
+        "schemaVersion": "1.0.0"
+      },
+      "units": [
+        {
+          "groundingId": "readme-body",
+          "path": "README.md",
+          "preimageDigest": "sha256:114f9e4b683d455fb2b6992c3720650a89a15e398fcbcde75436f41dafc2dd6d",
+          "span": {
+            "startByte": 0,
+            "endByte": 19
+          },
+          "operations": [
+            "REPLACE",
+            "DELETE"
+          ]
+        }
+      ],
+      "policyRefs": [
+        {
+          "kind": "Policy",
+          "name": "intent-safety",
+          "version": "1.0.0"
+        }
+      ],
+      "requiredApprovalIds": [],
+      "supersedes": null
+    }
+  },
+  {
+    "name": "plan",
+    "expectedCode": "CROSS_EXECUTION_EVIDENCE",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000ca",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "OUTCOME_PLAN",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "planner",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "OUTCOME_PLAN",
+      "workflowExecutionId": "workflowexecution-ffffffffffff",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "context": {
+        "artifactId": "generatedartifact-000000000002",
+        "contentDigest": "sha256:c2f90cd44f92880df6c9bf93746d75b2617ce27428d28a9c8100c28df422edf2",
+        "contractType": "GROUNDED_CONTEXT",
+        "schemaVersion": "1.0.0"
+      },
+      "strategy": "Replace the obsolete sentence once; verify absence and presence on the postimage.",
+      "assertions": [
+        {
+          "id": "A-ABSENT",
+          "criterionIds": [
+            "AC-ABSENT"
+          ],
+          "targetIds": [
+            "readme-body"
+          ],
+          "kind": "ABSENCE",
+          "expected": "Obsolete sentence.",
+          "verifier": {
+            "name": "text-outcomes",
+            "version": "1.0.0"
+          }
+        },
+        {
+          "id": "A-PRESENT",
+          "criterionIds": [
+            "AC-PRESENT",
+            "AC-SHARED"
+          ],
+          "targetIds": [
+            "readme-body"
+          ],
+          "kind": "PRESENCE",
+          "expected": "Updated wording",
+          "verifier": {
+            "name": "text-outcomes",
+            "version": "1.0.0"
+          }
+        }
+      ],
+      "readOnlyTargetIds": [],
+      "risks": [
+        "Preserve surrounding text."
+      ]
+    }
+  },
+  {
+    "name": "results",
+    "expectedCode": "STALE_ARTIFACT_BINDING",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000cb",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "REQUIREMENT_RESULTS",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "controller",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "REQUIREMENT_RESULTS",
+      "workflowExecutionId": "workflowexecution-111111111111",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "plan": {
+        "artifactId": "generatedartifact-000000000003",
+        "contentDigest": "sha256:e2de03f5142f6f42112922d0b2f2a98eefcd0d3e80a15e3b1a58cc36cbce4c50",
+        "contractType": "OUTCOME_PLAN",
+        "schemaVersion": "1.0.0"
+      },
+      "candidate": {
+        "artifactId": "generatedartifact-000000000005",
+        "contentDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "contractType": "CANDIDATE_CHANGE",
+        "schemaVersion": "1.0.0"
+      },
+      "results": [
+        {
+          "criterionId": "AC-ABSENT",
+          "assertionIds": [
+            "A-ABSENT"
+          ],
+          "status": "PASS",
+          "reason": "Fixture verifier evidence covers this outcome.",
+          "evidence": [
+            {
+              "artifactId": "generatedartifact-000000000007",
+              "contentDigest": "sha256:0fdccec05a782aa56c74ed711499b2c9eb0c2d3b9c2345d7a40792c8eaacb0e3",
+              "contractType": "VERIFICATION_EVIDENCE",
+              "schemaVersion": "1.0.0"
+            }
+          ]
+        },
+        {
+          "criterionId": "AC-PRESENT",
+          "assertionIds": [
+            "A-PRESENT"
+          ],
+          "status": "PASS",
+          "reason": "Fixture verifier evidence covers this outcome.",
+          "evidence": [
+            {
+              "artifactId": "generatedartifact-000000000007",
+              "contentDigest": "sha256:0fdccec05a782aa56c74ed711499b2c9eb0c2d3b9c2345d7a40792c8eaacb0e3",
+              "contractType": "VERIFICATION_EVIDENCE",
+              "schemaVersion": "1.0.0"
+            }
+          ]
+        },
+        {
+          "criterionId": "AC-SHARED",
+          "assertionIds": [
+            "A-PRESENT"
+          ],
+          "status": "PASS",
+          "reason": "Fixture verifier evidence covers this outcome.",
+          "evidence": [
+            {
+              "artifactId": "generatedartifact-000000000007",
+              "contentDigest": "sha256:0fdccec05a782aa56c74ed711499b2c9eb0c2d3b9c2345d7a40792c8eaacb0e3",
+              "contractType": "VERIFICATION_EVIDENCE",
+              "schemaVersion": "1.0.0"
+            }
+          ]
+        }
+      ],
+      "routing": "CONTINUE"
+    }
+  },
+  {
+    "name": "decision",
+    "expectedCode": "ACTION_BINDING_MISMATCH",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000cc",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "INTENT_DECISION",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "controller",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "INTENT_DECISION",
+      "workflowExecutionId": "workflowexecution-111111111111",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "grant": {
+        "artifactId": "generatedartifact-000000000004",
+        "contentDigest": "sha256:14c612a1479d598534559f2abf979447c8f2017bba930252aa11492ddf00e19f",
+        "contractType": "SCOPE_GRANT",
+        "schemaVersion": "1.0.0"
+      },
+      "candidate": {
+        "artifactId": "generatedartifact-000000000005",
+        "contentDigest": "sha256:b770e8791c6d048e4316e4e4f223c7bc65c22843b9c9f726e4283aca4de5fb7a",
+        "contractType": "CANDIDATE_CHANGE",
+        "schemaVersion": "1.0.0"
+      },
+      "results": {
+        "artifactId": "generatedartifact-000000000008",
+        "contentDigest": "sha256:8068b037633e96a43a8ce7d5bee4fb6b6089ee2b0492e0d8b461c8b4c38568be",
+        "contractType": "REQUIREMENT_RESULTS",
+        "schemaVersion": "1.0.0"
+      },
+      "policyRefs": [
+        {
+          "kind": "Policy",
+          "name": "intent-safety",
+          "version": "1.0.0"
+        }
+      ],
+      "action": "PUBLISH_ACCEPTED",
+      "target": {
+        "repository": "example/widgets",
+        "branch": "changed-target"
+      },
+      "actionDigest": "sha256:65efa6f55a18a52d4f7ef419ecd47aef6b6c6f6c489c4359b7e4ec82fc17aa87",
+      "decision": "ALLOW",
+      "routing": "CONTINUE",
+      "approvals": []
+    }
+  },
+  {
+    "name": "results",
+    "expectedCode": "MISSING_CRITERION",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000cd",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "REQUIREMENT_RESULTS",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "controller",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "REQUIREMENT_RESULTS",
+      "workflowExecutionId": "workflowexecution-111111111111",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "plan": {
+        "artifactId": "generatedartifact-000000000003",
+        "contentDigest": "sha256:e2de03f5142f6f42112922d0b2f2a98eefcd0d3e80a15e3b1a58cc36cbce4c50",
+        "contractType": "OUTCOME_PLAN",
+        "schemaVersion": "1.0.0"
+      },
+      "candidate": {
+        "artifactId": "generatedartifact-000000000005",
+        "contentDigest": "sha256:b770e8791c6d048e4316e4e4f223c7bc65c22843b9c9f726e4283aca4de5fb7a",
+        "contractType": "CANDIDATE_CHANGE",
+        "schemaVersion": "1.0.0"
+      },
+      "results": [
+        {
+          "criterionId": "AC-ABSENT",
+          "assertionIds": [
+            "A-ABSENT"
+          ],
+          "status": "PASS",
+          "reason": "Fixture verifier evidence covers this outcome.",
+          "evidence": [
+            {
+              "artifactId": "generatedartifact-000000000007",
+              "contentDigest": "sha256:0fdccec05a782aa56c74ed711499b2c9eb0c2d3b9c2345d7a40792c8eaacb0e3",
+              "contractType": "VERIFICATION_EVIDENCE",
+              "schemaVersion": "1.0.0"
+            }
+          ]
+        },
+        {
+          "criterionId": "AC-PRESENT",
+          "assertionIds": [
+            "A-PRESENT"
+          ],
+          "status": "PASS",
+          "reason": "Fixture verifier evidence covers this outcome.",
+          "evidence": [
+            {
+              "artifactId": "generatedartifact-000000000007",
+              "contentDigest": "sha256:0fdccec05a782aa56c74ed711499b2c9eb0c2d3b9c2345d7a40792c8eaacb0e3",
+              "contractType": "VERIFICATION_EVIDENCE",
+              "schemaVersion": "1.0.0"
+            }
+          ]
+        }
+      ],
+      "routing": "CONTINUE"
+    }
+  },
+  {
+    "name": "plan",
+    "expectedCode": "INVENTED_LITERAL_OBLIGATION",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000ce",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "OUTCOME_PLAN",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "planner",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "OUTCOME_PLAN",
+      "workflowExecutionId": "workflowexecution-111111111111",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "context": {
+        "artifactId": "generatedartifact-000000000002",
+        "contentDigest": "sha256:c2f90cd44f92880df6c9bf93746d75b2617ce27428d28a9c8100c28df422edf2",
+        "contractType": "GROUNDED_CONTEXT",
+        "schemaVersion": "1.0.0"
+      },
+      "strategy": "Replace the obsolete sentence once; verify absence and presence on the postimage.",
+      "assertions": [
+        {
+          "id": "A-ABSENT",
+          "criterionIds": [
+            "AC-ABSENT"
+          ],
+          "targetIds": [
+            "readme-body"
+          ],
+          "kind": "ABSENCE",
+          "expected": "Obsolete sentence.",
+          "verifier": {
+            "name": "text-outcomes",
+            "version": "1.0.0"
+          }
+        },
+        {
+          "id": "A-PRESENT",
+          "criterionIds": [
+            "AC-PRESENT",
+            "AC-SHARED"
+          ],
+          "targetIds": [
+            "readme-body"
+          ],
+          "kind": "EXACT_BYTES",
+          "expected": "> Updated wording",
+          "verifier": {
+            "name": "text-outcomes",
+            "version": "1.0.0"
+          }
+        }
+      ],
+      "readOnlyTargetIds": [],
+      "risks": [
+        "Preserve surrounding text."
+      ]
+    }
+  },
+  {
+    "name": "grant",
+    "expectedCode": "USER_RESTRICTION_VIOLATION",
+    "metadata": {
+      "apiVersion": "aep.dev/v1alpha1",
+      "kind": "GeneratedArtifact",
+      "id": "generatedartifact-0000000000cf",
+      "traceId": "trace-intent-fixture",
+      "createdAt": "2026-12-06T00:00:00Z",
+      "updatedAt": "2026-12-06T00:00:00Z",
+      "taskExecutionId": "taskexecution-222222222222",
+      "artifactType": "SCOPE_GRANT",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "mediaType": "application/json",
+      "provenance": {
+        "actor": "controller",
+        "workflowExecutionId": "workflowexecution-111111111111",
+        "taskExecutionId": "taskexecution-222222222222",
+        "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceRefs": [
+          {
+            "kind": "Policy",
+            "name": "intent-safety",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    },
+    "payload": {
+      "schemaVersion": "1.0.0",
+      "contractType": "SCOPE_GRANT",
+      "workflowExecutionId": "workflowexecution-111111111111",
+      "taskExecutionId": "taskexecution-222222222222",
+      "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "intent": {
+        "artifactId": "generatedartifact-000000000001",
+        "contentDigest": "sha256:d71f83408cac416ccfd3299820a5614507a7d6b836abb6f973275184a75a309d",
+        "contractType": "INTENT_CONTRACT",
+        "schemaVersion": "1.0.0"
+      },
+      "plan": {
+        "artifactId": "generatedartifact-000000000003",
+        "contentDigest": "sha256:e2de03f5142f6f42112922d0b2f2a98eefcd0d3e80a15e3b1a58cc36cbce4c50",
+        "contractType": "OUTCOME_PLAN",
+        "schemaVersion": "1.0.0"
+      },
+      "context": {
+        "artifactId": "generatedartifact-000000000002",
+        "contentDigest": "sha256:c2f90cd44f92880df6c9bf93746d75b2617ce27428d28a9c8100c28df422edf2",
+        "contractType": "GROUNDED_CONTEXT",
+        "schemaVersion": "1.0.0"
+      },
+      "units": [
+        {
+          "groundingId": "readme-body",
+          "path": "README.md",
+          "preimageDigest": "sha256:114f9e4b683d455fb2b6992c3720650a89a15e398fcbcde75436f41dafc2dd6d",
+          "span": {
+            "startByte": 0,
+            "endByte": 19
+          },
+          "operations": [
+            "REPLACE",
+            "DELETE",
+            "REWRITE_FILE"
+          ]
+        }
+      ],
+      "policyRefs": [
+        {
+          "kind": "Policy",
+          "name": "intent-safety",
+          "version": "1.0.0"
+        }
+      ],
+      "requiredApprovalIds": [],
+      "supersedes": null
+    }
+  }
+]

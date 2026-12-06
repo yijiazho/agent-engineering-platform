@@ -4,6 +4,11 @@ A successful provider response can still fail AEP semantic validation. JSON Sche
 checks structure; AnalyzeIssue also checks how every acceptance criterion is
 owned and verified before publishing an ISSUE_ANALYSIS artifact.
 
+This guide describes the current production route. AEP-085 adds separate
+[intent-grounded payload contracts](../architecture/intent-grounded-contracts.md)
+that can express absence and many-to-many outcome coverage. Those contracts do
+not switch AnalyzeIssue or relax the insertion ownership checks below.
+
 ## Content And Evaluator Criteria
 
 A document criterion such as "README reports 68 of the 84 tasks complete" belongs

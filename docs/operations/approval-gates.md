@@ -214,3 +214,11 @@ python -m pytest tests/test_approval.py tests/test_approval_cli.py \
 The tests cover approval, rejection, unauthorized identity, stale artifacts,
 expiry, duplicate submissions, restart while pending, and post-approval single
 execution.
+
+## Intent-Grounded Decision Bindings
+
+AEP-085 adds opt-in [decision binding contracts](../architecture/intent-grounded-contracts.md)
+for exact intent, grant, candidate, results, resolved Policy and publication action
+digests. They are evidence contracts; they do not perform approval authorization
+or change the production approval flow documented above. Required approvals must
+still pass this flow's identity, status, expiry and policy checks before effects.
