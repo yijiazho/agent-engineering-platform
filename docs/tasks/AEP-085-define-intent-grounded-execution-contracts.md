@@ -1,0 +1,49 @@
+# AEP-085: Define Intent-Grounded Execution Contracts
+
+**Status:** Not Started
+
+## Context
+
+Criterion insertion maps cannot represent supported non-insertion outcomes without constraining an implementation. Define the new mode before weakening any legacy guard.
+
+## Deliverable
+
+Versioned schemas and deterministic fixtures for intent artifacts, grounded references, scope grants, candidate identities, requirement results, feedback and follow-up proposals. These are runtime evidence/GeneratedArtifacts, not declarative Artifact Resources.
+
+## Dependencies
+
+* [AEP-002](AEP-002-define-runtime-object-schemas.md)
+* [AEP-018](AEP-018-implement-generatedartifact-store.md)
+* [AEP-053](AEP-053-bind-planning-decisions-to-exact-repository-evidence.md)
+* [AEP-059](AEP-059-implement-artifact-bound-human-approval-gates.md)
+* [AEP-062](AEP-062-add-first-class-execution-budgets.md)
+* [AEP-067](AEP-067-derive-trusted-region-authorization-server-side.md)
+* [AEP-068](AEP-068-support-multi-scope-planning-evidence.md)
+
+## Acceptance Criteria
+
+* Bind original Event/request digest, criterion IDs and source provenance, mandatory/optional flags, interpretations, explicit constraints, exact literals versus examples, ambiguity and immutable amendments.
+* Separate context relevance, grounded facts, plan proposals, grant authority, candidate changes and verification. Define many-to-many criterion/assertion coverage without mandatory insertion bindings.
+* Define PASS/FAIL/UNKNOWN requirement results and REVIEW_REQUIRED routing separately from existing runtime status enums; missing evidence cannot be represented as PASS.
+* Bind grants and approval/publication decisions to intent, revision, preimage, candidate/action digests and resolved Policy; Agents cannot issue their own grants.
+* Specify bounded typed candidate/context/scope/clarification responses, feedback reasons and configured attempt limits; define schema compatibility, migration and legacy replay explicitly.
+* Fixtures cover absence without insertion, one replacement satisfying several outcomes, ambiguity, unsupported verification, issue quote syntax, stale bindings and rejected privilege escalation.
+
+## Required Tests
+
+Validate positive/negative schema fixtures, deterministic canonical identities, unknown fields, cross-execution ownership and immutable historical-version reads. No handler switch or production Resource promotion in this task.
+
+## Scope And Compatibility
+
+Implement only this boundary of ADR-009. Keep current production behavior until
+an explicitly versioned route enables the new contracts. Preserve historical
+runtime objects and legacy schema interpretation. No Artifact becomes a
+Resource; Agents do not retrieve knowledge or control scheduling. Update affected
+schemas, fixtures, curated sources, architecture, runbooks and task status with
+implementation. Do not claim an unimplemented graph, verifier or live pilot.
+
+## Design References
+
+* [Intent-grounded execution](../architecture/intent-grounded-execution.md)
+* [ADR-009](../adr/ADR-009-intent-grounded-execution.md)
+* [Execution plan](../execution-plan.md)

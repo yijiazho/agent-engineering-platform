@@ -1,5 +1,18 @@
 # Workflow Runtime
 
+Target evolution: [ADR-009](../adr/ADR-009-intent-grounded-execution.md) and
+[intent-grounded execution](intent-grounded-execution.md) define a versioned mode
+with outcome-based planning, controller-validated scope grants, candidate
+verification and bounded context/correction follow-ups. AEP-085 through AEP-094
+are Not Started. Current insert-oriented behavior described below remains the
+implemented contract; historical artifacts are not reinterpreted. Follow-ups use
+Resource-declared templates and finite acyclic attempts, shared budgets and
+durable claims. Agents cannot schedule arbitrary Tasks or retrieve knowledge.
+Requirement PASS/FAIL/UNKNOWN results and REVIEW_REQUIRED routing are proposed
+contracts, not additions to the current TaskExecution status enum. Automatic
+publication stays blocked on mandatory unknown/failed outcomes; review-only
+publication needs a separately governed action and exact artifact binding.
+
 **Project:** AI Agent Engineering Platform (AEP)
 
 **Document:** Workflow Runtime

@@ -1,5 +1,13 @@
 # Context Builder
 
+Target evolution: [intent-grounded execution](intent-grounded-execution.md)
+separates context relevance, grounded facts, edit grants and outcome verification.
+AEP-085 through AEP-094 add bounded context/scope follow-ups. These are planned;
+the implemented planning-evidence and insertion contracts below still apply to
+legacy/current Resources. The new mode preserves revision/digest checks, complete
+editable inputs and server-derived scope without requiring predicted insertion
+text or model-authored labels. Context Builder owns retrieval for follow-up Tasks.
+
 **Project:** AI Agent Engineering Platform (AEP)
 
 **Document:** Context Builder

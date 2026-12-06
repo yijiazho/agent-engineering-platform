@@ -393,6 +393,21 @@ Evaluations may verify:
 
 Promotion depends on workflow-defined evaluation policies.
 
+### Intent-Grounded Execution Target
+
+[ADR-009](adr/ADR-009-intent-grounded-execution.md) defines the next issue-to-PR
+remediation, tracked by AEP-085 through AEP-094. Separate original intent,
+revision-bound context, controller-issued editing scope and actual candidate
+verification. Agents may choose equivalent implementations inside scope and
+propose additional context; deterministic Tasks own retrieval, grants, finite
+follow-ups and budgets. Preserve hard provenance, capability and unrelated-content
+checks. Verify outcomes independently of predicted insertion text or operation
+partitioning, including supported absence/removal conditions. Report unverifiable
+requirements as UNKNOWN, never implied PASS. Hard failures and mandatory unknowns
+block automatic acceptance; review-only publication is a separate explicit Policy
+action with artifact-bound approval where required. This is target design, not
+implemented behavior. See the [architecture](architecture/intent-grounded-execution.md).
+
 ---
 
 ## Human Approval
