@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "1.0.0",
+  "contractType": "FOLLOWUP_PROPOSAL",
+  "workflowExecutionId": "workflowexecution-111111111111",
+  "taskExecutionId": "taskexecution-222222222222",
+  "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "intent": {
+    "artifactId": "generatedartifact-000000000001",
+    "contentDigest": "sha256:d25f23eba58d44346c761181d4af0afc8a3cfec662b8b11e7bc099f66e7c6dd3",
+    "contractType": "INTENT_CONTRACT",
+    "schemaVersion": "1.0.0"
+  },
+  "feedback": {
+    "artifactId": "generatedartifact-00000000000a",
+    "contentDigest": "sha256:1f4009ff18b49949daf79f9a77211561de8810197a719bf9501526b4d470b4cb",
+    "contractType": "EXECUTION_FEEDBACK",
+    "schemaVersion": "1.0.0"
+  },
+  "parentProposal": null,
+  "attempt": 1,
+  "limits": {
+    "candidate": 2,
+    "context": 2,
+    "scope": 1,
+    "clarification": 1,
+    "total": 4,
+    "budgetLedgerId": "execution-budget-1",
+    "configurationRefs": [
+      {
+        "kind": "Workflow",
+        "name": "intent-example",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "response": {
+    "kind": "CONTEXT",
+    "paths": [
+      "docs/guide.md"
+    ],
+    "reason": "Read-only background.",
+    "tasks": [
+      "arbitrary-task"
+    ]
+  }
+}

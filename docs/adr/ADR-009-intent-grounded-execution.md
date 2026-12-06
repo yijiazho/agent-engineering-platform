@@ -2,7 +2,8 @@
 
 **Status:** Accepted
 
-**Implementation Status:** Design only; AEP-085 through AEP-094 are Not Started.
+**Implementation Status:** AEP-085 provides opt-in versioned evidence contracts.
+AEP-086 through AEP-094 remain Not Started; production behavior is unchanged.
 
 ## Context
 

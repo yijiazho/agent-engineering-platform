@@ -55,6 +55,12 @@ checks. The versioned Prompt includes worked ownership examples; see
 [criterion ownership](docs/operations/issue-analysis-criterion-ownership.md) for
 semantic validation failures and unsupported requirements.
 
+Intent-grounded execution has opt-in versioned evidence contracts for intent,
+grounding, scope grants, candidates, requirement results and bounded follow-up
+proposals. Production handlers retain the current insertion contracts. See
+[intent-grounded contracts](docs/architecture/intent-grounded-contracts.md) for
+payload schemas, authority checks, canonical identities and historical replay.
+
 ## Repository Layout
 
 ```text

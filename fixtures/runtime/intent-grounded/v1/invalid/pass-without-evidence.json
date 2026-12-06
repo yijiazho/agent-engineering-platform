@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "1.0.0",
+  "contractType": "REQUIREMENT_RESULTS",
+  "workflowExecutionId": "workflowexecution-111111111111",
+  "taskExecutionId": "taskexecution-222222222222",
+  "repositoryRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "intent": {
+    "artifactId": "generatedartifact-000000000001",
+    "contentDigest": "sha256:d25f23eba58d44346c761181d4af0afc8a3cfec662b8b11e7bc099f66e7c6dd3",
+    "contractType": "INTENT_CONTRACT",
+    "schemaVersion": "1.0.0"
+  },
+  "plan": {
+    "artifactId": "generatedartifact-000000000003",
+    "contentDigest": "sha256:fd28cc2b45a4746518b4c92d227e80122e73b7bff11d1bbbfcb1046901698f0c",
+    "contractType": "OUTCOME_PLAN",
+    "schemaVersion": "1.0.0"
+  },
+  "candidate": {
+    "artifactId": "generatedartifact-000000000005",
+    "contentDigest": "sha256:a52403e662556630e1e7f54011b05b41a998e5fb51c99aced06a46e1c538f3ba",
+    "contractType": "CANDIDATE_CHANGE",
+    "schemaVersion": "1.0.0"
+  },
+  "results": [
+    {
+      "criterionId": "AC-ABSENT",
+      "assertionIds": [
+        "A-ABSENT"
+      ],
+      "status": "PASS",
+      "reason": "Fixture verifier evidence covers this outcome.",
+      "evidence": []
+    },
+    {
+      "criterionId": "AC-PRESENT",
+      "assertionIds": [
+        "A-PRESENT"
+      ],
+      "status": "PASS",
+      "reason": "Fixture verifier evidence covers this outcome.",
+      "evidence": [
+        {
+          "artifactId": "generatedartifact-000000000007",
+          "contentDigest": "sha256:9f59af54875d55f6215ac9eda0b81c3695ae13f600a89816ea8da12d301b36fb",
+          "contractType": "VERIFICATION_EVIDENCE",
+          "schemaVersion": "1.0.0"
+        }
+      ]
+    },
+    {
+      "criterionId": "AC-SHARED",
+      "assertionIds": [
+        "A-PRESENT"
+      ],
+      "status": "PASS",
+      "reason": "Fixture verifier evidence covers this outcome.",
+      "evidence": [
+        {
+          "artifactId": "generatedartifact-000000000007",
+          "contentDigest": "sha256:9f59af54875d55f6215ac9eda0b81c3695ae13f600a89816ea8da12d301b36fb",
+          "contractType": "VERIFICATION_EVIDENCE",
+          "schemaVersion": "1.0.0"
+        }
+      ]
+    }
+  ],
+  "routing": "CONTINUE"
+}

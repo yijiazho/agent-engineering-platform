@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aep.dev/schemas/runtime/intent-grounded/v1/intent-contract.schema.json",
+  "title": "INTENT_CONTRACT payload v1.0.0",
+  "$ref": "./definitions.schema.json#/$defs/INTENT_CONTRACT"
+}
