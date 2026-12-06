@@ -1,0 +1,50 @@
+{
+  "acceptanceCriteria": [
+    {
+      "id": "count",
+      "text": "README reports 68 of the 84 tasks complete."
+    }
+  ],
+  "acceptanceCriterionInsertions": [
+    {
+      "criterionId": "count",
+      "requiredInsertions": [
+        {
+          "path": "README.md",
+          "value": "68 of the 84"
+        }
+      ]
+    }
+  ],
+  "planningPredicates": [
+    {
+      "criterionId": "count",
+      "scopeType": "EXACT",
+      "path": "README.md",
+      "maxPaths": 1,
+      "maxBytes": 4096,
+      "region": {
+        "kind": "MARKDOWN_SECTION",
+        "name": "Current Status"
+      },
+      "predicate": {
+        "kind": "TEXT_PRESENT",
+        "value": "63 of the 84"
+      },
+      "postcondition": {
+        "kind": "TEXT_PRESENT",
+        "value": "68 of the 84"
+      },
+      "selectionReason": "Correct the count in the requested section."
+    }
+  ],
+  "evaluatorRequirements": [
+    {
+      "criterionId": "count",
+      "owner": "PATCH_EVALUATION",
+      "requirementId": "DIFF_CHECK_PASSES",
+      "path": "README.md",
+      "selectionReason": "Ensure the updated content is correct."
+    }
+  ]
+}

@@ -3,7 +3,7 @@
     "kind":  "Agent",
     "metadata":  {
                      "name":  "issue-analyzer",
-                     "version":  "1.12.0"
+                     "version":  "1.13.0"
                  },
     "spec":  {
     "modelSelectionRef": {"kind": "ModelSelectionPolicy", "name": "issue-analyzer-models", "version": "1.0.0"},
@@ -12,7 +12,7 @@
                  "promptRef":  {
                                    "kind":  "Prompt",
                                    "name":  "issue-analysis",
-                                   "version":  "1.9.0"
+                                   "version":  "1.10.0"
                                },
                  "modelRef": {"kind": "Model", "name": "router-efficient", "version": "1.0.0"},
                  "policyRefs":  [

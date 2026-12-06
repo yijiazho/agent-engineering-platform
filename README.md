@@ -50,6 +50,11 @@ reported identities, retry usage, and reconciliation. See
 [model selection inspection](docs/operations/model-selection-inspection.md) for
 `show`/`explain` examples and stable JSON fields.
 
+Issue analysis separates document conditions from explicitly requested evaluator
+checks. The versioned Prompt includes worked ownership examples; see
+[criterion ownership](docs/operations/issue-analysis-criterion-ownership.md) for
+semantic validation failures and unsupported requirements.
+
 ## Repository Layout
 
 ```text

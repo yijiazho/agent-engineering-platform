@@ -3,7 +3,7 @@
     "kind":  "Workflow",
     "metadata":  {
                      "name":  "issue-to-pr",
-                     "version":  "1.40.0",
+                     "version":  "1.41.0",
                      "description":  "Turn a repository issue into a validated, unmerged pull request."
                  },
     "spec":  {
@@ -23,7 +23,7 @@
                                    "taskRef":  {
                                                    "kind":  "Task",
                                                    "name":  "analyze-issue",
-                                                   "version":  "1.14.0"
+                                                   "version":  "1.15.0"
                                                }
                                },
                                {
@@ -36,7 +36,7 @@
                                                      {
                                                          "kind":  "Task",
                                                          "name":  "analyze-issue",
-                                                         "version":  "1.14.0"
+                                                         "version":  "1.15.0"
                                                      }
                                                  ]
                                },
