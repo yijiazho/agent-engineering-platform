@@ -1,5 +1,13 @@
 # Repository Intelligence
 
+The accepted [intent-grounded execution design](intent-grounded-execution.md)
+uses bounded relationship expansion for context discovery and reports missing or
+inferred edges explicitly. AEP-087 adds that implementation; current definition
+indexing does not imply a complete dependency/call graph. Retrieval scores and
+graph neighbors neither prove outcomes nor grant edit authority. The repository
+graph can contain cycles; it is distinct from the Workflow Task DAG. Semantic
+indexing/hybrid retrieval remain optional AEP-069/AEP-070 work.
+
 **Project:** AI Agent Engineering Platform (AEP)
 
 **Document:** Repository Intelligence

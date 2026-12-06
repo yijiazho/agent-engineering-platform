@@ -26,9 +26,9 @@ or `Blocked` as implementation state changes.
 | ------ | ----: |
 | Completed | 68 |
 | In Progress | 2 |
-| Not Started | 14 |
+| Not Started | 24 |
 | Blocked | 0 |
-| Total | 84 |
+| Total | 94 |
 
 The completed work establishes schemas, resource loading, runtime persistence,
 GitHub issue event normalization and deduplication, WorkflowExecution creation,
@@ -222,22 +222,46 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 68 | [AEP-069: Build Revision-Bound Semantic Repository Index](tasks/AEP-069-build-revision-bound-semantic-repository-index.md) | Not Started |
 | 69 | [AEP-070: Add Hybrid Semantic And Lexical Context Retrieval](tasks/AEP-070-add-hybrid-semantic-and-lexical-context-retrieval.md) | Not Started |
 | 70 | [AEP-071: Harden Durable Runtime Checkpoint and Audit Events](tasks/AEP-071-harden-durable-runtime-checkpoint-and-audit-events.md) | In Progress |
-| 71 | [AEP-072: Bind Documentation Scope Constraints to Patch Evidence](tasks/AEP-072-bind-documentation-scope-constraints.md) | Not Started |
-| 72 | [AEP-043: Deploy Self-Hosting Dogfood Pilot](tasks/AEP-043-deploy-self-hosting-dogfood-pilot.md) | In Progress |
-| 73 | [AEP-073: Implement PostgreSQL Transactional Runtime Store](tasks/AEP-073-implement-postgresql-transactional-runtime-store.md) | Not Started |
-| 74 | [AEP-074: Implement Shared Content-Addressed Evidence Store](tasks/AEP-074-implement-shared-content-addressed-evidence-store.md) | Not Started |
-| 75 | [AEP-075: Add Durable Dispatch, Execution Leases, And Worker Identity](tasks/AEP-075-add-durable-dispatch-leases-and-worker-identity.md) | Not Started |
-| 76 | [AEP-076: Add Credential-Owning Publication Service](tasks/AEP-076-add-credential-owning-publication-service.md) | Not Started |
-| 77 | [AEP-077: Package The Hetzner Small-Scale Deployment](tasks/AEP-077-package-hetzner-small-scale-deployment.md) | Not Started |
-| 78 | [AEP-078: Verify Small-Scale Backup, Restore, And Failover](tasks/AEP-078-verify-small-scale-backup-and-failover.md) | Not Started |
-| 79 | [AEP-079: Implement Repository Registration Control Plane](tasks/AEP-079-implement-repository-registration-control-plane.md) | Not Started |
-| 80 | [AEP-080: Route And Isolate Multiple Repository Registrations](tasks/AEP-080-route-and-isolate-multiple-repository-registrations.md) | Not Started |
-| 81 | [AEP-081: Define The Deterministic Model Selection Contract](tasks/AEP-081-define-deterministic-model-selection-contract.md) | Completed |
-| 82 | [AEP-082: Implement The OpenRouter Model Provider Adapter](tasks/AEP-082-implement-openrouter-model-provider-adapter.md) | Completed |
-| 83 | [AEP-083: Wire Model Selection Into Execution Budgets](tasks/AEP-083-wire-model-selection-into-execution-budgets.md) | Completed |
-| 84 | [AEP-084: Expose Model Selection Decisions In Execution Inspection](tasks/AEP-084-expose-model-selection-decisions-in-inspection.md) | Completed |
+| 71 | [AEP-073: Implement PostgreSQL Transactional Runtime Store](tasks/AEP-073-implement-postgresql-transactional-runtime-store.md) | Not Started |
+| 72 | [AEP-074: Implement Shared Content-Addressed Evidence Store](tasks/AEP-074-implement-shared-content-addressed-evidence-store.md) | Not Started |
+| 73 | [AEP-075: Add Durable Dispatch, Execution Leases, And Worker Identity](tasks/AEP-075-add-durable-dispatch-leases-and-worker-identity.md) | Not Started |
+| 74 | [AEP-076: Add Credential-Owning Publication Service](tasks/AEP-076-add-credential-owning-publication-service.md) | Not Started |
+| 75 | [AEP-077: Package The Hetzner Small-Scale Deployment](tasks/AEP-077-package-hetzner-small-scale-deployment.md) | Not Started |
+| 76 | [AEP-078: Verify Small-Scale Backup, Restore, And Failover](tasks/AEP-078-verify-small-scale-backup-and-failover.md) | Not Started |
+| 77 | [AEP-079: Implement Repository Registration Control Plane](tasks/AEP-079-implement-repository-registration-control-plane.md) | Not Started |
+| 78 | [AEP-080: Route And Isolate Multiple Repository Registrations](tasks/AEP-080-route-and-isolate-multiple-repository-registrations.md) | Not Started |
+| 79 | [AEP-081: Define The Deterministic Model Selection Contract](tasks/AEP-081-define-deterministic-model-selection-contract.md) | Completed |
+| 80 | [AEP-082: Implement The OpenRouter Model Provider Adapter](tasks/AEP-082-implement-openrouter-model-provider-adapter.md) | Completed |
+| 81 | [AEP-083: Wire Model Selection Into Execution Budgets](tasks/AEP-083-wire-model-selection-into-execution-budgets.md) | Completed |
+| 82 | [AEP-084: Expose Model Selection Decisions In Execution Inspection](tasks/AEP-084-expose-model-selection-decisions-in-inspection.md) | Completed |
+| 83 | [AEP-085: Define Intent-Grounded Execution Contracts](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Not Started |
+| 84 | [AEP-086: Ground Intent And Outcome-Based Plans](tasks/AEP-086-ground-intent-and-outcome-based-plans.md) | Not Started |
+| 85 | [AEP-072: Bind Documentation Scope Constraints to Patch Evidence](tasks/AEP-072-bind-documentation-scope-constraints.md) | Not Started |
+| 86 | [AEP-043: Deploy Self-Hosting Dogfood Pilot](tasks/AEP-043-deploy-self-hosting-dogfood-pilot.md) | In Progress |
+| 87 | [AEP-087: Add Bounded Repository Relationship Context](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Not Started |
+| 88 | [AEP-088: Implement Context Negotiation And Scope Grants](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md) | Not Started |
+| 89 | [AEP-089: Support General Edits Within Verified Scope](tasks/AEP-089-support-general-edits-within-verified-scope.md) | Not Started |
+| 90 | [AEP-090: Verify Candidate Outcomes And Uncertainty](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |
+| 91 | [AEP-091: Orchestrate Bounded Correction And Context Follow-Ups](tasks/AEP-091-orchestrate-bounded-correction-and-context-followups.md) | Not Started |
+| 92 | [AEP-092: Audit Intent And Context Drift Across Agents](tasks/AEP-092-audit-intent-and-context-drift-across-agents.md) | Not Started |
+| 93 | [AEP-093: Expose Outcome Evidence And Govern Review Publication](tasks/AEP-093-expose-outcome-evidence-and-govern-review-publication.md) | Not Started |
+| 94 | [AEP-094: Integrate Intent-Grounded Workflow And Dogfood Gates](tasks/AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md) | Not Started |
 
 ---
+
+# Intent-Grounded Execution Remediation
+
+AEP-085 through AEP-094 implement [ADR-009](adr/ADR-009-intent-grounded-execution.md)
+and the [target architecture](architecture/intent-grounded-execution.md).
+Contracts precede grounding/planning, bounded relationships/context, general scoped
+edits, outcome verification, correction orchestration, drift audit, inspection and
+publication, then the new production generation. All ten tasks are Not Started.
+AEP-072 reuses AEP-085/AEP-086 contracts for changed-path verification and feeds
+AEP-090; AEP-071 durability is required before AEP-091 follow-up orchestration.
+Existing scope/preimage checks remain active until explicit versioned migration.
+AEP-069/AEP-070 are optional retrieval enhancements, not prerequisites. The legacy
+completed tasks retain their status; the new phase does not imply a completed live
+pilot or change current publication authority.
 
 # Dependency Tracker
 
@@ -314,7 +338,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | AEP-069 | AEP-003, AEP-004, AEP-015, AEP-016, AEP-017, AEP-018, AEP-039, AEP-045, AEP-046, AEP-062 | Not Started |
 | AEP-070 | AEP-016, AEP-017, AEP-029, AEP-045, AEP-053, AEP-054, AEP-069, AEP-046, AEP-062 | Not Started |
 | AEP-071 | AEP-002, AEP-004, AEP-008, AEP-010, AEP-011, AEP-018, AEP-036, AEP-040, AEP-056, AEP-058 | In Progress |
-| AEP-072 | AEP-025, AEP-027, AEP-029, AEP-030, AEP-040, AEP-052, AEP-055, AEP-056, AEP-066, AEP-068, AEP-057 | Not Started |
+| AEP-072 | AEP-025, AEP-027, AEP-029, AEP-030, AEP-040, AEP-052, AEP-055, AEP-056, AEP-066, AEP-068, AEP-057, AEP-085, AEP-086 | Not Started |
 | AEP-073 | AEP-004 | Not Started |
 | AEP-074 | AEP-018, AEP-073 | Not Started |
 | AEP-075 | AEP-010, AEP-011, AEP-039, AEP-073 | Not Started |
@@ -327,6 +351,16 @@ The following order respects task dependencies and keeps contract work ahead of 
 | AEP-082 | AEP-014, AEP-042, AEP-046, AEP-052, AEP-062, AEP-081 | Completed |
 | AEP-083 | AEP-010, AEP-011, AEP-012, AEP-013, AEP-040, AEP-046, AEP-058, AEP-062, AEP-081, AEP-082 | Completed |
 | AEP-084 | AEP-056, AEP-057, AEP-062, AEP-081, AEP-082, AEP-083 | Completed |
+| AEP-085 | AEP-002, AEP-018, AEP-053, AEP-059, AEP-062, AEP-067, AEP-068 | Not Started |
+| AEP-086 | AEP-085, AEP-029, AEP-030, AEP-053, AEP-068 | Not Started |
+| AEP-087 | AEP-016, AEP-017, AEP-039, AEP-063, AEP-085 | Not Started |
+| AEP-088 | AEP-085, AEP-086, AEP-087, AEP-017, AEP-020, AEP-039, AEP-062 | Not Started |
+| AEP-089 | AEP-085, AEP-086, AEP-088, AEP-051, AEP-066, AEP-067, AEP-068 | Not Started |
+| AEP-090 | AEP-085, AEP-086, AEP-089, AEP-025, AEP-026, AEP-027, AEP-033, AEP-072 | Not Started |
+| AEP-091 | AEP-085, AEP-088, AEP-089, AEP-090, AEP-010, AEP-011, AEP-057, AEP-058, AEP-062, AEP-083, AEP-071 | Not Started |
+| AEP-092 | AEP-085, AEP-086, AEP-087, AEP-089, AEP-090, AEP-091 | Not Started |
+| AEP-093 | AEP-085, AEP-090, AEP-091, AEP-092, AEP-028, AEP-056, AEP-059, AEP-084 | Not Started |
+| AEP-094 | AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-037, AEP-047 | Not Started |
 
 ---
 
@@ -351,6 +385,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | Small-Scale Deployment And Recovery | AEP-077, AEP-078 | Not Started |
 | Multi-Repository Registration | AEP-079, AEP-080 | Not Started |
 | Model Selection And Routing | AEP-081, AEP-082, AEP-083, AEP-084 | Completed |
+| Intent-Grounded Execution And Bounded Adaptation | AEP-085, AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-094 | Not Started |
 
 ---
 

@@ -836,7 +836,16 @@ for bounded issue-to-PR and evaluation-suite examples.
 ## Current Status
 
 This repository is in active MVP implementation. The declarative and runtime
-contracts are established, and 63 of the 84 implementation tasks are complete.
+contracts are established, and 68 of the 94 implementation tasks are complete.
+
+The accepted [intent-grounded execution design](docs/architecture/intent-grounded-execution.md)
+separates intent, context, edit authority and candidate verification. New tasks
+AEP-085 through AEP-094 are Not Started; they retain hard safety boundaries while
+allowing outcome-based plans, bounded context/correction follow-ups and explicit
+verification uncertainty. See [ADR-009](docs/adr/ADR-009-intent-grounded-execution.md).
+Current production behavior and historical evidence remain unchanged. Existing
+curated KnowledgeBase paths cover these README, architecture, ADR and task sources;
+no source configuration change or manual derived-knowledge edit is required.
 
 The implementation plan is split into independent task files under [docs/tasks](docs/tasks/). Each task includes context, dependencies, deliverable, and acceptance criteria.
 

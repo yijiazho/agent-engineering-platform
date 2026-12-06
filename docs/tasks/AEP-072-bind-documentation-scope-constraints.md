@@ -71,6 +71,8 @@ Patch Evaluation, Resources, and inspection evidence with that contract.
 * AEP-066
 * AEP-068
 * AEP-057
+* [AEP-085](AEP-085-define-intent-grounded-execution-contracts.md)
+* [AEP-086](AEP-086-ground-intent-and-outcome-based-plans.md)
 
 ## Acceptance Criteria
 

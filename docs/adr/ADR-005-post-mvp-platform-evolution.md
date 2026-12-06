@@ -144,6 +144,16 @@ contracts are reviewed and explicit implementation tasks are accepted.
 
 ---
 
+# Intent-Grounded Execution Remediation
+
+ADR-009 adds a separately tracked remediation, AEP-085 through AEP-094, for
+intent-grounded planning, bounded context adaptation and outcome verification.
+It preserves this ADR's controller-owned scheduling, budgets and publication
+boundaries. Exact/lexical context supports the first generation; semantic
+indexing and hybrid ranking are optional enhancements, not promotion prerequisites.
+See [ADR-009](ADR-009-intent-grounded-execution.md). Existing implemented planning
+contracts remain authoritative until a new versioned route is promoted.
+
 # Rejected Alternatives
 
 ## Fold All New Work Into The MVP
