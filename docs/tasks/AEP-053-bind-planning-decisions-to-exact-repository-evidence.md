@@ -244,3 +244,12 @@ does or does not require a change.
   self-hosting runbook, schemas, fixtures, Resource bundle, this task, and
   `docs/execution-plan.md` describe the same bounded planning-evidence,
   disposition, and reconciliation behavior.
+
+## Issue Analyzer Ownership Guidance
+
+The current Prompt uses worked content-only, explicit diff-check, and unsupported
+criterion examples to prevent mixed ownership. This refines generation guidance,
+not runtime acceptance: evaluator criteria still require an explicit
+`git diff --check` request and no insertions, and unowned criteria still fail.
+See [criterion ownership operations](../operations/issue-analysis-criterion-ownership.md)
+for the observed failure, Resource versions, and regression evidence.
