@@ -15,6 +15,7 @@ from aep.context_builder import ContextBuilder
 from aep.dogfood_runtime import _pinned_workspace_reader
 from aep.generated_artifact_store import InMemoryGeneratedArtifactStore
 from aep.intent_grounding import request_sources, target_id
+from aep.intent_contracts import content_digest
 from aep.intent_planning import MODE, proposal_schema
 from aep.model_invocation import FakeModelAdapter, ModelResponse, ModelUsage
 from aep.provider_schema import validate_openai_strict_schema
@@ -55,6 +56,7 @@ def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, re
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(text.encode())
     git(root, "init", "-q")
+    git(root, "config", "core.autocrlf", "false")
     git(root, "add", ".")
     git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")
     revision = git(root, "rev-parse", "HEAD")
@@ -423,3 +425,125 @@ def test_model_cannot_supply_grant_or_result_authority(tmp_path):
     assert run.results[1].failure_class.value == "EVALUATION"
     assert not payloads(run, "SCOPE_GRANT")
     assert not payloads(run, "OUTCOME_PLAN")
+
+
+@pytest.mark.parametrize("partition,outcome_count", [
+    ("combined", 1), ("split", 1), ("omit_target", 1),
+    ("combined", 2), ("split", 2), ("omit_target", 2), ("distributed", 2),
+])
+def test_criterion_retains_all_declared_outcomes_and_targets(tmp_path, partition, outcome_count):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    lines[0] = ("Remove `Obsolete sentence.` from both Overview and Keep of `README.md`.\n" if outcome_count == 1 else
+        "Remove `Obsolete sentence.` from Overview and include `Updated wording` in Keep of `README.md`.\n")
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    record = data["analysis"]["interpretations"][0]
+    record["targets"].append({"path": "README.md", "kind": "MARKDOWN_SECTION", "selector": "Keep"})
+    if outcome_count == 2:
+        record["outcomes"].append({"kind": "PRESENCE", "expected": "Updated wording"})
+    cid = data["plan"]["assertions"][0]["criterionIds"][0]
+    target_ids = [target_id(t) for t in record["targets"]]
+    assertions = []
+    for index, outcome in enumerate(record["outcomes"]):
+        groups = [[t] for t in target_ids] if partition == "split" else [
+            target_ids if partition == "combined" else [target_ids[index if partition == "distributed" else 0]]]
+        for group in groups:
+            assertions.append({"criterionIds": [cid], "targetIds": group,
+                "kind": outcome["kind"], "expected": outcome["expected"]})
+    data["plan"]["assertions"] = assertions + data["plan"]["assertions"][1:]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert run.results[0].succeeded, run.results
+    if partition == "omit_target":
+        assert not run.results[1].succeeded
+        assert run.results[1].failure_class.value == "EVALUATION"
+        assert "MISSING_REQUIRED_TARGET" in run.results[1].message
+        assert not payloads(run, "OUTCOME_PLAN")
+        assert not payloads(run, "GROUNDED_CONTEXT")
+    else:
+        assert run.results[1].succeeded, run.results
+        plan = payloads(run, "OUTCOME_PLAN")[0]
+        applicable = [a for a in plan["assertions"] if cid in a["criterionIds"]]
+        assert {t for a in applicable for t in a["targetIds"]} == set(target_ids)
+        assert {(a["kind"], a["expected"]) for a in applicable} == {(o["kind"], o["expected"]) for o in record["outcomes"]}
+        assert payloads(run, "EVALUATION_REPORT")[-1]["routing"] == "READY_FOR_SCOPE"
+
+
+@pytest.mark.parametrize("position,bom,newline", [
+    ("first", True, "\n"), ("first", True, "\r\n"), ("first", False, "\n"),
+    ("later", True, "\n"), ("later", True, "\r\n"),
+    ("decorated", True, "\n"), ("decorated", False, "\r\n"),
+])
+def test_definition_decoding_preserves_original_blob_byte_spans(tmp_path, position, bom, newline):
+    data = fixture()
+    prefix = "# caf\u00e9\n\n" if position == "later" else "@decorator\n" if position == "decorated" else ""
+    source = prefix + 'def launch():\n    return "ready \u2713"\n'
+    data["files"]["helpers.py"] = ("\ufeff" if bom else "") + source.replace("\n", newline)
+    target = {"path": "helpers.py", "kind": "DEFINITION", "selector": "launch"}
+    for record in data["analysis"]["interpretations"][:3]:
+        record["targets"] = [target]
+    for assertion in data["plan"]["assertions"]:
+        assertion["targetIds"] = [target_id(target)]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    grounded = payloads(run, "GROUNDED_CONTEXT")[0]["targets"][0]
+    raw = data["files"]["helpers.py"].encode("utf-8")
+    expected_start = raw.index(b"@decorator" if position == "decorated" else b"def launch")
+    assert grounded["preimageDigest"] == content_digest(raw)
+    assert grounded["span"] == {"startByte": expected_start, "endByte": len(raw)}
+    packages = [r for r in run.store.list_by_workflow_execution(run.workflow["id"]) if r.get("kind") == "ContextPackage"]
+    unit = next(e["content"]["intentGrounding"]["units"][0] for p in packages for e in p["elements"] if "intentGrounding" in e["content"])
+    assert unit["text"].encode("utf-8") == raw[expected_start:]
+    definition = next(d for d in run.snapshot.definitions if d.qualified_name == "launch")
+    assert content_digest(unit["text"].encode("utf-8")) == definition.source_digest
+
+
+@pytest.mark.parametrize("digest_field", ["blob_digest", "source_digest"])
+def test_bom_definition_still_rejects_stale_index_digests(tmp_path, digest_field):
+    data = fixture()
+    data["files"]["helpers.py"] = "\ufeff" + data["files"]["helpers.py"]
+    target = {"path": "helpers.py", "kind": "DEFINITION", "selector": "launch"}
+    for record in data["analysis"]["interpretations"][:3]:
+        record["targets"] = [target]
+    def stale(snapshot):
+        return replace(snapshot, definitions=tuple(replace(d, **{digest_field: content_digest(b"stale")}) for d in snapshot.definitions))
+    run = setup(tmp_path, data, provider_mutation=stale)
+    step(run)
+    step(run)
+    assert run.results[0].succeeded
+    assert not run.results[1].succeeded
+    assert "intent definition digest mismatch" in run.results[1].message
+    assert len(run.adapter.requests) == 1
+    assert not payloads(run, "OUTCOME_PLAN")
+
+
+@pytest.mark.parametrize("model_reports_ambiguity", [False, True])
+def test_example_derived_replacement_retains_unique_ambiguities_and_review(tmp_path, model_reports_ambiguity):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    lines[0] = "Replace the wording according to the example below in `README.md`.\n"
+    lines[3] = "> Old example text -> New example text\n"
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    record = data["analysis"]["interpretations"][0]
+    record["outcomes"] = [{"kind": "ABSENCE", "expected": "Old example text"},
+        {"kind": "PRESENCE", "expected": "New example text"}]
+    reason = "Text condition comes from an example/context, not an explicit requirement."
+    if model_reports_ambiguity:
+        record["ambiguities"] = [reason, "Meaning needs confirmation."]
+    old = data["plan"]["assertions"][0]
+    first = [dict(old, kind=o["kind"], expected=o["expected"]) for o in record["outcomes"]]
+    data["plan"]["assertions"] = first + data["plan"]["assertions"][1:]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    ambiguity = payloads(run, "INTENT_CONTRACT")[0]["criteria"][0]["ambiguities"]
+    expected = [reason, "Meaning needs confirmation."] if model_reports_ambiguity else [reason]
+    assert ambiguity == expected
+    assert len(payloads(run, "OUTCOME_PLAN")) == 1
+    assert all(r["results"][0]["status"] == "UNKNOWN" and r["routing"] == "REVIEW_REQUIRED" for r in payloads(run, "EVALUATION_REPORT"))

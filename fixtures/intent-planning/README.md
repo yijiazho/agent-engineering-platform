@@ -16,6 +16,11 @@ restriction. A plan describes outcomes without insertion bindings or authority.
 plans, unsupported behavior, ambiguity, explicit literals, structural conditions,
 missing/ambiguous/oversized targets, files/absence/definitions, typed requests,
 foreign evidence, duplicate calls, invalid outputs and mixed legacy consumers.
+Review regressions also cover complete multi-target obligations with combined or
+split assertions, UTF-8 BOM definition digests/original byte spans across LF/CRLF
+and decorated/later definitions, stale definition digests, and repeated
+example-derived ambiguity reasons. Temporary repositories disable Git newline
+conversion so committed blob bytes match the intended newline fixtures.
 
 See [the operations guide](../../docs/operations/intent-grounded-planning.md)
 for configuration, source identity, uncertainty and compatibility boundaries.

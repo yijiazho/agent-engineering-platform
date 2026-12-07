@@ -7,7 +7,7 @@ from hashlib import sha256
 from aep.context_builder import ContextInputValidationError, RequiredContextError
 from aep.intent_contracts import canonical_bytes, content_digest
 from aep.planning_evidence import _region_span, PlanningEvidenceInspectionError
-from aep.python_definitions import DefinitionLimits, DefinitionQuery, source_lines
+from aep.python_definitions import DefinitionLimits, DefinitionQuery, decode_source, source_lines
 from aep.repository_knowledge import FileQuery
 
 
@@ -101,15 +101,21 @@ def materialize_grounding(knowledge, reader, revision, snapshot, config, request
                 result = response.results[0]
                 if result.provenance.repository_revision != revision or result.provenance.snapshot_version != snapshot:
                     raise ContextInputValidationError("intent definition provenance mismatch")
-                lines = source_lines(content)
+                # The indexer strips a UTF-8 BOM when decoding definition text.
+                # Keep physical blob offsets separate from that source identity.
+                lines = source_lines(decode_source(content.encode("utf-8")))
+                blob_lines = source_lines(content)
                 source = result.provenance.source
                 if (source.path != path or not 1 <= source.start_line <= source.end_line <= len(lines) or
                         result.attributes["qualified_name"] != selector):
                     raise ContextInputValidationError("intent definition identity mismatch")
-                start = sum(len(line) for line in lines[:source.start_line - 1])
-                end = sum(len(line) for line in lines[:source.end_line])
+                start = sum(len(line) for line in blob_lines[:source.start_line - 1])
+                end = sum(len(line) for line in blob_lines[:source.end_line])
+                if source.start_line == 1 and content.startswith("\ufeff"):
+                    start += 1
+                definition_source = "".join(lines[source.start_line - 1:source.end_line])
                 if (result.attributes["blob_digest"] != content_digest(content.encode()) or
-                        result.attributes["source_digest"] != content_digest(content[start:end].encode())):
+                        result.attributes["source_digest"] != content_digest(definition_source.encode("utf-8"))):
                     raise ContextInputValidationError("intent definition digest mismatch")
                 unit_kind = "DEFINITION"
             span = {"startByte": len(content[:start].encode()), "endByte": len(content[:end].encode())}

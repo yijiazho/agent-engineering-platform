@@ -68,6 +68,14 @@ criterion/outcome coverage without insertion maps, operation counts or prose
 equality. Unsupported verification and ambiguity can retain a grounded plan with
 review routing; missing grounding prevents a partial authoritative plan.
 
+PR #148 review regressions enforce every declared target as well as every outcome
+per criterion, while allowing combined/split assertions and distributed outcomes.
+Python definition source digests use the indexer's BOM-aware decoding convention;
+preimage digests and byte spans remain bound to the original blob. Ambiguity reasons
+are deduplicated after all outcome processing so example-derived replacements
+retain explicit UNKNOWN/review evidence. No schema or production Resource changes
+are needed for these corrections.
+
 All pre-candidate satisfaction results remain UNKNOWN. Planning readiness is
 separate from acceptance and Task lifecycle status. Context/scope/clarification
 requests become bounded AEP-085 proposals without issuing grants, scheduling work
@@ -90,8 +98,8 @@ Validation:
 git diff --check
 ```
 
-CPython 3.12.1 validation passed: 32 focused integration/boundary tests; full
-suite 1,805 passed and 4 skipped. Legacy handler, contract, schema, context and
+CPython 3.12.1 validation after PR review fixes passed: 50 focused
+integration/boundary tests; full suite 1,823 passed and 4 skipped. Legacy handler, contract, schema, context and
 self-hosting regressions are included in the full suite. Changed-document links,
 all 94 task statuses/counts and whitespace checks pass. No validation-image,
 wheelhouse or production validation inputs changed, so the Docker image gate is

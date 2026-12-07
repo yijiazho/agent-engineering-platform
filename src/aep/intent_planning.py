@@ -270,6 +270,7 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
                     ambiguities.append("Text condition comes from an example/context, not an explicit requirement.")
                 if value and value.lstrip().startswith(">") and not exact:
                     raise IntentContractError("ISSUE_QUOTE_CONTAMINATION")
+            ambiguities = list(dict.fromkeys(ambiguities))
             cid = source["id"].replace("source-", "criterion-", 1)
             criteria.append({"id": cid, "source": {"eventId": self.workflow["eventId"],
                 "requestDigest": self.request["requestDigest"], "location": source["location"], "quote": quote},
@@ -325,6 +326,7 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
             "omissions": ground["omissions"]} if targets else None
         requirements = {r["criterionId"]: r for r in self.prior["requirements"]}
         coverage = {key: set() for key in requirements}
+        target_coverage = {key: set() for key in requirements}
         assertions = []
         for proposed in output["assertions"]:
             if not set(proposed["targetIds"]).issubset(targets):
@@ -349,15 +351,20 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
                 if not matched:
                     raise IntentContractError("INVENTED_ASSERTION_OBLIGATION")
                 coverage[cid].update(matched)
+                target_coverage[cid].update(proposed["targetIds"])
             identity = "assertion-" + content_digest(proposed)[7:31]
             assertions.append({"id": identity, **proposed, "verifier": None})
         if not set(output["readOnlyTargetIds"]).issubset(targets):
             raise IntentContractError("UNKNOWN_GROUNDING")
         fully_grounded = all(r["targets"] and r["outcomes"] and all(target_id(t) in targets for t in r["targets"])
                              for r in requirements.values())
-        if fully_grounded and any(coverage[cid] != set(range(len(r["outcomes"]))) or not coverage[cid]
-                                  for cid, r in requirements.items()):
-            raise IntentContractError("MISSING_CRITERION_OR_OUTCOME")
+        if fully_grounded:
+            for cid, requirement in requirements.items():
+                outcomes = set(range(len(requirement["outcomes"])))
+                if coverage[cid] != outcomes or not coverage[cid]:
+                    raise IntentContractError("MISSING_CRITERION_OR_OUTCOME")
+                if target_coverage[cid] != {target_id(target) for target in requirement["targets"]}:
+                    raise IntentContractError("MISSING_REQUIRED_TARGET")
         if not fully_grounded and assertions:
             # No partial authoritative plan may hide ungrounded requirements.
             assertions = []

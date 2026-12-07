@@ -91,6 +91,9 @@ Source accounting, typed obligations and exact provenance are deterministic;
 general interpretation remains cognitive. Preserve uncertainty instead of claiming
 that model paraphrases are deterministic proof. A request with no actionable
 criterion is rejected, rather than manufacturing a requirement to satisfy a schema.
+After all outcomes are processed, ambiguity reasons are deduplicated in their
+first-occurrence order. Several example-derived replacement conditions can share
+one uncertainty reason and retain REVIEW_REQUIRED routing.
 
 ## Grounding And Plans
 
@@ -104,17 +107,26 @@ fences and qualified Python definitions through the repository knowledge provide
 and revision-pinned reader. It checks snapshot/provenance, complete blob digests,
 source digests and byte bounds, then derives UTF-8 byte spans server-side.
 Definition support requires a unique indexed definition in a bounded complete
-UTF-8 source blob; broader language/large-file relationship discovery remains future
-work. Relevance is read-only information and never write authority.
+UTF-8 source blob, including UTF-8 with BOM. Definition source hashing follows the
+indexer's decoding convention, excluding the BOM, while the complete preimage
+digest still includes it. Byte spans refer to the original blob: a first-line
+definition starts after the BOM, and later definitions retain all preceding byte
+offsets. LF and CRLF remain distinct bytes. Broader language/large-file relationship
+discovery remains future work. Relevance is read-only information and never write
+authority.
 
 Missing/ambiguous/oversized units produce explicit omissions. A stale snapshot,
 reader revision or digest fails closed. The Planner receives materialized units
 and omissions inside its immutable, budgeted ContextPackage. Agents do not access
 the reader or query knowledge directly.
 
-An OUTCOME_PLAN covers every retained criterion and declared outcome. Assertion
-and target identities are exact; prose interpretation and strategy may be
-paraphrased. One assertion may cover several criteria, and one criterion may
+An OUTCOME_PLAN covers every retained criterion, declared outcome and required
+target. Completeness tracks outcome indexes and target IDs separately per
+criterion, so assertions may collectively cover the obligations, including
+distinct outcomes distributed across distinct targets. Omission of an available
+required target fails evaluation before authoritative plan publication.
+Assertion and target identities are exact; prose interpretation and strategy may
+be paraphrased. One assertion may cover several criteria, and one criterion may
 require several assertions. Replacement can use presence plus absence without
 predicting an edit operation or partition. Exact-byte conditions are enforced only
 for explicit literal requirements. Known structural condition identifiers are
