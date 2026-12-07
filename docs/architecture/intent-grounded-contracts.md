@@ -2,8 +2,10 @@
 
 AEP-085 implements version `1.0.0` of the evidence boundary in
 [ADR-009](../adr/ADR-009-intent-grounded-execution.md). These contracts are
-available to opt-in callers. Production AnalyzeIssue, planning, editing,
-acceptance, scheduling and publication still use their existing contracts.
+available to opt-in callers. AEP-086 adds an isolated
+[analysis/planning route](../operations/intent-grounded-planning.md) using these
+contracts and separate pre-candidate assessment schemas. The production Resource
+bundle still selects existing insertion contracts for all six Tasks.
 
 ## Payloads And Ownership
 

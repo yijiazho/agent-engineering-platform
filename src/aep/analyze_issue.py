@@ -17,6 +17,7 @@ from aep.execution_budgets import (
     ExecutionBudgetExceeded,
 )
 from aep.generated_artifact_store import GeneratedArtifactStore
+from aep.intent_contracts import IntentContractError
 from aep.model_invocation import ModelAdapter, ModelConfiguration
 from aep.resource_loader import Resource, ResourceCollection, ResourceRef
 from aep.runtime_store import RuntimeObject, RuntimeObjectStore
@@ -49,6 +50,7 @@ class AnalyzeIssueTaskHandler:
     artifact_type = "ISSUE_ANALYSIS"
     artifact_actor = "analyze-issue-task-handler"
     runtime_id_namespace = "analyze-issue"
+    execution_contract = None
 
     def __init__(
         self,
@@ -83,6 +85,10 @@ class AnalyzeIssueTaskHandler:
         self, task: Resource, task_execution: RuntimeObject
     ) -> TaskExecutionResult:
         """Coordinate context, reasoning, evaluation, and artifact publication."""
+
+        if isinstance(task, Resource) and task.data.get("spec", {}).get("executionContract") and self.execution_contract is None:
+            from aep.intent_planning import IntentPlanningTaskHandler
+            return IntentPlanningTaskHandler(self).execute(task, task_execution)
 
         try:
             workflow, event = self._validate_inputs(task, task_execution)
@@ -182,7 +188,7 @@ class AnalyzeIssueTaskHandler:
                 invocation["output"], task_execution, workflow, context_package
             )
             normalization_evidence: tuple[dict[str, Any], ...] = ()
-            if self.task_name == "analyze-issue":
+            if self.task_name == "analyze-issue" and self.execution_contract is None:
                 authoritative_output, normalization_evidence = (
                     _normalize_evaluator_owned_predicates(authoritative_output)
                 )
@@ -206,7 +212,7 @@ class AnalyzeIssueTaskHandler:
                     f"{self.task_label} output failed schema Evaluation: {details}",
                 )
 
-            artifact = self._artifact_store.publish(
+            artifact = self._publish_output(
                 {
                     "apiVersion": "aep.dev/v1alpha1",
                     "kind": "GeneratedArtifact",
@@ -248,6 +254,8 @@ class AnalyzeIssueTaskHandler:
                 FailureClass.CONFIGURATION, str(error),
                 details=getattr(error, "metadata", None),
             )
+        except IntentContractError as error:
+            return TaskExecutionResult.failure(FailureClass.EVALUATION, str(error))
         except (
             AgentResolutionError,
             AgentInvocationContractError,
@@ -258,6 +266,9 @@ class AnalyzeIssueTaskHandler:
             ValueError,
         ) as error:
             return TaskExecutionResult.failure(FailureClass.CONFIGURATION, str(error))
+
+    def _publish_output(self, metadata: JsonMapping, output: Any) -> JsonMapping:
+        return self._artifact_store.publish(metadata, output)
 
     def _authoritative_output(
         self, output: Any, task_execution: JsonMapping, workflow: JsonMapping,

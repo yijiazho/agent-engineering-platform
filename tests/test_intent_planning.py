@@ -1,0 +1,425 @@
+"""Real two-handler/Context Builder flow against a committed fixture repository."""
+
+from copy import deepcopy
+from dataclasses import replace
+import json
+from pathlib import Path
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+from aep.analyze_issue import AnalyzeIssueTaskHandler
+from aep.build_implementation_plan import BuildImplementationPlanTaskHandler
+from aep.context_builder import ContextBuilder
+from aep.dogfood_runtime import _pinned_workspace_reader
+from aep.generated_artifact_store import InMemoryGeneratedArtifactStore
+from aep.intent_grounding import request_sources, target_id
+from aep.intent_planning import MODE, proposal_schema
+from aep.model_invocation import FakeModelAdapter, ModelResponse, ModelUsage
+from aep.provider_schema import validate_openai_strict_schema
+from aep.repository_knowledge import MvpRepositoryScanner, InMemoryRepositoryKnowledgeProvider
+from aep.resource_loader import ResourceLoader, ResourceValidationError, ResourceRef
+from aep.runtime_store import InMemoryRuntimeObjectStore
+from aep.task_dag import resolve_task_dag, InvalidWorkflowGraphError
+from aep.workflow_execution import WorkflowExecutionCreator
+from aep.workflow_scheduler import WorkflowScheduler
+
+
+ROOT = Path(__file__).parents[1]
+FIXTURES = ROOT / "fixtures/intent-planning"
+NOW = "2026-12-06T00:00:00Z"
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True).stdout.decode().strip()
+
+
+def fixture():
+    return json.loads((FIXTURES / "issue-and-responses.json").read_text(encoding="utf-8"))
+
+
+def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, reader_mutation=None, duplicate=False):
+    data = data or fixture()
+    definitions = json.loads((FIXTURES / "resources.json").read_text(encoding="utf-8"))
+    if mutate_resources:
+        mutate_resources(definitions)
+    root = tmp_path / "repo"
+    root.mkdir()
+    for item in definitions:
+        dest = root / ".ai" / ("workspace.yaml" if item["kind"] == "Workspace" else item["kind"].lower() + "s/" + item["metadata"]["name"] + ".json")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(json.dumps(item), encoding="utf-8")
+    for name, text in data["files"].items():
+        dest = root / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(text.encode())
+    git(root, "init", "-q")
+    git(root, "add", ".")
+    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")
+    revision = git(root, "rev-parse", "HEAD")
+    resources = ResourceLoader(root).load()
+    workflow_resource = resources.get(ResourceRef("Workflow", "intent-analysis-plan", "1.0.0"))
+    plan = resolve_task_dag(workflow_resource, resources)
+    snapshot = MvpRepositoryScanner().scan(root, revision=revision, scanned_at=NOW)
+    provider = InMemoryRepositoryKnowledgeProvider(provider_mutation(snapshot) if provider_mutation else snapshot)
+    store = InMemoryRuntimeObjectStore()
+    artifacts = InMemoryGeneratedArtifactStore(runtime_store=store)
+    reader = _pinned_workspace_reader(root, revision)
+    if reader_mutation:
+        reader = reader_mutation(reader)
+    builder = ContextBuilder(repository_knowledge=provider, artifact_store=artifacts,
+        runtime_store=store, repository_file_reader=reader)
+    adapter = FakeModelAdapter([ModelResponse(output=data[name], usage=ModelUsage(20, 20), latency_ms=1)
+                                for name in ("analysis", "plan")])
+    workflow = WorkflowExecutionCreator(store).create(event=data["event"], workflow=workflow_resource,
+        event_resource=resources.get(ResourceRef("Event", "github-issue-created", "1.0.0")),
+        repository_revision=revision, knowledge_graph_version=snapshot.snapshot_version, timestamp=NOW)
+    common = dict(resources=resources, runtime_store=store, context_builder=builder, artifact_store=artifacts,
+        model_adapter=adapter, event_resolver=lambda _: data["event"], clock=lambda: NOW)
+    handlers = {"analyze-issue": AnalyzeIssueTaskHandler(**common),
+                "build-implementation-plan": BuildImplementationPlanTaskHandler(**common)}
+    results = []
+    class Executor:
+        def execute(self, task, execution):
+            try:
+                result = handlers[task.name].execute(task, execution)
+            except Exception as error:
+                pytest.fail(str(error))
+            results.append(result)
+            if duplicate and result.succeeded:
+                again = handlers[task.name].execute(task, store.get(execution["id"]))
+                assert again.succeeded, again
+            return result
+    scheduler = WorkflowScheduler(store, Executor(), clock=lambda: NOW)
+    return SimpleNamespace(root=root, resources=resources, store=store, artifacts=artifacts, adapter=adapter,
+        workflow=workflow, plan=plan, scheduler=scheduler, results=results, data=data, snapshot=snapshot, handlers=handlers)
+
+
+def step(run):
+    return run.scheduler.reconcile(run.plan, run.store.get(run.workflow["id"]))
+
+
+def payloads(run, kind):
+    records = run.store.list_by_workflow_execution(run.workflow["id"])
+    return [json.loads(run.artifacts.get_content(r["id"])) for r in records
+            if r.get("kind") == "GeneratedArtifact" and r.get("artifactType") == kind]
+
+
+def test_two_task_route_publishes_grounded_non_insertion_plan_and_preserves_checkout(tmp_path):
+    run = setup(tmp_path, duplicate=True)
+    step(run)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert len(run.results) == 2, json.dumps([dict(r) for r in run.store.list_by_workflow_execution(run.workflow["id"]) if r.get("kind") == "TaskExecution"])
+    assert len(run.adapter.requests) == 2
+    assert run.store.get(run.workflow["id"])["budgetConsumption"]["workflow"]["modelInvocations"] == 2
+    assert git(run.root, "status", "--porcelain") == ""
+    intent = payloads(run, "INTENT_CONTRACT")[0]
+    assert intent["constraints"]["allowedPaths"] == ["README.md"]
+    assert len(intent["criteria"]) == 3
+    assert intent["criteria"][0]["source"]["requestDigest"] == request_sources(run.data["event"])["requestDigest"]
+    grounding = payloads(run, "GROUNDED_CONTEXT")[0]
+    assert grounding["targets"][0]["unitKind"] == "DOCUMENT_SECTION"
+    plan = payloads(run, "OUTCOME_PLAN")[0]
+    assert {a["kind"] for a in plan["assertions"]} == {"ABSENCE", "PRESENCE"}
+    assert any(len(a["criterionIds"]) == 2 for a in plan["assertions"])
+    assert not payloads(run, "SCOPE_GRANT")
+    assert not payloads(run, "REQUIREMENT_RESULTS")
+    reports = payloads(run, "EVALUATION_REPORT")
+    assert all(r["status"] == "UNKNOWN" for report in reports for r in report["results"])
+    assert reports[-1]["routing"] == "READY_FOR_SCOPE"
+    packages = [r for r in run.store.list_by_workflow_execution(run.workflow["id"]) if r.get("kind") == "ContextPackage"]
+    assert len(packages) == 2
+    grounded = [e["content"]["intentGrounding"] for p in packages for e in p["elements"] if "intentGrounding" in e["content"]]
+    assert "Obsolete sentence." in grounded[0]["units"][0]["text"]
+
+
+@pytest.mark.parametrize("schema", ["analysisProposal", "planProposal"])
+def test_model_proposals_are_provider_compatible(schema):
+    validate_openai_strict_schema(proposal_schema(schema))
+
+
+@pytest.mark.parametrize("mutation,reason", [
+    (lambda d: d["analysis"]["interpretations"].pop(), "SOURCE_COVERAGE_MISMATCH"),
+    (lambda d: d["analysis"]["interpretations"][0]["outcomes"].append({"kind": "DIFF_CHECK", "expected": "git diff --check"}), "INVENTED_DIFF_CHECK_OBLIGATION"),
+    (lambda d: d["analysis"]["interpretations"][1]["outcomes"][0].update(expected="> Updated wording"), "ISSUE_QUOTE_CONTAMINATION"),
+    (lambda d: d["analysis"]["interpretations"][0].update(literalMode="EXACT_BYTES", literal="Obsolete sentence."), "UNSUPPORTED_EXACT_LITERAL"),
+])
+def test_invalid_analysis_keeps_decisive_invocation_evidence_without_authoritative_artifacts(tmp_path, mutation, reason):
+    data = fixture()
+    mutation(data)
+    run = setup(tmp_path, data)
+    step(run)
+    assert not run.results[0].succeeded
+    assert run.results[0].failure_class.value == "EVALUATION"
+    assert reason in run.results[0].message
+    assert not payloads(run, "INTENT_CONTRACT")
+    invocations = [r for r in run.store.list_by_workflow_execution(run.workflow["id"]) if r.get("kind") == "AgentInvocation"]
+    assert invocations[0]["status"] == "FAILED"
+
+
+@pytest.mark.parametrize("mutation,reason", [
+    (lambda d: d["plan"]["assertions"].pop(), "MISSING_CRITERION_OR_OUTCOME"),
+    (lambda d: d["plan"]["assertions"][0].update(criterionIds=["invented"]), "UNKNOWN_CRITERION"),
+    (lambda d: d["plan"]["assertions"][0].update(targetIds=["invented"]), "UNKNOWN_GROUNDING"),
+    (lambda d: d["plan"]["assertions"][0].update(kind="BUILD"), "INVENTED_ASSERTION_OBLIGATION"),
+])
+def test_invalid_plan_does_not_publish_grounding_or_plan(tmp_path, mutation, reason):
+    data = fixture()
+    mutation(data)
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert run.results[0].succeeded
+    assert not run.results[1].succeeded
+    assert run.results[1].failure_class.value == "EVALUATION"
+    assert reason in run.results[1].message
+    assert not payloads(run, "OUTCOME_PLAN")
+    assert not payloads(run, "GROUNDED_CONTEXT")
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_unsupported_or_ambiguous_requirement_can_produce_a_safe_plan_with_review(tmp_path, ambiguous):
+    data = fixture()
+    first = data["analysis"]["interpretations"][0]
+    if ambiguous:
+        first.update(role="AMBIGUOUS", ambiguities=["Meaning of obsolete requires confirmation."])
+    else:
+        first["outcomes"] = [{"kind": "BEHAVIOR", "expected": "Behavior matches the updated description."}]
+        data["plan"]["assertions"][0].update(kind="BEHAVIOR", expected="Paraphrased behavioral objective.")
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert len(payloads(run, "OUTCOME_PLAN")) == 1
+    report = payloads(run, "EVALUATION_REPORT")[-1]
+    assert report["routing"] == "REVIEW_REQUIRED"
+    assert report["results"][0]["status"] == "UNKNOWN"
+    assert report["results"][0]["support"] == ("AMBIGUOUS" if ambiguous else "UNSUPPORTED")
+
+
+def test_missing_grounding_emits_clarification_without_fabricating_a_plan(tmp_path):
+    data = fixture()
+    for record in data["analysis"]["interpretations"][:3]:
+        record["targets"][0]["selector"] = "Missing section"
+    data["plan"]["assertions"] = []
+    cid = request_sources(data["event"])["sources"][0]["id"].replace("source-", "criterion-")
+    data["plan"]["requests"] = [{"kind": "CLARIFICATION", "criterionIds": [cid], "questions": ["Which section should change?"]}]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert not payloads(run, "OUTCOME_PLAN")
+    report = payloads(run, "EVALUATION_REPORT")[-1]
+    assert report["routing"] == "CONTEXT_REQUIRED"
+    assert len(payloads(run, "FOLLOWUP_PROPOSAL")) == 1
+    assert len(run.adapter.requests) == 2
+
+
+def test_mixed_legacy_downstream_route_is_rejected_before_execution(tmp_path):
+    def mutate(resources):
+        task = deepcopy(next(r for r in resources if r["kind"] == "Task"))
+        task["metadata"].update(name="generate-patch", version="1.0.0")
+        task["spec"].pop("executionContract")
+        resources.append(task)
+        wf = next(r for r in resources if r["kind"] == "Workflow")
+        wf["spec"]["tasks"].append({"taskRef": {"kind": "Task", "name": "generate-patch", "version": "1.0.0"}})
+    with pytest.raises(InvalidWorkflowGraphError, match="isolated two-Task"):
+        setup(tmp_path, mutate_resources=mutate)
+
+
+def test_stale_repository_snapshot_is_rejected_before_planner_dispatch(tmp_path):
+    run = setup(tmp_path, provider_mutation=lambda s: replace(s, repository_revision="b" * 40,
+        files=tuple(replace(f, provenance=replace(f.provenance, repository_revision="b" * 40)) for f in s.files)))
+    step(run)
+    step(run)
+    assert run.results[0].succeeded
+    assert not run.results[1].succeeded
+    assert len(run.adapter.requests) == 1
+    assert not payloads(run, "OUTCOME_PLAN")
+
+
+@pytest.mark.parametrize("kind,path,selector", [("FILE", "README.md", None),
+    ("ABSENT_FILE", "new-file.md", None), ("DEFINITION", "helpers.py", "launch")])
+def test_existing_exact_file_absence_and_definition_materialization(tmp_path, kind, path, selector):
+    data = fixture()
+    target = {"kind": kind, "path": path, "selector": selector}
+    for r in data["analysis"]["interpretations"][:3]:
+        r["targets"] = [target]
+    for a in data["plan"]["assertions"]:
+        a["targetIds"] = [target_id(target)]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    target = payloads(run, "GROUNDED_CONTEXT")[0]["targets"][0]
+    assert target["unitKind"] == kind
+    assert (target["preimageDigest"] is None) == (kind == "ABSENT_FILE")
+    assert git(run.root, "status", "--porcelain") == ""
+
+
+def test_absence_only_plan_never_requires_an_insertion(tmp_path):
+    data = fixture()
+    for record in data["analysis"]["interpretations"][:3]:
+        record["outcomes"] = [{"kind": "ABSENCE", "expected": "Obsolete sentence."}]
+    cids = [s["id"].replace("source-", "criterion-") for s in request_sources(data["event"])["sources"][:3]]
+    data["plan"]["assertions"] = [{"criterionIds": cids, "targetIds": data["plan"]["assertions"][0]["targetIds"],
+        "kind": "ABSENCE", "expected": "Obsolete sentence."}]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert [a["kind"] for a in payloads(run, "OUTCOME_PLAN")[0]["assertions"]] == ["ABSENCE"]
+
+
+def test_context_and_scope_requests_are_bound_proposals_without_execution(tmp_path):
+    data = fixture()
+    data["analysis"]["requests"] = [{"kind": "CONTEXT", "paths": ["helpers.py"], "reason": "Read supporting code."}]
+    data["plan"]["requests"] = [{"kind": "SCOPE", "targetIds": data["plan"]["assertions"][0]["targetIds"],
+        "operations": ["REPLACE", "DELETE"], "reason": "Request bounded edit authority."}]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    proposals = payloads(run, "FOLLOWUP_PROPOSAL")
+    assert {p["response"]["kind"] for p in proposals} == {"CONTEXT", "SCOPE"}
+    assert next(p for p in proposals if p["response"]["kind"] == "SCOPE")["response"]["context"]["contractType"] == "GROUNDED_CONTEXT"
+    assert not payloads(run, "SCOPE_GRANT")
+    assert len(run.adapter.requests) == 2
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_byte_or_ambiguous_region_omissions_are_explicit_and_never_truncated(tmp_path, ambiguous):
+    data = fixture()
+    if ambiguous:
+        data["files"]["README.md"] += "\n## Overview\nDuplicate section.\n"
+    else:
+        data["files"]["README.md"] += "x" * 65536
+    data["plan"]["assertions"] = []
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert not payloads(run, "OUTCOME_PLAN")
+    packages = [r for r in run.store.list_by_workflow_execution(run.workflow["id"]) if r.get("kind") == "ContextPackage"]
+    grounding = next(e["content"]["intentGrounding"] for p in packages for e in p["elements"] if "intentGrounding" in e["content"])
+    assert grounding["targets"] == []
+    assert grounding["omissions"][0]["reason"] == ("AMBIGUOUS" if ambiguous else "BYTE_LIMIT")
+    assert payloads(run, "EVALUATION_REPORT")[-1]["routing"] == "CONTEXT_REQUIRED"
+
+
+@pytest.mark.parametrize("field,value", [("workflowExecutionId", "workflowexecution-abcdef123456"),
+    ("repositoryRevision", "b" * 40)])
+def test_foreign_prior_evidence_is_rejected_before_planner_dispatch(tmp_path, monkeypatch, field, value):
+    run = setup(tmp_path)
+    step(run)
+    original = run.artifacts.list_by_task_execution
+    def foreign(producer_id):
+        result = [deepcopy(dict(m)) for m in original(producer_id)]
+        for metadata in result:
+            if metadata["artifactType"] == "EVALUATION_REPORT":
+                metadata["provenance"][field] = value
+        return tuple(result)
+    monkeypatch.setattr(run.artifacts, "list_by_task_execution", foreign)
+    step(run)
+    assert not run.results[-1].succeeded
+    assert len(run.adapter.requests) == 1
+    assert not payloads(run, "OUTCOME_PLAN")
+
+
+def test_quoted_example_can_never_become_an_exact_byte_obligation(tmp_path):
+    data = fixture()
+    data["analysis"]["interpretations"][3].update(role="REQUIREMENT", literalMode="EXACT_BYTES", literal="> Updated wording")
+    run = setup(tmp_path, data)
+    step(run)
+    assert not run.results[0].succeeded
+    assert "UNSUPPORTED_EXACT_LITERAL" in run.results[0].message
+
+
+def test_title_only_request_preserves_null_body_and_uses_title_anchors():
+    event = fixture()["event"]
+    event["issue"]["body"] = None
+    units = request_sources(event)
+    assert len(units["sources"]) == 1
+    assert units["sources"][0]["location"].startswith("issue.title:")
+
+
+def reanchor(data):
+    """Refresh model fixture references after changing the original request."""
+    mapping = {}
+    for record, source in zip(data["analysis"]["interpretations"], request_sources(data["event"])["sources"]):
+        mapping[record["sourceId"].replace("source-", "criterion-")] = source["id"].replace("source-", "criterion-")
+        record["sourceId"] = source["id"]
+    for assertion in data["plan"]["assertions"]:
+        assertion["criterionIds"] = [mapping[cid] for cid in assertion["criterionIds"]]
+
+
+def test_exact_bytes_are_asserted_only_when_explicitly_requested(tmp_path):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    lines[0] = "Add exactly `Required bytes.` to `README.md`.\n"
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    record = data["analysis"]["interpretations"][0]
+    record.update(literalMode="EXACT_BYTES", literal="Required bytes.",
+        outcomes=[{"kind": "EXACT_BYTES", "expected": "Required bytes."}])
+    data["plan"]["assertions"][0].update(kind="EXACT_BYTES", expected="Required bytes.")
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert any(a["kind"] == "EXACT_BYTES" for a in payloads(run, "OUTCOME_PLAN")[0]["assertions"])
+
+
+def test_bounded_structural_condition_keeps_its_identity_without_claiming_postimage_success(tmp_path):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    lines[2] = "Ensure the `Overview` section exists in `README.md`.\n"
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    record = data["analysis"]["interpretations"][2]
+    record["outcomes"] = [{"kind": "STRUCTURE", "expected": "MARKDOWN_SECTION_EXISTS"}]
+    shared = data["plan"]["assertions"][1]
+    structural = deepcopy(shared)
+    structural.update(criterionIds=shared["criterionIds"][1:], kind="STRUCTURE", expected="MARKDOWN_SECTION_EXISTS")
+    shared["criterionIds"] = shared["criterionIds"][:1]
+    data["plan"]["assertions"].append(structural)
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    report = payloads(run, "EVALUATION_REPORT")[-1]
+    assert report["results"][2]["support"] == "GROUNDED_STRUCTURE"
+    assert report["results"][2]["status"] == "UNKNOWN"
+
+
+def test_unsupported_version_is_rejected_at_resource_load(tmp_path):
+    def mutate(resources):
+        next(r for r in resources if r["kind"] == "Task")["spec"]["executionContract"] = "intent-grounded/v999"
+    with pytest.raises(ResourceValidationError):
+        setup(tmp_path, mutate_resources=mutate)
+
+
+def test_unresolved_user_restriction_stays_review_required(tmp_path):
+    data = fixture()
+    data["event"]["issue"]["body"] = data["event"]["issue"]["body"].replace("Only modify `README.md`.", "Only make safe changes.")
+    reanchor(data)
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert all(c["ambiguities"] for c in payloads(run, "INTENT_CONTRACT")[0]["criteria"])
+    assert payloads(run, "EVALUATION_REPORT")[-1]["routing"] == "REVIEW_REQUIRED"
+
+
+def test_model_cannot_supply_grant_or_result_authority(tmp_path):
+    data = fixture()
+    data["plan"]["grant"] = {"allowAll": True}
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert run.results[1].failure_class.value == "EVALUATION"
+    assert not payloads(run, "SCOPE_GRANT")
+    assert not payloads(run, "OUTCOME_PLAN")

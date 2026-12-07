@@ -1,0 +1,21 @@
+# Intent Analysis And Planning Fixture
+
+`resources.json` contains a complete, separately pinned two-Task Resource graph.
+Tests materialize its Resources under a temporary repository's `.ai/` directory,
+load them through ResourceLoader, commit the fixture files, scan the committed
+revision and use the production pinned reader and Context Builder. The local
+Model is replaced by deterministic responses; no credentials or provider access
+are required. This does not replace or promote the production `.ai/` bundle.
+
+`issue-and-responses.json` includes the original normalized issue, exact repository
+preimages and two model proposals. The scenario removes obsolete wording and adds
+new wording, with shared assertion coverage and a separate quoted example/path
+restriction. A plan describes outcomes without insertion bindings or authority.
+
+`tests/test_intent_planning.py` derives deterministic variants for absence-only
+plans, unsupported behavior, ambiguity, explicit literals, structural conditions,
+missing/ambiguous/oversized targets, files/absence/definitions, typed requests,
+foreign evidence, duplicate calls, invalid outputs and mixed legacy consumers.
+
+See [the operations guide](../../docs/operations/intent-grounded-planning.md)
+for configuration, source identity, uncertainty and compatibility boundaries.

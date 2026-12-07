@@ -6,8 +6,9 @@ owned and verified before publishing an ISSUE_ANALYSIS artifact.
 
 This guide describes the current production route. AEP-085 adds separate
 [intent-grounded payload contracts](../architecture/intent-grounded-contracts.md)
-that can express absence and many-to-many outcome coverage. Those contracts do
-not switch AnalyzeIssue or relax the insertion ownership checks below.
+that can express absence and many-to-many outcome coverage. AEP-086 implements
+these in an [explicit opt-in planning route](intent-grounded-planning.md). The
+production Resources still select the legacy route and its insertion checks below.
 
 ## Content And Evaluator Criteria
 
