@@ -22,6 +22,9 @@ and decorated/later definitions, stale definition digests, and repeated
 example-derived ambiguity reasons. Further variants cover mixed text/structure
 capabilities, blocking dispositions, nonretryable request-bound violations with
 diagnostics, and successful requests at source-line/source-unit limits.
+Further review variants cover correct/reversed explicit text polarity, indented
+restrictions with imperative path names, real replay with optional follow-up
+proposals, preserved source evidence and rejection of changed replay analysis.
 Temporary repositories disable Git newline
 conversion so committed blob bytes match the intended newline fixtures.
 

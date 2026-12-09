@@ -63,6 +63,29 @@ def artifact_reference(metadata, payload):
         "contractType": payload["contractType"], "schemaVersion": payload["schemaVersion"]}
 
 
+def _text_polarities(quote, value):
+    """Recognize bounded, explicitly delimited text commands, not general prose."""
+    literal = r"`" + re.escape(value) + r"`"
+    polarities = set()
+    commands = re.finditer(
+        r"\b(?:(do not|must not|shall not|should not|never)\s+)?"
+        r"(remove|delete|exclude|omit|add|include|show|contain|display|insert|retain|keep)\s+"
+        r"(?:(?:the\s+)?(?:exact(?:ly)?|literal|verbatim)\s+)?" + literal, quote, re.I)
+    for match in commands:
+        negative, verb = match[1], match[2].lower()
+        absent = verb in {"remove", "delete", "exclude", "omit"}
+        if negative and absent:
+            # "Do not remove" does not itself require that text already exists.
+            continue
+        polarities.add("ABSENCE" if absent or negative else "PRESENCE")
+    for match in re.finditer(r"\breplace\s+`([^`]+)`\s+with\s+`([^`]+)`", quote, re.I):
+        if value == match[1]:
+            polarities.add("ABSENCE")
+        if value == match[2]:
+            polarities.add("PRESENCE")
+    return polarities
+
+
 class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
     execution_contract = MODE
 
@@ -235,7 +258,7 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
         for record in sorted(records, key=lambda r: list(by_id).index(r["sourceId"])):
             source = by_id[record["sourceId"]]
             quote = source["quote"]
-            restriction = bool(re.match(r"(?:only modify|do not modify|do not delete files)\b", quote, re.I))
+            restriction = bool(re.match(r"\s*(?:only modify|do not modify|do not delete files)\b", quote, re.I))
             if record["role"] in {"CONTEXT", "EXAMPLE"}:
                 if not restriction and re.search(r"\b(must|shall|remove|replace|add|ensure)\b", quote, re.I) and not quote.lstrip().startswith(">"):
                     raise IntentContractError("DROPPED_EXPLICIT_REQUIREMENT")
@@ -267,6 +290,11 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
                     raise IntentContractError("EMPTY_TEXT_CONDITION")
                 if kind in {"PRESENCE", "ABSENCE"} and not any(value in s["quote"] for s in by_id.values()):
                     raise IntentContractError("UNSOURCED_TEXT_CONDITION")
+                if kind in {"PRESENCE", "ABSENCE", "EXACT_BYTES"}:
+                    polarities = _text_polarities(quote, value)
+                    requested = "PRESENCE" if kind == "EXACT_BYTES" else kind
+                    if polarities and polarities != {requested}:
+                        ambiguities.append("Text-condition polarity conflicts with an explicit source command.")
                 if kind in {"PRESENCE", "ABSENCE"} and value not in quote and not any(
                     value in by_id[r["sourceId"]]["quote"] for r in records if r["role"] in {"OBJECTIVE", "REQUIREMENT"}
                 ):

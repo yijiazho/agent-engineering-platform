@@ -83,6 +83,13 @@ bound violations fail preflight as nonretryable CONFIGURATION errors with their
 actual reason and safe diagnostic metadata, without context or model dispatch.
 Boundary-sized source lines and source-unit sets remain accepted.
 
+Additional PR #148 review regressions retain explicit text-polarity conflicts as
+ambiguities requiring review, accept indented restrictions containing imperative
+path names, and rebuild intent-route replay context with stable semantic identity.
+Replay normalization preserves payloads and reference relationships while excluding
+execution ownership and derived token counts; persisted evidence remains intact,
+and changed analysis is rejected before Planner dispatch.
+
 All pre-candidate satisfaction results remain UNKNOWN. Planning readiness is
 separate from acceptance and Task lifecycle status. Context/scope/clarification
 requests become bounded AEP-085 proposals without issuing grants, scheduling work
@@ -101,12 +108,14 @@ Validation:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/test_intent_planning.py -q
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_planning.py tests/test_context_builder.py tests/test_execution_replay.py tests/test_inspection_cli.py -q
 .\.venv\Scripts\python.exe -m pytest
 git diff --check
 ```
 
-CPython 3.12.1 validation after PR review fixes passed: 64 focused
-integration/boundary tests; full suite 1,837 passed and 4 skipped. Legacy handler, contract, schema, context and
+CPython 3.12.1 validation after PR review fixes passed: 175 focused
+intent/context/replay/inspection tests, including 83 intent integration/boundary
+cases; full suite 1,856 passed and 4 skipped. Legacy handler, contract, schema, context and
 self-hosting regressions are included in the full suite. Changed-document links,
 all 94 task statuses/counts and whitespace checks pass. No validation-image,
 wheelhouse or production validation inputs changed, so the Docker image gate is

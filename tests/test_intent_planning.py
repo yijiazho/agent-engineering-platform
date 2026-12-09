@@ -12,6 +12,8 @@ import pytest
 from aep.analyze_issue import AnalyzeIssueTaskHandler
 from aep.build_implementation_plan import BuildImplementationPlanTaskHandler
 from aep.context_builder import ContextBuilder, ContextInputValidationError
+from aep.context_identity import context_identity
+from aep.execution_replay import ExecutionReplayService
 from aep.dogfood_runtime import _pinned_workspace_reader
 from aep.generated_artifact_store import InMemoryGeneratedArtifactStore
 from aep.intent_grounding import request_sources, target_id
@@ -41,13 +43,13 @@ def fixture():
 
 
 def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, reader_mutation=None, duplicate=False,
-          propagate_errors=False, max_attempts=1):
+          propagate_errors=False, max_attempts=1, replay_from=None):
     data = data or fixture()
     definitions = json.loads((FIXTURES / "resources.json").read_text(encoding="utf-8"))
     if mutate_resources:
         mutate_resources(definitions)
     root = tmp_path / "repo"
-    root.mkdir()
+    root.mkdir(exist_ok=True)
     for item in definitions:
         dest = root / ".ai" / ("workspace.yaml" if item["kind"] == "Workspace" else item["kind"].lower() + "s/" + item["metadata"]["name"] + ".json")
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -59,25 +61,32 @@ def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, re
     git(root, "init", "-q")
     git(root, "config", "core.autocrlf", "false")
     git(root, "add", ".")
-    git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")
+    if replay_from is None:
+        git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")
     revision = git(root, "rev-parse", "HEAD")
     resources = ResourceLoader(root).load()
     workflow_resource = resources.get(ResourceRef("Workflow", "intent-analysis-plan", "1.0.0"))
     plan = resolve_task_dag(workflow_resource, resources)
     snapshot = MvpRepositoryScanner().scan(root, revision=revision, scanned_at=NOW)
     provider = InMemoryRepositoryKnowledgeProvider(provider_mutation(snapshot) if provider_mutation else snapshot)
-    store = InMemoryRuntimeObjectStore()
+    store = replay_from.store if replay_from else InMemoryRuntimeObjectStore()
     artifacts = InMemoryGeneratedArtifactStore(runtime_store=store)
     reader = _pinned_workspace_reader(root, revision)
     if reader_mutation:
         reader = reader_mutation(reader)
     builder = ContextBuilder(repository_knowledge=provider, artifact_store=artifacts,
-        runtime_store=store, repository_file_reader=reader)
+        runtime_store=store, repository_file_reader=reader,
+        expected_context_identities={tuple(p["taskRef"][k] for k in ("kind", "name", "version")): context_identity(p)
+            for p in store.list_by_workflow_execution(replay_from.workflow["id"]) if p.get("kind") == "ContextPackage"}
+            if replay_from else None,
+        require_expected_context_identity=bool(replay_from))
     adapter = FakeModelAdapter([ModelResponse(output=data[name], usage=ModelUsage(20, 20), latency_ms=1)
                                 for name in ("analysis", "plan")])
-    workflow = WorkflowExecutionCreator(store).create(event=data["event"], workflow=workflow_resource,
+    workflow = ExecutionReplayService(store).replay(replay_from.workflow["id"], context_mode="rebuild", timestamp=NOW) if replay_from else WorkflowExecutionCreator(store).create(event=data["event"], workflow=workflow_resource,
         event_resource=resources.get(ResourceRef("Event", "github-issue-created", "1.0.0")),
         repository_revision=revision, knowledge_graph_version=snapshot.snapshot_version, timestamp=NOW)
+    if replay_from:
+        workflow = store.update_status(workflow["id"], status="RUNNING", expected_status="PENDING", updated_at=NOW)
     common = dict(resources=resources, runtime_store=store, context_builder=builder, artifact_store=artifacts,
         model_adapter=adapter, event_resolver=lambda _: data["event"], clock=lambda: NOW)
     handlers = {"analyze-issue": AnalyzeIssueTaskHandler(**common),
@@ -653,3 +662,116 @@ def test_requests_at_the_source_bounds_can_complete_planning(tmp_path, boundary)
     assert all(r.succeeded for r in run.results), run.results
     assert len(run.adapter.requests) == 2
     assert len(payloads(run, "OUTCOME_PLAN")) == 1
+
+
+@pytest.mark.parametrize("reversed_polarity", [False, True])
+@pytest.mark.parametrize("source,kind,expected", [
+    ("Remove `Obsolete sentence.` from `README.md`.", "PRESENCE", "Obsolete sentence."),
+    ("Add `Updated wording` to `README.md`.", "ABSENCE", "Updated wording"),
+    ("Do not include `Updated wording` in `README.md`.", "PRESENCE", "Updated wording"),
+    ("The file must not contain `Updated wording`.", "PRESENCE", "Updated wording"),
+    ("Replace `Obsolete sentence.` with `Updated wording`.", "PRESENCE", "Obsolete sentence."),
+    ("Replace `Obsolete sentence.` with `Updated wording`.", "ABSENCE", "Updated wording"),
+])
+def test_explicit_text_polarity_preserves_correct_conditions_and_reviews_reversals(tmp_path, source, kind, expected, reversed_polarity):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    lines[0] = source + "\n"
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    if not reversed_polarity:
+        kind = "ABSENCE" if kind == "PRESENCE" else "PRESENCE"
+    data["analysis"]["interpretations"][0]["outcomes"] = [{"kind": kind, "expected": expected}]
+    data["plan"]["assertions"][0].update(kind=kind, expected=expected)
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    criterion = payloads(run, "INTENT_CONTRACT")[0]["criteria"][0]
+    assert any("polarity" in reason for reason in criterion["ambiguities"]) == reversed_polarity
+    assert all(report["routing"] == ("REVIEW_REQUIRED" if criterion["ambiguities"] else "READY_FOR_SCOPE") and report["results"][0]["status"] == "UNKNOWN"
+               for report in payloads(run, "EVALUATION_REPORT"))
+
+
+@pytest.mark.parametrize("prefix", ["Only modify", "Do not modify"])
+@pytest.mark.parametrize("indent", ["  ", "\t"])
+def test_indented_restrictions_with_imperative_path_names_are_context(tmp_path, prefix, indent):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    lines[-1] = indent + prefix + " `add.py`, `remove.py`.\n"
+    if prefix == "Only modify":
+        lines[-1] = indent + prefix + " `README.md`, `add.py`, `remove.py`.\n"
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    constraints = payloads(run, "INTENT_CONTRACT")[0]["constraints"]
+    assert constraints["allowedPaths" if prefix == "Only modify" else "forbiddenPaths"] == (
+        ["README.md", "add.py", "remove.py"] if prefix == "Only modify" else ["add.py", "remove.py"])
+    assert payloads(run, "EVALUATION_REPORT")[-1]["routing"] == "READY_FOR_SCOPE"
+
+
+@pytest.mark.parametrize("followup", [False, True])
+def test_rebuilt_intent_context_is_stable_across_real_replay_and_preserves_evidence(tmp_path, followup):
+    data = fixture()
+    if followup:
+        data["analysis"]["requests"] = [{"kind": "CONTEXT", "paths": ["README.md"],
+            "reason": "Inspect the requested file."}]
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    original = payloads(run, "INTENT_CONTRACT")[0]
+    run.store.update_status(run.workflow["id"], status="SUCCEEDED", expected_status="RUNNING", updated_at=NOW)
+    replay = setup(tmp_path, data, replay_from=run)
+    step(replay)
+    step(replay)
+    assert all(r.succeeded for r in replay.results), replay.results
+    assert len(replay.adapter.requests) == 2
+    assert replay.workflow["id"] != run.workflow["id"]
+    assert payloads(replay, "INTENT_CONTRACT")[0]["workflowExecutionId"] == replay.workflow["id"]
+    assert payloads(run, "INTENT_CONTRACT")[0] == original
+    source_packages = [p for p in run.store.list_by_workflow_execution(run.workflow["id"]) if p.get("kind") == "ContextPackage"]
+    rebuilt = [p for p in run.store.list_by_workflow_execution(replay.workflow["id"]) if p.get("kind") == "ContextPackage"]
+    assert [context_identity(p) for p in source_packages] == [context_identity(p) for p in rebuilt]
+    package = next(p for p in rebuilt if p["taskRef"]["name"] == "build-implementation-plan")
+    before = deepcopy(dict(package))
+    artifact = next(e for e in before["elements"] if e.get("type") == "artifact" and
+                    e["content"]["content"].get("contractType") == "INTENT_CONTRACT")
+    artifact["content"]["content"]["criteria"][0]["interpretation"] += " Changed."
+    assert context_identity(before) != context_identity(package)
+    original_package = deepcopy(dict(package))
+    for mutation in ("budget", "reference", "version"):
+        changed = deepcopy(dict(package))
+        if mutation == "budget":
+            changed["tokenBudget"] += 1
+        else:
+            item = next(e for e in changed["elements"] if e.get("type") == "artifact")
+            if mutation == "reference":
+                item["provenance"]["inputArtifactRefs"][0]["generatedArtifactId"] = "foreign-artifact"
+            else:
+                item["content"]["content"]["schemaVersion"] = "99.0.0"
+        assert context_identity(changed) != context_identity(package), mutation
+    assert dict(package) == original_package
+
+
+def test_rebuilt_planning_context_rejects_changed_analysis_before_planner_dispatch(tmp_path):
+    data = fixture()
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    run.store.update_status(run.workflow["id"], status="SUCCEEDED", expected_status="RUNNING", updated_at=NOW)
+    changed = deepcopy(data)
+    changed["analysis"]["interpretations"][0]["interpretation"] = "A different interpretation."
+    replay = setup(tmp_path, changed, replay_from=run)
+    step(replay)
+    step(replay)
+    assert replay.results[0].succeeded
+    assert not replay.results[1].succeeded
+    assert "rebuilt ContextPackage identity mismatch" in replay.results[1].message
+    assert len(replay.adapter.requests) == 1
+    assert not payloads(replay, "OUTCOME_PLAN")

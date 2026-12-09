@@ -150,6 +150,11 @@ Task identity, and the recorded context identity all match. AgentInvocation
 repeats that check before accepting a context whose source execution differs
 from the active replay, preventing unverified cross-execution inputs from
 reaching a Model provider.
+For the opt-in intent route, rebuilt identity normalizes known v1 artifact
+ownership and included reference addresses, and excludes derived token counts.
+Payload meaning, reference relationships, budgets and selection remain bound;
+the persisted provenance and estimates are preserved. See the
+[planning operations guide](../operations/intent-grounded-planning.md).
 Reconciliation repairs idempotent lifecycle events and WorkflowExecution
 membership before advancing the DAG. A later reconciliation observes newly
 successful prerequisites and schedules the next wave; configuration,

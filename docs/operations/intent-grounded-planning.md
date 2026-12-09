@@ -74,8 +74,16 @@ The controller retains raw source quotes and verifies exact-literal declarations
 against an explicit `exact`, `exactly`, `verbatim` or `literal` source marker and
 matching source bytes. A nonliteral issue blockquote marker cannot become required
 content. Text conditions must cite text present in the original request; a
-condition inferred only from an example/context remains ambiguous. Recognized
-imperative terms (`must`, `shall`, `remove`, `replace`, `add`, `ensure`) cannot
+condition inferred only from an example/context remains ambiguous.
+
+Recognized
+backtick-delimited remove/delete/exclude/omit and add/include/show/contain/display/
+insert/retain/keep commands, negated inclusion commands and `replace ... with ...`
+forms also bind text polarity. A condition reversing those explicit forms retains
+an ambiguity and REVIEW_REQUIRED routing. This bounded check does not parse
+arbitrary natural-language polarity. Leading whitespace is accepted consistently
+when recognizing restriction lines, including paths containing imperative words.
+Recognized imperative terms (`must`, `shall`, `remove`, `replace`, `add`, `ensure`) cannot
 be silently classified as context outside a quotation or restriction. Diff-check
 obligations require the source command; build/test obligations require corresponding
 source language. A diff-check assertion cannot replace another criterion's
@@ -187,6 +195,16 @@ published assessment and references without another model dispatch or budget
 charge. This is not a new cross-artifact transaction or general crash-recovery
 controller; durable publication still uses the existing immutable store, and
 follow-up recovery remains AEP-091 work.
+
+Exact replay with rebuilt context compares known v1 intent/planning artifact
+payloads and their included reference relationships independently of execution
+ownership, artifact IDs, evaluation IDs and derived content addresses. External
+references, invalid digest bindings and unknown contract versions remain exact.
+Intent-route identity excludes derived token counts, whose encoded sizes vary
+with runtime IDs; it retains content, token budgets, estimator algorithm,
+selection and truncation. Changed analysis still fails the recorded identity
+check before Planner dispatch. Persisted artifacts and ContextPackages retain
+their original provenance, digests and token estimates.
 
 ## Validation
 
