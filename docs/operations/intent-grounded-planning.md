@@ -151,6 +151,13 @@ Every pre-candidate criterion has satisfaction `UNKNOWN`. Planning capability is
 reported separately as TEXT_CONDITION, GROUNDED_STRUCTURE, UNSUPPORTED, AMBIGUOUS
 or UNGROUNDED. No postimage verifier is enabled by this task.
 
+Capability is checked for each outcome before aggregation per criterion. Supported
+text and structural outcomes can share a criterion and retain readiness; its
+aggregate capability is GROUNDED_STRUCTURE when any supported structural outcome
+is present, or TEXT_CONDITION for text-only outcomes. Any unsupported outcome
+requires review. Ambiguity and missing grounding retain their existing priority,
+and satisfaction remains UNKNOWN in every case.
+
 * READY_FOR_SCOPE: a complete proposal can be considered by the future scope
   controller; this is neither acceptance nor permission to edit.
 * REVIEW_REQUIRED: unresolved interpretation/restrictions or unsupported
@@ -171,7 +178,10 @@ approve scope. Scope requests require actual grounded targets.
 
 Invalid model proposals retain invocation/evaluation evidence and fail as
 EVALUATION. Invalid immutable wiring is CONFIGURATION; existing policy and budget
-failures keep their classifications. A staging overlay validates an entire output
+failures keep their classifications. Request byte, source-unit and line-length
+bound violations fail preflight as nonretryable CONFIGURATION errors, retaining
+the actual reason and any safe diagnostic metadata before context or model
+dispatch. A staging overlay validates an entire output
 bundle before durable publication begins. Completed duplicate calls reuse the
 published assessment and references without another model dispatch or budget
 charge. This is not a new cross-artifact transaction or general crash-recovery

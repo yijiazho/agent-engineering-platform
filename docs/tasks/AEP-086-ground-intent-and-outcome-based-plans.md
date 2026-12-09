@@ -76,6 +76,13 @@ are deduplicated after all outcome processing so example-derived replacements
 retain explicit UNKNOWN/review evidence. No schema or production Resource changes
 are needed for these corrections.
 
+Further PR #148 regressions assess each outcome before aggregating capability,
+so supported mixed text/structure criteria retain readiness while unsupported,
+ambiguous and ungrounded criteria retain blocking dispositions. Immutable request
+bound violations fail preflight as nonretryable CONFIGURATION errors with their
+actual reason and safe diagnostic metadata, without context or model dispatch.
+Boundary-sized source lines and source-unit sets remain accepted.
+
 All pre-candidate satisfaction results remain UNKNOWN. Planning readiness is
 separate from acceptance and Task lifecycle status. Context/scope/clarification
 requests become bounded AEP-085 proposals without issuing grants, scheduling work
@@ -98,8 +105,8 @@ Validation:
 git diff --check
 ```
 
-CPython 3.12.1 validation after PR review fixes passed: 50 focused
-integration/boundary tests; full suite 1,823 passed and 4 skipped. Legacy handler, contract, schema, context and
+CPython 3.12.1 validation after PR review fixes passed: 64 focused
+integration/boundary tests; full suite 1,837 passed and 4 skipped. Legacy handler, contract, schema, context and
 self-hosting regressions are included in the full suite. Changed-document links,
 all 94 task statuses/counts and whitespace checks pass. No validation-image,
 wheelhouse or production validation inputs changed, so the Docker image gate is

@@ -17,7 +17,7 @@ from aep.intent_contracts import (
     validate_payload,
 )
 from aep.intent_grounding import request_sources, target_id
-from aep.context_builder import _json_copy
+from aep.context_builder import ContextBuilderError, _json_copy
 from aep.generated_artifact_store import GeneratedArtifactStore, InMemoryGeneratedArtifactStore
 from aep.resource_loader import ResourceRef
 from aep.task_dag import resolve_task_dag
@@ -101,6 +101,9 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
                 ids = [item["id"] for item in self._artifact_store.list_by_task_execution(task_execution["id"])]
                 self._attach(task_execution["id"], {"generatedArtifactIds": ids})
                 return TaskExecutionResult.success()
+        except ContextBuilderError as error:
+            return TaskExecutionResult.failure(
+                FailureClass.CONFIGURATION, str(error), details=getattr(error, "metadata", None))
         except (ValueError, KeyError, TypeError) as error:
             return TaskExecutionResult.failure(FailureClass.CONFIGURATION, str(error))
         return super().execute(task, task_execution)
@@ -380,18 +383,23 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
         criteria = {c["id"]: c for c in intent["criteria"]}
         targets = {t["id"] for t in (ground or {}).get("targets", [])}
         for r in requirements:
-            kinds = {o["kind"] for o in r["outcomes"]}
             if criteria[r["criterionId"]]["ambiguities"]:
                 support = "AMBIGUOUS"
             elif ground is not None and (not r["targets"] or any(target_id(t) not in targets for t in r["targets"])):
                 support = "UNGROUNDED"
-            elif not kinds or not kinds <= {"PRESENCE", "ABSENCE", "EXACT_BYTES"}:
-                support = "GROUNDED_STRUCTURE" if kinds == {"STRUCTURE"} and all(
-                    o["expected"] in STRUCTURAL_CONDITIONS and r["targets"] and all(
-                        t["kind"] == STRUCTURAL_CONDITIONS[o["expected"]] for t in r["targets"])
-                    for o in r["outcomes"]) else "UNSUPPORTED"
             else:
-                support = "TEXT_CONDITION"
+                outcome_support = []
+                for outcome in r["outcomes"]:
+                    if outcome["kind"] in {"PRESENCE", "ABSENCE", "EXACT_BYTES"}:
+                        outcome_support.append("TEXT_CONDITION")
+                    elif (outcome["kind"] == "STRUCTURE" and outcome["expected"] in STRUCTURAL_CONDITIONS
+                          and r["targets"] and all(t["kind"] == STRUCTURAL_CONDITIONS[outcome["expected"]]
+                                                  for t in r["targets"])):
+                        outcome_support.append("GROUNDED_STRUCTURE")
+                    else:
+                        outcome_support.append("UNSUPPORTED")
+                support = "UNSUPPORTED" if not outcome_support or "UNSUPPORTED" in outcome_support else (
+                    "GROUNDED_STRUCTURE" if "GROUNDED_STRUCTURE" in outcome_support else "TEXT_CONDITION")
             entries.append({"criterionId": r["criterionId"], "status": "UNKNOWN", "support": support,
                 "reason": "No candidate has been verified; planning capability: " + support})
         routing = "CONTEXT_REQUIRED" if any(e["support"] == "UNGROUNDED" for e in entries) else (

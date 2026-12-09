@@ -11,7 +11,7 @@ import pytest
 
 from aep.analyze_issue import AnalyzeIssueTaskHandler
 from aep.build_implementation_plan import BuildImplementationPlanTaskHandler
-from aep.context_builder import ContextBuilder
+from aep.context_builder import ContextBuilder, ContextInputValidationError
 from aep.dogfood_runtime import _pinned_workspace_reader
 from aep.generated_artifact_store import InMemoryGeneratedArtifactStore
 from aep.intent_grounding import request_sources, target_id
@@ -40,7 +40,8 @@ def fixture():
     return json.loads((FIXTURES / "issue-and-responses.json").read_text(encoding="utf-8"))
 
 
-def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, reader_mutation=None, duplicate=False):
+def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, reader_mutation=None, duplicate=False,
+          propagate_errors=False, max_attempts=1):
     data = data or fixture()
     definitions = json.loads((FIXTURES / "resources.json").read_text(encoding="utf-8"))
     if mutate_resources:
@@ -87,13 +88,15 @@ def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, re
             try:
                 result = handlers[task.name].execute(task, execution)
             except Exception as error:
+                if propagate_errors:
+                    raise
                 pytest.fail(str(error))
             results.append(result)
             if duplicate and result.succeeded:
                 again = handlers[task.name].execute(task, store.get(execution["id"]))
                 assert again.succeeded, again
             return result
-    scheduler = WorkflowScheduler(store, Executor(), clock=lambda: NOW)
+    scheduler = WorkflowScheduler(store, Executor(), clock=lambda: NOW, max_attempts=max_attempts)
     return SimpleNamespace(root=root, resources=resources, store=store, artifacts=artifacts, adapter=adapter,
         workflow=workflow, plan=plan, scheduler=scheduler, results=results, data=data, snapshot=snapshot, handlers=handlers)
 
@@ -547,3 +550,106 @@ def test_example_derived_replacement_retains_unique_ambiguities_and_review(tmp_p
     assert ambiguity == expected
     assert len(payloads(run, "OUTCOME_PLAN")) == 1
     assert all(r["results"][0]["status"] == "UNKNOWN" and r["routing"] == "REVIEW_REQUIRED" for r in payloads(run, "EVALUATION_REPORT"))
+
+
+@pytest.mark.parametrize("condition,target_kind,extra,ambiguous,missing,support,routing", [
+    ("FILE_EXISTS", "FILE", False, False, False, "GROUNDED_STRUCTURE", "READY_FOR_SCOPE"),
+    ("MARKDOWN_SECTION_EXISTS", "MARKDOWN_SECTION", False, False, False, "GROUNDED_STRUCTURE", "READY_FOR_SCOPE"),
+    ("DEFINITION_EXISTS", "DEFINITION", False, False, False, "GROUNDED_STRUCTURE", "READY_FOR_SCOPE"),
+    ("UNSUPPORTED_AST_CONDITION", "FILE", False, False, False, "UNSUPPORTED", "REVIEW_REQUIRED"),
+    ("FILE_EXISTS", "MARKDOWN_SECTION", False, False, False, "UNSUPPORTED", "REVIEW_REQUIRED"),
+    ("FILE_EXISTS", "FILE", True, False, False, "UNSUPPORTED", "REVIEW_REQUIRED"),
+    ("FILE_EXISTS", "FILE", False, True, False, "AMBIGUOUS", "REVIEW_REQUIRED"),
+    ("MARKDOWN_SECTION_EXISTS", "MARKDOWN_SECTION", False, False, True, "UNGROUNDED", "CONTEXT_REQUIRED"),
+])
+def test_mixed_outcome_support_is_aggregated_without_losing_blocking_conditions(
+        tmp_path, condition, target_kind, extra, ambiguous, missing, support, routing):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    lines[0] = "Ensure the named target exists and remove `Obsolete sentence.` from `README.md`.\n"
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    target = {"path": "helpers.py" if target_kind == "DEFINITION" else "README.md", "kind": target_kind,
+        "selector": "launch" if target_kind == "DEFINITION" else "Missing section" if missing else
+                    "Overview" if target_kind == "MARKDOWN_SECTION" else None}
+    record = data["analysis"]["interpretations"][0]
+    record["targets"] = [target]
+    record["outcomes"].append({"kind": "STRUCTURE", "expected": condition})
+    if extra:
+        record["outcomes"].append({"kind": "BEHAVIOR", "expected": "Requested behavior."})
+    if ambiguous:
+        record["ambiguities"] = ["Target meaning requires confirmation."]
+    first = data["plan"]["assertions"][0]
+    first["targetIds"] = [target_id(target)]
+    data["plan"]["assertions"].append(dict(first, kind="STRUCTURE", expected=condition))
+    if extra:
+        data["plan"]["assertions"].append(dict(first, kind="BEHAVIOR", expected="Requested behavior."))
+    if missing:
+        data["plan"]["assertions"] = []
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    report = payloads(run, "EVALUATION_REPORT")[-1]
+    assert report["results"][0]["support"] == support
+    assert report["results"][0]["status"] == "UNKNOWN"
+    assert report["routing"] == routing
+    assert bool(payloads(run, "OUTCOME_PLAN")) == (not missing)
+    if not ambiguous and not missing:
+        assert payloads(run, "EVALUATION_REPORT")[0]["routing"] == routing
+
+
+@pytest.mark.parametrize("violation", ["line-limit", "unit-limit", "byte-limit"])
+def test_request_bound_violations_are_nonretryable_and_keep_the_actual_reason(tmp_path, violation):
+    data = fixture()
+    body = "x" * 4097 if violation == "line-limit" else "\n".join(["line"] * 129) if violation == "unit-limit" else "x" * 524289
+    message = "intent request exceeds byte ceiling" if violation == "byte-limit" else "intent source units exceed contract bounds"
+    data["event"]["issue"]["body"] = body
+    run = setup(tmp_path, data, propagate_errors=True, max_attempts=3)
+    for _ in range(3):
+        step(run)
+    attempts = [r for r in run.store.list_by_workflow_execution(run.workflow["id"]) if r.get("kind") == "TaskExecution"]
+    assert len(attempts) == 1
+    assert attempts[0]["status"] == "FAILED"
+    assert attempts[0]["failure"]["class"] == "CONFIGURATION"
+    assert attempts[0]["failure"]["retryable"] is False
+    assert attempts[0]["failure"]["message"] == message
+    assert len(run.adapter.requests) == 0
+    assert "contextPackageId" not in attempts[0]
+    assert not payloads(run, "INTENT_CONTRACT")
+
+
+def test_preflight_context_failure_preserves_safe_diagnostic_metadata(tmp_path, monkeypatch):
+    run = setup(tmp_path, propagate_errors=True, max_attempts=3)
+    def reject(_event):
+        error = ContextInputValidationError("bounded request rejected")
+        error.metadata = {"reason": "SOURCE_UNIT_LIMIT", "path": "issue.body"}
+        raise error
+    monkeypatch.setattr("aep.intent_planning.request_sources", reject)
+    step(run)
+    attempts = [r for r in run.store.list_by_workflow_execution(run.workflow["id"]) if r.get("kind") == "TaskExecution"]
+    assert attempts[0]["failure"] == {"class": "CONFIGURATION", "retryable": False,
+        "message": "bounded request rejected", "details": {"reason": "SOURCE_UNIT_LIMIT", "path": "issue.body"}}
+    assert len(run.adapter.requests) == 0
+
+
+@pytest.mark.parametrize("boundary", ["line-limit", "unit-limit"])
+def test_requests_at_the_source_bounds_can_complete_planning(tmp_path, boundary):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    if boundary == "line-limit":
+        lines[0] = lines[0].rstrip("\r\n").ljust(4096) + "\n"
+    else:
+        lines.extend(f"Background context line {i}.\n" for i in range(123))
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    for source in request_sources(data["event"])["sources"][5:]:
+        data["analysis"]["interpretations"].append({"sourceId": source["id"], "role": "CONTEXT",
+            "interpretation": "Background context.", "literalMode": "OUTCOME", "literal": None,
+            "ambiguities": [], "targets": [], "outcomes": []})
+    run = setup(tmp_path, data, propagate_errors=True)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert len(run.adapter.requests) == 2
+    assert len(payloads(run, "OUTCOME_PLAN")) == 1
