@@ -8,6 +8,14 @@ legacy/current Resources. The new mode preserves revision/digest checks, complet
 editable inputs and server-derived scope without requiring predicted insertion
 text or model-authored labels. Context Builder owns retrieval for follow-up Tasks.
 
+AEP-086 implements opt-in `intent-request` and `intent-grounding` context for the
+isolated analysis/planning route. The former binds exact issue source anchors;
+the latter materializes bounded complete files, document regions, absent files
+and Python definitions through existing pinned readers. These elements participate
+in normal ContextPackage identity/token accounting, with explicit omissions and
+no grant authority. See [planning operations](../operations/intent-grounded-planning.md).
+Context expansion/follow-up scheduling remains AEP-088/AEP-091 work.
+
 **Project:** AI Agent Engineering Platform (AEP)
 
 **Document:** Context Builder

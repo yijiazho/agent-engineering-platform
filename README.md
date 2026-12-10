@@ -57,9 +57,12 @@ semantic validation failures and unsupported requirements.
 
 Intent-grounded execution has opt-in versioned evidence contracts for intent,
 grounding, scope grants, candidates, requirement results and bounded follow-up
-proposals. Production handlers retain the current insertion contracts. See
+proposals. Opt-in analysis/planning now supports these contracts through an
+isolated two-Task route; production Resources retain the insertion route. See
 [intent-grounded contracts](docs/architecture/intent-grounded-contracts.md) for
 payload schemas, authority checks, canonical identities and historical replay.
+The [planning operations guide](docs/operations/intent-grounded-planning.md)
+describes route selection, grounding, requests and pre-candidate uncertainty.
 
 ## Repository Layout
 
@@ -842,14 +845,14 @@ for bounded issue-to-PR and evaluation-suite examples.
 ## Current Status
 
 This repository is in active MVP implementation. The declarative and runtime
-contracts are established, and 69 of the 94 implementation tasks are complete.
+contracts are established, and 70 of the 94 implementation tasks are complete.
 
 The accepted [intent-grounded execution design](docs/architecture/intent-grounded-execution.md)
 separates intent, context, edit authority and candidate verification. AEP-085's
-versioned evidence contracts are complete. AEP-086 through AEP-094 remain Not Started;
-their target design retains hard safety boundaries while allowing outcome-based
-plans, bounded context/correction follow-ups and explicit
-verification uncertainty. See [ADR-009](docs/adr/ADR-009-intent-grounded-execution.md).
+evidence contracts and AEP-086's opt-in grounded analysis/planning are complete.
+AEP-087 through AEP-094 remain Not Started; their target design retains hard
+safety boundaries while adding bounded discovery, scope, editing, verification
+and correction/publication control. See [ADR-009](docs/adr/ADR-009-intent-grounded-execution.md).
 Current production behavior and historical evidence remain unchanged. Existing
 curated KnowledgeBase paths cover these README, architecture, ADR and task sources;
 no source configuration change or manual derived-knowledge edit is required.

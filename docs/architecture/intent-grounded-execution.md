@@ -1,14 +1,17 @@
 # Intent-Grounded Execution And Bounded Adaptation
 
-**Status:** Accepted target design; AEP-085 contracts implemented. Execution
-boundaries and production migration remain unimplemented.
+**Status:** Accepted target design; AEP-085 contracts and AEP-086 opt-in grounded
+analysis/planning implemented. Remaining execution boundaries and production
+migration are unimplemented.
 
 **Decision:** [ADR-009](../adr/ADR-009-intent-grounded-execution.md).
 **Delivery:** AEP-085 through AEP-094 in the [execution plan](../execution-plan.md).
 
 The implemented [version 1.0.0 contract reference](intent-grounded-contracts.md)
 defines schemas, canonical identities, immutable storage and binding checks.
-It does not enable the target execution behavior described below.
+The [opt-in planning route](../operations/intent-grounded-planning.md) implements
+the analysis/planning boundary. Grants, editing, candidate verification and
+follow-up/publication orchestration described below remain target behavior.
 
 ## Problem And Current Boundary
 
@@ -176,7 +179,8 @@ the approval foundation. Hard Policy denials cannot be overridden implicitly.
 
 ## Migration And Regression Requirements
 
-AEP-085 provides opt-in contracts; AEP-086 through AEP-093 implement boundaries; AEP-094
+AEP-085 provides contracts and AEP-086 provides opt-in analysis/planning.
+AEP-087 through AEP-093 implement the remaining boundaries; AEP-094
 integrates a new pinned production generation and controlled pilot. Preserve legacy
 readers/replay and never reinterpret historical REQUIRED_INSERTION plans. Completed
 remediation tasks retain their historical completion status.

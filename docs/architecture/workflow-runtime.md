@@ -3,14 +3,20 @@
 Target evolution: [ADR-009](../adr/ADR-009-intent-grounded-execution.md) and
 [intent-grounded execution](intent-grounded-execution.md) define a versioned mode
 with outcome-based planning, controller-validated scope grants, candidate
-verification and bounded context/correction follow-ups. AEP-085 through AEP-094
-are Not Started. Current insert-oriented behavior described below remains the
-implemented contract; historical artifacts are not reinterpreted. Follow-ups use
-Resource-declared templates and finite acyclic attempts, shared budgets and
+verification and bounded context/correction follow-ups. AEP-085 provides evidence
+contracts and AEP-086 provides an isolated opt-in two-Task analysis/planning route;
+AEP-087 through AEP-094 remain Not Started. Current insert-oriented behavior
+described below remains the production Resource route; historical artifacts are
+not reinterpreted. Follow-ups use Resource-declared templates and finite acyclic
+attempts, shared budgets and
 durable claims. Agents cannot schedule arbitrary Tasks or retrieve knowledge.
-Requirement PASS/FAIL/UNKNOWN results and REVIEW_REQUIRED routing are proposed
-contracts, not additions to the current TaskExecution status enum. Automatic
-publication stays blocked on mandatory unknown/failed outcomes; review-only
+Requirement PASS/FAIL/UNKNOWN results and REVIEW_REQUIRED routing have versioned
+evidence contracts, not additions to the current TaskExecution status enum. The
+new planning assessment records only UNKNOWN satisfaction before a candidate
+exists; successful Task execution means completed analysis/planning, including
+explicit review/context dispositions. It never implies acceptance or edit
+authority. See [planning operations](../operations/intent-grounded-planning.md).
+Automatic publication stays blocked on mandatory unknown/failed outcomes; review-only
 publication needs a separately governed action and exact artifact binding.
 
 **Project:** AI Agent Engineering Platform (AEP)
@@ -144,6 +150,11 @@ Task identity, and the recorded context identity all match. AgentInvocation
 repeats that check before accepting a context whose source execution differs
 from the active replay, preventing unverified cross-execution inputs from
 reaching a Model provider.
+For the opt-in intent route, rebuilt identity normalizes known v1 artifact
+ownership and included reference addresses, and excludes derived token counts.
+Payload meaning, reference relationships, budgets and selection remain bound;
+the persisted provenance and estimates are preserved. See the
+[planning operations guide](../operations/intent-grounded-planning.md).
 Reconciliation repairs idempotent lifecycle events and WorkflowExecution
 membership before advancing the DAG. A later reconciliation observes newly
 successful prerequisites and schedules the next wave; configuration,

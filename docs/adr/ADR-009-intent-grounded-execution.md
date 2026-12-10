@@ -2,8 +2,9 @@
 
 **Status:** Accepted
 
-**Implementation Status:** AEP-085 provides opt-in versioned evidence contracts.
-AEP-086 through AEP-094 remain Not Started; production behavior is unchanged.
+**Implementation Status:** AEP-085 provides versioned evidence contracts and
+AEP-086 provides opt-in grounded analysis/planning. AEP-087 through AEP-094 remain
+Not Started; the production Resource route is unchanged.
 
 ## Context
 

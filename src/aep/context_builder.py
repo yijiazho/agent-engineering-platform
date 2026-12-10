@@ -58,6 +58,8 @@ SUPPORTED_CONTEXT: Final = frozenset(
         "knowledge",
         "policies",
         "prior-artifacts",
+        "intent-request",
+        "intent-grounding",
     }
 )
 MAX_INPUT_CONTEXT_TOKENS: Final = 1_000_000
@@ -141,6 +143,7 @@ class ContextBuilder:
         policies: Sequence[Resource | JsonMapping] = (),
         prior_task_execution_ids: Sequence[str] = (),
         editable_targets: Sequence[JsonMapping] = (),
+        intent_target_requests: Sequence[JsonMapping] = (),
         optional_context: Sequence[str] | None = None,
         token_budget: int | None = None,
         created_at: str,
@@ -262,6 +265,20 @@ class ContextBuilder:
         mandatory: list[tuple[str, dict[str, Any]]] = []
         optional_candidates: list[tuple[str, dict[str, Any]]] = []
         mandatory.append(("task", _resource_element("task", task_data, task_ref)))
+        if "intent-request" in required | optional:
+            from aep.intent_grounding import request_sources
+            mandatory.append(("intent-request", {"type": "repository",
+                "content": {"intentRequest": request_sources(event)},
+                "provenance": _json_copy(base_provenance)}))
+        if "intent-grounding" in required | optional:
+            from aep.intent_grounding import materialize_grounding
+            evidence = materialize_grounding(
+                self._repository_knowledge, self._repository_file_reader,
+                repository_revision, knowledge_graph_version,
+                task_spec["intentPlanning"], intent_target_requests)
+            mandatory.append(("intent-grounding", {"type": "repository",
+                "content": {"intentGrounding": evidence},
+                "provenance": _json_copy(base_provenance)}))
         if "editable-targets" in required or "editable-targets" in optional:
             if not editable_targets:
                 raise RequiredContextError("editable-targets requires every planned file preimage")

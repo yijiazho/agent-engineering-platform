@@ -100,5 +100,6 @@ intent; readable 100-attempt history with uncached depth limits intact; and raw
 report provenance revision conflicts while preserving optional legacy fields.
 README Current Status now agrees with the completed task and execution plan.
 
-Production handler switching, new graph/verifier behavior, live pilots and
-Resource promotion remain assigned to AEP-086 through AEP-094.
+AEP-086 now implements opt-in grounded analysis/planning. Remaining graph,
+grant/edit/verifier behavior, live pilots and production Resource promotion
+remain assigned to AEP-087 through AEP-094.

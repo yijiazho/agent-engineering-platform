@@ -20,11 +20,98 @@ def context_identity(context: Mapping[str, Any]) -> str:
         field: _stable_context_value(context[field], (field,))
         for field in _IDENTITY_FIELDS if field in context
     }
+    _normalize_intent_artifacts(identity, context)
     encoded = json.dumps(
         identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
         allow_nan=False,
     )
     return "sha256:" + hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _normalize_intent_artifacts(identity: dict[str, Any], context: Mapping[str, Any]) -> None:
+    """Compare intent evidence by payload and reference edges, not runtime IDs.
+
+    Only known v1 payloads are eligible. References outside the included bundle
+    stay exact, as do malformed digest bindings and unknown contract versions.
+    This projection never changes the persisted ContextPackage or artifacts.
+    """
+    contracts = {"INTENT_CONTRACT", "PLANNING_ASSESSMENT", "FOLLOWUP_PROPOSAL",
+                 "GROUNDED_CONTEXT", "OUTCOME_PLAN"}
+    artifacts = {}
+    for index, element in enumerate(context.get("elements", [])):
+        if element.get("type") != "artifact":
+            continue
+        content = element.get("content", {})
+        if not isinstance(content, Mapping):
+            continue
+        metadata, payload = content.get("metadata", {}), content.get("content")
+        if not isinstance(metadata, Mapping) or not isinstance(payload, Mapping) or payload.get("schemaVersion") != "1.0.0":
+            continue
+        kind = payload.get("contractType")
+        if kind not in contracts or metadata.get("artifactType") != (
+                "EVALUATION_REPORT" if kind == "PLANNING_ASSESSMENT" else kind):
+            continue
+        encoded = json.dumps(dict(payload), sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False, allow_nan=False).encode("utf-8")
+        address = "sha256:" + hashlib.sha256(encoded).hexdigest()
+        if metadata.get("contentAddress") != address:
+            continue
+        artifacts[metadata["id"]] = (index, address, f"intent-artifact-{index}")
+    intent_route = any(isinstance(element.get("content"), Mapping) and
+                       isinstance(element["content"].get("spec"), Mapping) and
+                       element["content"]["spec"].get("executionContract") == "intent-grounded/v1"
+                       for element in context.get("elements", []))
+    if not artifacts and not intent_route:
+        return
+
+    def reference(value):
+        if isinstance(value, dict):
+            binding = artifacts.get(value.get("artifactId"))
+            if binding and value.get("contentDigest") == binding[1]:
+                value["artifactId"] = binding[2]
+                value["contentDigest"] = binding[2]
+            for item in value.values():
+                reference(item)
+        elif isinstance(value, list):
+            for item in value:
+                reference(item)
+
+    for index, address, alias in artifacts.values():
+        element = identity["elements"][index]
+        metadata = element["content"]["metadata"]
+        payload = element["content"]["content"]
+        for field in ("traceId", "taskExecutionId"):
+            metadata.pop(field, None)
+        if "evaluationResultIds" in metadata:
+            metadata["evaluationResultIds"] = ["evaluation" for _ in metadata["evaluationResultIds"]]
+        metadata["contentAddress"] = alias
+        workflow_id = payload.pop("workflowExecutionId", None)
+        payload.pop("taskExecutionId", None)
+        reference(payload)
+        if "proposalIds" in payload:
+            payload["proposalIds"] = [artifacts[p][2] if p in artifacts else p for p in payload["proposalIds"]]
+        limits = payload.get("limits", {})
+        if limits.get("budgetLedgerId") == "budget-" + str(workflow_id):
+            limits["budgetLedgerId"] = "workflow-budget"
+        original_refs = context["elements"][index].get("provenance", {}).get("inputArtifactRefs", [])
+        projected_refs = element.get("provenance", {}).get("inputArtifactRefs", [])
+        for original, ref in zip(original_refs, projected_refs, strict=True):
+            binding = artifacts.get(original.get("generatedArtifactId"))
+            if binding and original.get("contentAddress") == binding[1]:
+                ref["generatedArtifactId"] = binding[2]
+                ref["contentAddress"] = binding[2]
+            elif "generatedArtifactId" in original:
+                ref["generatedArtifactId"] = original["generatedArtifactId"]
+    # Runtime ownership changes the encoded sizes of request/grounding elements
+    # too. Estimates are derived from the already-compared content; selection,
+    # budgets, truncation, and the estimator algorithm remain part of identity.
+    for element in identity.get("elements", []):
+        element.pop("tokenCount", None)
+    identity.pop("tokenCount", None)
+    estimate = identity.get("tokenEstimate", {})
+    estimate.pop("count", None)
+    for category in estimate.get("breakdown", {}).values():
+        category.pop("tokenCount", None)
 
 
 def _stable_context_value(value: Any, path: tuple[str, ...]) -> Any:

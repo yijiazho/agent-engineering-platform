@@ -61,9 +61,150 @@
             ]
           },
           "then": { "required": ["planningEvidenceInspection"] }
+        },
+        {
+          "if": {
+            "required": [
+              "executionContract"
+            ]
+          },
+          "then": {
+            "required": [
+              "intentPlanning",
+              "agentRef",
+              "inputContextTokenBudget"
+            ]
+          }
         }
       ],
       "properties": {
+        "executionContract": {
+          "const": "intent-grounded/v1"
+        },
+        "intentPlanning": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "maxTargets",
+            "maxFileBytes",
+            "maxTotalBytes",
+            "constraints",
+            "attemptLimits"
+          ],
+          "properties": {
+            "maxTargets": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 128
+            },
+            "maxFileBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 262144
+            },
+            "maxTotalBytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1048576
+            },
+            "constraints": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "allowedPaths",
+                "forbiddenPaths",
+                "forbiddenOperations"
+              ],
+              "properties": {
+                "allowedPaths": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024,
+                        "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                      },
+                      "minItems": 0,
+                      "maxItems": 128,
+                      "uniqueItems": true
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "forbiddenPaths": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                  },
+                  "minItems": 0,
+                  "maxItems": 128,
+                  "uniqueItems": true
+                },
+                "forbiddenOperations": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "INSERT",
+                      "REPLACE",
+                      "DELETE",
+                      "CREATE",
+                      "REWRITE_FILE",
+                      "DELETE_FILE"
+                    ]
+                  },
+                  "minItems": 0,
+                  "maxItems": 128,
+                  "uniqueItems": true
+                }
+              }
+            },
+            "attemptLimits": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "candidate",
+                "context",
+                "scope",
+                "clarification",
+                "total"
+              ],
+              "properties": {
+                "candidate": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "context": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "scope": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "clarification": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "total": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                }
+              }
+            }
+          }
+        },
         "definitionRetrieval": {
           "type": "object",
           "additionalProperties": false,
