@@ -775,3 +775,73 @@ def test_rebuilt_planning_context_rejects_changed_analysis_before_planner_dispat
     assert "rebuilt ContextPackage identity mismatch" in replay.results[1].message
     assert len(replay.adapter.requests) == 1
     assert not payloads(replay, "OUTCOME_PLAN")
+
+
+@pytest.mark.parametrize("restriction_count", [15, 16, 17, 123])
+@pytest.mark.parametrize("model_count", [0, 16])
+def test_many_ambiguities_retain_bounded_intent_and_complete_assessment(tmp_path, restriction_count, model_count):
+    data = fixture()
+    restrictions = [f"Do not touch unquoted-file-{i}.md." for i in range(restriction_count)]
+    data["event"]["issue"]["body"] += "\n".join(restrictions) + "\n"
+    reanchor(data)
+    for source in request_sources(data["event"])["sources"][5:]:
+        data["analysis"]["interpretations"].append({"sourceId": source["id"], "role": "CONTEXT",
+            "interpretation": "Unresolved path restriction.", "literalMode": "OUTCOME", "literal": None,
+            "ambiguities": [], "targets": [], "outcomes": []})
+    model_reasons = [f"Model ambiguity {i}." for i in range(model_count)]
+    data["analysis"]["interpretations"][0]["ambiguities"] = model_reasons
+    original = deepcopy(data["analysis"])
+    run = setup(tmp_path, data, duplicate=True)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    intent = payloads(run, "INTENT_CONTRACT")[0]
+    for criterion in intent["criteria"]:
+        assert 0 < len(criterion["ambiguities"]) <= 16
+        assert len(set(criterion["ambiguities"])) == len(criterion["ambiguities"])
+    reasons = intent["criteria"][0]["ambiguities"]
+    if restriction_count + model_count > 16:
+        assert any("additional ambiguities" in reason.lower() for reason in reasons)
+    reports = payloads(run, "EVALUATION_REPORT")
+    assert all(report["routing"] == "REVIEW_REQUIRED" for report in reports)
+    assert all(result["status"] == "UNKNOWN" for report in reports for result in report["results"])
+    assert [s["quote"] for s in reports[0]["sources"]][5:] == restrictions
+    assert reports[0]["interpretations"] == original["interpretations"]
+    assert reports[0]["interpretations"][0]["ambiguities"] == model_reasons
+    assert data["analysis"] == original
+    assert len(payloads(run, "OUTCOME_PLAN")) == 1
+    assert len(run.adapter.requests) == 2
+
+
+@pytest.mark.parametrize("generated", ["quoted", "example", "polarity"])
+def test_controller_reasons_fit_a_full_model_ambiguity_list(tmp_path, generated):
+    data = fixture()
+    lines = data["event"]["issue"]["body"].splitlines(keepends=True)
+    if generated == "quoted":
+        lines[0] = "> " + lines[0]
+    elif generated == "example":
+        lines[0] = "Replace the wording according to the example below in `README.md`.\n"
+        lines[3] = "> Old example text -> New example text\n"
+    data["event"]["issue"]["body"] = "".join(lines)
+    reanchor(data)
+    record = data["analysis"]["interpretations"][0]
+    record["ambiguities"] = [f"Model ambiguity {i}." for i in range(16)]
+    if generated == "example":
+        record["outcomes"] = [{"kind": "ABSENCE", "expected": "Old example text"},
+                              {"kind": "PRESENCE", "expected": "New example text"}]
+        first = data["plan"]["assertions"][0]
+        data["plan"]["assertions"] = [dict(first, **o) for o in record["outcomes"]] + data["plan"]["assertions"][1:]
+    elif generated == "polarity":
+        record["outcomes"][0]["kind"] = "PRESENCE"
+        data["plan"]["assertions"][0]["kind"] = "PRESENCE"
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    ambiguity = payloads(run, "INTENT_CONTRACT")[0]["criteria"][0]["ambiguities"]
+    assert len(ambiguity) == len(set(ambiguity)) == 16
+    assert ambiguity[:15] == record["ambiguities"][:15]
+    assert "additional ambiguities" in ambiguity[-1].lower()
+    reports = payloads(run, "EVALUATION_REPORT")
+    assert reports[0]["interpretations"][0] == record
+    assert all(report["routing"] == "REVIEW_REQUIRED" and report["results"][0]["status"] == "UNKNOWN" for report in reports)

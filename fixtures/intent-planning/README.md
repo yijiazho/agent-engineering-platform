@@ -25,6 +25,9 @@ diagnostics, and successful requests at source-line/source-unit limits.
 Further review variants cover correct/reversed explicit text polarity, indented
 restrictions with imperative path names, real replay with optional follow-up
 proposals, preserved source evidence and rejection of changed replay analysis.
+Ambiguity-boundary variants cover 15/16/17 unresolved restrictions, the 128-source
+request limit, full model ambiguity lists and controller-generated quotation,
+example and polarity reasons while preserving complete assessment evidence.
 Temporary repositories disable Git newline
 conversion so committed blob bytes match the intended newline fixtures.
 

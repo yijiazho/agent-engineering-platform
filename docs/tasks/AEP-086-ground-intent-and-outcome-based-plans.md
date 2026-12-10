@@ -90,6 +90,12 @@ Replay normalization preserves payloads and reference relationships while exclud
 execution ownership and derived token counts; persisted evidence remains intact,
 and changed analysis is rejected before Planner dispatch.
 
+Controller-added ambiguity reasons are deduplicated and consolidated within the
+v1 criterion's 16-item bound. Overflow retains 15 reasons plus a review summary;
+the assessment preserves all original restriction source lines and model
+interpretations/ambiguities. Large restriction sets and full model lists retain
+UNKNOWN/review evidence instead of failing schema validation.
+
 All pre-candidate satisfaction results remain UNKNOWN. Planning readiness is
 separate from acceptance and Task lifecycle status. Context/scope/clarification
 requests become bounded AEP-085 proposals without issuing grants, scheduling work
@@ -113,9 +119,9 @@ Validation:
 git diff --check
 ```
 
-CPython 3.12.1 validation after PR review fixes passed: 175 focused
-intent/context/replay/inspection tests, including 83 intent integration/boundary
-cases; full suite 1,856 passed and 4 skipped. Legacy handler, contract, schema, context and
+CPython 3.12.1 validation after PR review fixes passed: 186 focused
+intent/context/replay/inspection tests, including 94 intent integration/boundary
+cases; full suite 1,867 passed and 4 skipped. Legacy handler, contract, schema, context and
 self-hosting regressions are included in the full suite. Changed-document links,
 all 94 task statuses/counts and whitespace checks pass. No validation-image,
 wheelhouse or production validation inputs changed, so the Docker image gate is

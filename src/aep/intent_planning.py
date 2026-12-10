@@ -302,6 +302,12 @@ class IntentPlanningTaskHandler(AnalyzeIssueTaskHandler):
                 if value and value.lstrip().startswith(">") and not exact:
                     raise IntentContractError("ISSUE_QUOTE_CONTAMINATION")
             ambiguities = list(dict.fromkeys(ambiguities))
+            if len(ambiguities) > 16:
+                # Sources and original model interpretations remain complete in
+                # the assessment; the criterion's v1 summary has 16 slots.
+                summary = (f"{len(ambiguities) - 15} additional ambiguities require review; "
+                           "see all source lines and model interpretations in the planning assessment.")
+                ambiguities = list(dict.fromkeys([*ambiguities[:15], summary]))
             cid = source["id"].replace("source-", "criterion-", 1)
             criteria.append({"id": cid, "source": {"eventId": self.workflow["eventId"],
                 "requestDigest": self.request["requestDigest"], "location": source["location"], "quote": quote},

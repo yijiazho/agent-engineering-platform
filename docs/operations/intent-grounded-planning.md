@@ -102,6 +102,11 @@ criterion is rejected, rather than manufacturing a requirement to satisfy a sche
 After all outcomes are processed, ambiguity reasons are deduplicated in their
 first-occurrence order. Several example-derived replacement conditions can share
 one uncertainty reason and retain REVIEW_REQUIRED routing.
+When model and controller reasons together exceed the v1 criterion limit of 16,
+the criterion retains its first 15 unique reasons and a bounded overflow summary.
+The assessment retains every original source line (including individual unresolved
+restrictions) and unmodified model interpretation/ambiguity list. Overflow therefore
+requires review without invalidating the intent or discarding its audit evidence.
 
 ## Grounding And Plans
 
