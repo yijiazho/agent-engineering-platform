@@ -79,7 +79,7 @@
       ],
       "properties": {
         "executionContract": {
-          "const": "intent-grounded/v1"
+          "enum": ["intent-grounded/v1", "intent-grounded/v2"]
         },
         "intentPlanning": {
           "type": "object",

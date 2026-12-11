@@ -23,6 +23,8 @@ Controller validation/materialization of typed context/scope requests and immuta
 ## Acceptance Criteria
 
 * Separate relevant read-only context, editable targets and requirement verification; newly retrieved neighbors never become writable by default.
+  When consuming AEP-086 v2, retain assessment outcome/target bindings and
+  readOnlyTargets; neither an outcome association nor suggestedChecks grants scope.
 * Resolve requested file/definition/document units under trusted revision/preimage checks and Policy. Preserve complete editable units, read-only dependencies and explicit omissions.
 * Validate grants against user restrictions and resolved Policy; bind plan/intent digests, paths/spans/absence, operation classes and required approval.
 * Return structured approved/denied/incomplete/review decisions; resolve ambiguity explicitly and route missing required edit context without guessed grants.

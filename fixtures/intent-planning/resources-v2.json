@@ -1,0 +1,2016 @@
+[
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Workspace",
+    "metadata": {
+      "name": "intent-example",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "repository": {
+        "provider": "github",
+        "owner": "example",
+        "name": "widgets",
+        "defaultBranch": "main"
+      },
+      "resourceDiscovery": {
+        "root": ".ai"
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Event",
+    "metadata": {
+      "name": "github-issue-created",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "source": "github",
+      "type": "github.issue.created",
+      "schema": {
+        "type": "object"
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Workflow",
+    "metadata": {
+      "name": "intent-analysis-plan",
+      "version": "2.0.0"
+    },
+    "spec": {
+      "triggers": [
+        {
+          "eventRef": {
+            "kind": "Event",
+            "name": "github-issue-created",
+            "version": "1.0.0"
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "taskRef": {
+            "kind": "Task",
+            "name": "analyze-issue",
+            "version": "3.0.0"
+          }
+        },
+        {
+          "taskRef": {
+            "kind": "Task",
+            "name": "build-implementation-plan",
+            "version": "3.0.0"
+          },
+          "dependsOn": [
+            {
+              "kind": "Task",
+              "name": "analyze-issue",
+              "version": "3.0.0"
+            }
+          ]
+        }
+      ],
+      "budget": {
+        "maxModelInvocations": 4,
+        "maxInputTokens": 500000,
+        "maxOutputTokens": 64000
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Model",
+    "metadata": {
+      "name": "fixture-model",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "provider": "local",
+      "model": "fixture-intent",
+      "parameters": {
+        "temperature": 0
+      },
+      "tokenLimit": 16000,
+      "timeoutMs": 5000
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Task",
+    "metadata": {
+      "name": "analyze-issue",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "objective": "Analyze intent with source preservation.",
+      "executionContract": "intent-grounded/v2",
+      "intentPlanning": {
+        "maxTargets": 16,
+        "maxFileBytes": 65536,
+        "maxTotalBytes": 262144,
+        "constraints": {
+          "allowedPaths": null,
+          "forbiddenPaths": [],
+          "forbiddenOperations": []
+        },
+        "attemptLimits": {
+          "candidate": 0,
+          "context": 2,
+          "scope": 2,
+          "clarification": 2,
+          "total": 4
+        }
+      },
+      "agentRef": {
+        "kind": "Agent",
+        "name": "intent-analyzer",
+        "version": "3.0.0"
+      },
+      "outputs": {
+        "$defs": {
+          "interpretation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "role",
+              "interpretation",
+              "literalMode",
+              "literal",
+              "ambiguities",
+              "targets",
+              "outcomes",
+              "readOnlyTargets"
+            ],
+            "properties": {
+              "sourceId": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "role": {
+                "enum": [
+                  "OBJECTIVE",
+                  "REQUIREMENT",
+                  "EXAMPLE",
+                  "CONTEXT",
+                  "AMBIGUOUS"
+                ]
+              },
+              "interpretation": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "literalMode": {
+                "enum": [
+                  "EXACT_BYTES",
+                  "EXAMPLE",
+                  "OUTCOME"
+                ]
+              },
+              "literal": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "minItems": 0,
+                "maxItems": 16,
+                "uniqueItems": true
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              },
+              "outcomes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/outcome"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              },
+              "readOnlyTargets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              }
+            }
+          },
+          "targetRequest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind",
+              "selector"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+              },
+              "kind": {
+                "enum": [
+                  "FILE",
+                  "ABSENT_FILE",
+                  "MARKDOWN_SECTION",
+                  "MARKDOWN_FENCE",
+                  "DEFINITION"
+                ]
+              },
+              "selector": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "outcome": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "expected",
+              "targetIndexes"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "PRESENCE",
+                  "ABSENCE",
+                  "EXACT_BYTES",
+                  "STRUCTURE",
+                  "BEHAVIOR",
+                  "PRESERVATION",
+                  "BUILD",
+                  "TEST",
+                  "DIFF_CHECK"
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetIndexes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "minItems": 0,
+                "maxItems": 128,
+                "uniqueItems": true
+              }
+            }
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "paths",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CONTEXT"
+                    ]
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "targetIds",
+                  "operations",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "SCOPE"
+                    ]
+                  },
+                  "targetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "INSERT",
+                        "REPLACE",
+                        "DELETE",
+                        "CREATE",
+                        "REWRITE_FILE",
+                        "DELETE_FILE"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "criterionIds",
+                  "questions"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CLARIFICATION"
+                    ]
+                  },
+                  "criterionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "interpretations",
+          "requests"
+        ],
+        "properties": {
+          "interpretations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/interpretation"
+            },
+            "minItems": 1,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/request"
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "uniqueItems": true
+          }
+        }
+      },
+      "requiredContext": [
+        "issue",
+        "intent-request"
+      ],
+      "inputContextTokenBudget": 64000,
+      "evaluations": [
+        {
+          "kind": "Evaluation",
+          "name": "analyze-issue-proposal",
+          "version": "3.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Agent",
+    "metadata": {
+      "name": "intent-analyzer",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "role": "intent-analyzer",
+      "promptRef": {
+        "kind": "Prompt",
+        "name": "intent-analyzer",
+        "version": "3.0.0"
+      },
+      "modelRef": {
+        "kind": "Model",
+        "name": "fixture-model",
+        "version": "1.0.0"
+      },
+      "outputSchema": {
+        "$defs": {
+          "interpretation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "role",
+              "interpretation",
+              "literalMode",
+              "literal",
+              "ambiguities",
+              "targets",
+              "outcomes",
+              "readOnlyTargets"
+            ],
+            "properties": {
+              "sourceId": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "role": {
+                "enum": [
+                  "OBJECTIVE",
+                  "REQUIREMENT",
+                  "EXAMPLE",
+                  "CONTEXT",
+                  "AMBIGUOUS"
+                ]
+              },
+              "interpretation": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "literalMode": {
+                "enum": [
+                  "EXACT_BYTES",
+                  "EXAMPLE",
+                  "OUTCOME"
+                ]
+              },
+              "literal": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "minItems": 0,
+                "maxItems": 16,
+                "uniqueItems": true
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              },
+              "outcomes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/outcome"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              },
+              "readOnlyTargets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              }
+            }
+          },
+          "targetRequest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind",
+              "selector"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+              },
+              "kind": {
+                "enum": [
+                  "FILE",
+                  "ABSENT_FILE",
+                  "MARKDOWN_SECTION",
+                  "MARKDOWN_FENCE",
+                  "DEFINITION"
+                ]
+              },
+              "selector": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "outcome": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "expected",
+              "targetIndexes"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "PRESENCE",
+                  "ABSENCE",
+                  "EXACT_BYTES",
+                  "STRUCTURE",
+                  "BEHAVIOR",
+                  "PRESERVATION",
+                  "BUILD",
+                  "TEST",
+                  "DIFF_CHECK"
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetIndexes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "minItems": 0,
+                "maxItems": 128,
+                "uniqueItems": true
+              }
+            }
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "paths",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CONTEXT"
+                    ]
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "targetIds",
+                  "operations",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "SCOPE"
+                    ]
+                  },
+                  "targetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "INSERT",
+                        "REPLACE",
+                        "DELETE",
+                        "CREATE",
+                        "REWRITE_FILE",
+                        "DELETE_FILE"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "criterionIds",
+                  "questions"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CLARIFICATION"
+                    ]
+                  },
+                  "criterionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "interpretations",
+          "requests"
+        ],
+        "properties": {
+          "interpretations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/interpretation"
+            },
+            "minItems": 1,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/request"
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "uniqueItems": true
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Prompt",
+    "metadata": {
+      "name": "intent-analyzer",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "system": "Use only the supplied ContextPackage. Source anchors and digests belong to the controller. Never retrieve repository knowledge or grant authority. Preserve every sourceId exactly once as requirement, objective, example, context or ambiguity. Never turn example quote markers into exact required bytes. Every criterionId is its sourceId with source- replaced by criterion-. Unsupported verification stays UNKNOWN; do not invent diff-check obligations. Grounded targetIds are provided by intentGrounding. Return bounded context/scope/clarification requests without scheduling Tasks. Bind every outcome to targetIndexes into its interpretation targets (nonempty when targets exist, otherwise empty with a context request); every outcome target must be used. Put advisory/context targets in readOnlyTargets. Assertions must preserve each outcome/target pairing; text predicates stay exact. Return suggestedChecks separately from user acceptance assertions; they create no obligation. Do not claim arbitrary natural-language equivalence or correctness.",
+      "formatting": "Return JSON matching the versioned proposal schema. Plans cover every criterion/outcome and cite only trusted targetIds; use an empty assertion list when grounding is incomplete."
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Evaluation",
+    "metadata": {
+      "name": "analyze-issue-proposal",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "type": "schema",
+      "inputSchema": {
+        "$defs": {
+          "interpretation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "role",
+              "interpretation",
+              "literalMode",
+              "literal",
+              "ambiguities",
+              "targets",
+              "outcomes",
+              "readOnlyTargets"
+            ],
+            "properties": {
+              "sourceId": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+              },
+              "role": {
+                "enum": [
+                  "OBJECTIVE",
+                  "REQUIREMENT",
+                  "EXAMPLE",
+                  "CONTEXT",
+                  "AMBIGUOUS"
+                ]
+              },
+              "interpretation": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "literalMode": {
+                "enum": [
+                  "EXACT_BYTES",
+                  "EXAMPLE",
+                  "OUTCOME"
+                ]
+              },
+              "literal": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "minItems": 0,
+                "maxItems": 16,
+                "uniqueItems": true
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              },
+              "outcomes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/outcome"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              },
+              "readOnlyTargets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32,
+                "uniqueItems": true
+              }
+            }
+          },
+          "targetRequest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind",
+              "selector"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+              },
+              "kind": {
+                "enum": [
+                  "FILE",
+                  "ABSENT_FILE",
+                  "MARKDOWN_SECTION",
+                  "MARKDOWN_FENCE",
+                  "DEFINITION"
+                ]
+              },
+              "selector": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "outcome": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "expected",
+              "targetIndexes"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "PRESENCE",
+                  "ABSENCE",
+                  "EXACT_BYTES",
+                  "STRUCTURE",
+                  "BEHAVIOR",
+                  "PRESERVATION",
+                  "BUILD",
+                  "TEST",
+                  "DIFF_CHECK"
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetIndexes": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "minItems": 0,
+                "maxItems": 128,
+                "uniqueItems": true
+              }
+            }
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "paths",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CONTEXT"
+                    ]
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "targetIds",
+                  "operations",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "SCOPE"
+                    ]
+                  },
+                  "targetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "INSERT",
+                        "REPLACE",
+                        "DELETE",
+                        "CREATE",
+                        "REWRITE_FILE",
+                        "DELETE_FILE"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "criterionIds",
+                  "questions"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CLARIFICATION"
+                    ]
+                  },
+                  "criterionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "interpretations",
+          "requests"
+        ],
+        "properties": {
+          "interpretations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/interpretation"
+            },
+            "minItems": 1,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/request"
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "uniqueItems": true
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Task",
+    "metadata": {
+      "name": "build-implementation-plan",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "objective": "Propose grounded outcomes without edit authority.",
+      "executionContract": "intent-grounded/v2",
+      "intentPlanning": {
+        "maxTargets": 16,
+        "maxFileBytes": 65536,
+        "maxTotalBytes": 262144,
+        "constraints": {
+          "allowedPaths": null,
+          "forbiddenPaths": [],
+          "forbiddenOperations": []
+        },
+        "attemptLimits": {
+          "candidate": 0,
+          "context": 2,
+          "scope": 2,
+          "clarification": 2,
+          "total": 4
+        }
+      },
+      "agentRef": {
+        "kind": "Agent",
+        "name": "outcome-planner",
+        "version": "3.0.0"
+      },
+      "outputs": {
+        "$defs": {
+          "proposedAssertion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterionIds",
+              "targetIds",
+              "kind",
+              "expected"
+            ],
+            "properties": {
+              "criterionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                },
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true
+              },
+              "targetIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                },
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true
+              },
+              "kind": {
+                "enum": [
+                  "PRESENCE",
+                  "ABSENCE",
+                  "EXACT_BYTES",
+                  "STRUCTURE",
+                  "BEHAVIOR",
+                  "PRESERVATION",
+                  "BUILD",
+                  "TEST"
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "paths",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CONTEXT"
+                    ]
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "targetIds",
+                  "operations",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "SCOPE"
+                    ]
+                  },
+                  "targetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "INSERT",
+                        "REPLACE",
+                        "DELETE",
+                        "CREATE",
+                        "REWRITE_FILE",
+                        "DELETE_FILE"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "criterionIds",
+                  "questions"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CLARIFICATION"
+                    ]
+                  },
+                  "criterionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "strategy",
+          "assertions",
+          "readOnlyTargetIds",
+          "risks",
+          "requests",
+          "suggestedChecks"
+        ],
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/proposedAssertion"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "readOnlyTargetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/request"
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "uniqueItems": true
+          },
+          "suggestedChecks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        }
+      },
+      "requiredContext": [
+        "issue",
+        "intent-request",
+        "intent-grounding",
+        "prior-artifacts"
+      ],
+      "inputContextTokenBudget": 64000,
+      "evaluations": [
+        {
+          "kind": "Evaluation",
+          "name": "build-implementation-plan-proposal",
+          "version": "3.0.0"
+        }
+      ]
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Agent",
+    "metadata": {
+      "name": "outcome-planner",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "role": "outcome-planner",
+      "promptRef": {
+        "kind": "Prompt",
+        "name": "outcome-planner",
+        "version": "3.0.0"
+      },
+      "modelRef": {
+        "kind": "Model",
+        "name": "fixture-model",
+        "version": "1.0.0"
+      },
+      "outputSchema": {
+        "$defs": {
+          "proposedAssertion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterionIds",
+              "targetIds",
+              "kind",
+              "expected"
+            ],
+            "properties": {
+              "criterionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                },
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true
+              },
+              "targetIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                },
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true
+              },
+              "kind": {
+                "enum": [
+                  "PRESENCE",
+                  "ABSENCE",
+                  "EXACT_BYTES",
+                  "STRUCTURE",
+                  "BEHAVIOR",
+                  "PRESERVATION",
+                  "BUILD",
+                  "TEST"
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "paths",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CONTEXT"
+                    ]
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "targetIds",
+                  "operations",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "SCOPE"
+                    ]
+                  },
+                  "targetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "INSERT",
+                        "REPLACE",
+                        "DELETE",
+                        "CREATE",
+                        "REWRITE_FILE",
+                        "DELETE_FILE"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "criterionIds",
+                  "questions"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CLARIFICATION"
+                    ]
+                  },
+                  "criterionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "strategy",
+          "assertions",
+          "readOnlyTargetIds",
+          "risks",
+          "requests",
+          "suggestedChecks"
+        ],
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/proposedAssertion"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "readOnlyTargetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/request"
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "uniqueItems": true
+          },
+          "suggestedChecks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Prompt",
+    "metadata": {
+      "name": "outcome-planner",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "system": "Use only the supplied ContextPackage. Source anchors and digests belong to the controller. Never retrieve repository knowledge or grant authority. Preserve every sourceId exactly once as requirement, objective, example, context or ambiguity. Never turn example quote markers into exact required bytes. Every criterionId is its sourceId with source- replaced by criterion-. Unsupported verification stays UNKNOWN; do not invent diff-check obligations. Grounded targetIds are provided by intentGrounding. Return bounded context/scope/clarification requests without scheduling Tasks. Bind every outcome to targetIndexes into its interpretation targets (nonempty when targets exist, otherwise empty with a context request); every outcome target must be used. Put advisory/context targets in readOnlyTargets. Assertions must preserve each outcome/target pairing; text predicates stay exact. Return suggestedChecks separately from user acceptance assertions; they create no obligation. Do not claim arbitrary natural-language equivalence or correctness.",
+      "formatting": "Return JSON matching the versioned proposal schema. Plans cover every criterion/outcome and cite only trusted targetIds; use an empty assertion list when grounding is incomplete."
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Evaluation",
+    "metadata": {
+      "name": "build-implementation-plan-proposal",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "type": "schema",
+      "inputSchema": {
+        "$defs": {
+          "proposedAssertion": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterionIds",
+              "targetIds",
+              "kind",
+              "expected"
+            ],
+            "properties": {
+              "criterionIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                },
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true
+              },
+              "targetIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                },
+                "minItems": 1,
+                "maxItems": 128,
+                "uniqueItems": true
+              },
+              "kind": {
+                "enum": [
+                  "PRESENCE",
+                  "ABSENCE",
+                  "EXACT_BYTES",
+                  "STRUCTURE",
+                  "BEHAVIOR",
+                  "PRESERVATION",
+                  "BUILD",
+                  "TEST"
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "request": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "paths",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CONTEXT"
+                    ]
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "targetIds",
+                  "operations",
+                  "reason"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "SCOPE"
+                    ]
+                  },
+                  "targetIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "operations": {
+                    "type": "array",
+                    "items": {
+                      "enum": [
+                        "INSERT",
+                        "REPLACE",
+                        "DELETE",
+                        "CREATE",
+                        "REWRITE_FILE",
+                        "DELETE_FILE"
+                      ]
+                    },
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "uniqueItems": true
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "criterionIds",
+                  "questions"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "CLARIFICATION"
+                    ]
+                  },
+                  "criterionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                    },
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    },
+                    "minItems": 1,
+                    "maxItems": 16,
+                    "uniqueItems": true
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "strategy",
+          "assertions",
+          "readOnlyTargetIds",
+          "risks",
+          "requests",
+          "suggestedChecks"
+        ],
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "assertions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/proposedAssertion"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "readOnlyTargetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+            },
+            "minItems": 0,
+            "maxItems": 128,
+            "uniqueItems": true
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/request"
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "uniqueItems": true
+          },
+          "suggestedChecks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "minItems": 0,
+            "maxItems": 32,
+            "uniqueItems": true
+          }
+        }
+      }
+    }
+  }
+]

@@ -153,10 +153,10 @@ def resolve_task_dag(workflow: Resource, resources: ResourceCollection) -> TaskD
     if any(t.data.get("spec", {}).get("executionContract") for t in resolved_tasks.values()):
         # Until downstream ADR-009 Tasks exist, this route must stop at planning.
         names = [t.name for t in resolved_tasks.values()]
+        modes = {t.data.get("spec", {}).get("executionContract") for t in resolved_tasks.values()}
         if (set(names) != {"analyze-issue", "build-implementation-plan"} or len(names) != 2
-                or any(t.data.get("spec", {}).get("executionContract") != "intent-grounded/v1"
-                       for t in resolved_tasks.values())):
-            raise _invalid_graph(workflow, "intent-grounded/v1 requires an isolated two-Task planning workflow")
+                or len(modes) != 1 or not modes.issubset({"intent-grounded/v1", "intent-grounded/v2"})):
+            raise _invalid_graph(workflow, "intent-grounded routes require an isolated two-Task planning workflow with one version")
         for task_ref, task in resolved_tasks.items():
             expected = () if task.name == "analyze-issue" else tuple(
                 ref for ref, other in resolved_tasks.items() if other.name == "analyze-issue")

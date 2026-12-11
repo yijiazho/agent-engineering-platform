@@ -1,0 +1,5 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aep.dev/schemas/runtime/intent-planning/v2/planning-assessment.schema.json",
+  "$ref": "./definitions.schema.json#/$defs/assessment"
+}

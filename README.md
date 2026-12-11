@@ -63,6 +63,9 @@ isolated two-Task route; production Resources retain the insertion route. See
 payload schemas, authority checks, canonical identities and historical replay.
 The [planning operations guide](docs/operations/intent-grounded-planning.md)
 describes route selection, grounding, requests and pre-candidate uncertainty.
+The opt-in `intent-grounded/v2` planning route binds each outcome to its targets,
+separates read-only context and suggested validation checks, and retains v1
+interpretation and historical evidence. Neither route authorizes editing.
 
 ## Repository Layout
 

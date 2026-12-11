@@ -25,6 +25,9 @@ Per-requirement outcome evaluation against actual candidate postimages/diffs wit
 
 * Implement typed supported text presence/absence, grounded structural conditions, preservation and configured build/test evidence; bindings include candidate tree/patch and environment.
 * Allow one replacement to satisfy several criteria and different edit partitions to satisfy the same outcomes. Do not require insertion evidence for absence.
+  For AEP-086 v2 inputs, preserve the assessment's outcome/target associations;
+  independent target/outcome unions are insufficient. Suggested checks remain
+  advisory and optional-requirement aggregation needs explicit policy.
 * Distinguish source/issue quotation formatting from required content, and exact literals from semantic objectives; ambiguous interpretation stays UNKNOWN.
 * Missing verifier, incomplete context or ambiguous evidence yields UNKNOWN with reason, never fabricated PASS. Mandatory requirements cannot disappear from aggregation.
 * Keep format/schema, semantic acceptance and policy decisions distinct and explainable. Semantic reviewer opinions remain cited assessments, not deterministic authority.

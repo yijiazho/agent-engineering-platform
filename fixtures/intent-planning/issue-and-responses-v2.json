@@ -1,0 +1,163 @@
+{
+  "event": {
+    "id": "event-111111111111",
+    "source": "github",
+    "type": "github.issue.created",
+    "repository": {
+      "id": 1,
+      "full_name": "example/widgets"
+    },
+    "issue": {
+      "id": 2,
+      "number": 1,
+      "title": "Update the overview",
+      "body": "Remove `Obsolete sentence.` from `README.md`.\nShow `Updated wording` in `README.md`.\nInclude `Updated wording` in the Overview of `README.md`.\n> Updated wording is an example, not a required quote marker.\nOnly modify `README.md`.\n"
+    },
+    "sender": {
+      "id": 3,
+      "login": "fixture"
+    },
+    "receivedAt": "2026-12-06T00:00:00Z",
+    "deduplicationKey": "intent-fixture"
+  },
+  "analysis": {
+    "interpretations": [
+      {
+        "sourceId": "source-ce745bd47a35bfdaf9a49be1",
+        "role": "REQUIREMENT",
+        "interpretation": "An outcome must hold for the overview.",
+        "literalMode": "OUTCOME",
+        "literal": null,
+        "ambiguities": [],
+        "targets": [
+          {
+            "path": "README.md",
+            "kind": "MARKDOWN_SECTION",
+            "selector": "Overview"
+          }
+        ],
+        "outcomes": [
+          {
+            "kind": "ABSENCE",
+            "expected": "Obsolete sentence.",
+            "targetIndexes": [
+              0
+            ]
+          }
+        ],
+        "readOnlyTargets": []
+      },
+      {
+        "sourceId": "source-be4c13a9167614a6f0a27e01",
+        "role": "REQUIREMENT",
+        "interpretation": "An outcome must hold for the overview.",
+        "literalMode": "OUTCOME",
+        "literal": null,
+        "ambiguities": [],
+        "targets": [
+          {
+            "path": "README.md",
+            "kind": "MARKDOWN_SECTION",
+            "selector": "Overview"
+          }
+        ],
+        "outcomes": [
+          {
+            "kind": "PRESENCE",
+            "expected": "Updated wording",
+            "targetIndexes": [
+              0
+            ]
+          }
+        ],
+        "readOnlyTargets": []
+      },
+      {
+        "sourceId": "source-65b456d034ff6a9f341838ec",
+        "role": "REQUIREMENT",
+        "interpretation": "An outcome must hold for the overview.",
+        "literalMode": "OUTCOME",
+        "literal": null,
+        "ambiguities": [],
+        "targets": [
+          {
+            "path": "README.md",
+            "kind": "MARKDOWN_SECTION",
+            "selector": "Overview"
+          }
+        ],
+        "outcomes": [
+          {
+            "kind": "PRESENCE",
+            "expected": "Updated wording",
+            "targetIndexes": [
+              0
+            ]
+          }
+        ],
+        "readOnlyTargets": []
+      },
+      {
+        "sourceId": "source-0b6069f95113832d19f214c8",
+        "role": "EXAMPLE",
+        "interpretation": "Example quotation.",
+        "literalMode": "EXAMPLE",
+        "literal": null,
+        "ambiguities": [],
+        "targets": [],
+        "outcomes": [],
+        "readOnlyTargets": []
+      },
+      {
+        "sourceId": "source-ab941aa46497d640ef1d0683",
+        "role": "CONTEXT",
+        "interpretation": "Hard path restriction.",
+        "literalMode": "OUTCOME",
+        "literal": null,
+        "ambiguities": [],
+        "targets": [],
+        "outcomes": [],
+        "readOnlyTargets": []
+      }
+    ],
+    "requests": []
+  },
+  "plan": {
+    "strategy": "Replace the obsolete sentence once; preserve the rest of the file.",
+    "assertions": [
+      {
+        "criterionIds": [
+          "criterion-ce745bd47a35bfdaf9a49be1"
+        ],
+        "targetIds": [
+          "target-708f7447730a917ccf753ecc"
+        ],
+        "kind": "ABSENCE",
+        "expected": "Obsolete sentence."
+      },
+      {
+        "criterionIds": [
+          "criterion-be4c13a9167614a6f0a27e01",
+          "criterion-65b456d034ff6a9f341838ec"
+        ],
+        "targetIds": [
+          "target-708f7447730a917ccf753ecc"
+        ],
+        "kind": "PRESENCE",
+        "expected": "Updated wording"
+      }
+    ],
+    "readOnlyTargetIds": [],
+    "risks": [
+      "Candidate correctness and preservation still require later verification."
+    ],
+    "requests": [],
+    "suggestedChecks": [
+      "Run git diff --check as an advisory hygiene check."
+    ]
+  },
+  "files": {
+    "README.md": "# Example\n\n## Overview\nObsolete sentence.\n\n## Keep\nUnrelated material.\n",
+    "helpers.py": "def launch():\n    return \"ready\"\n"
+  }
+}

@@ -257,6 +257,8 @@ Contracts precede grounding/planning, bounded relationships/context, general sco
 edits, outcome verification, correction orchestration, drift audit, inspection and
 publication, then the new production generation. AEP-085 contracts and AEP-086
 opt-in analysis/planning are Completed; AEP-087 through AEP-094 remain Not Started.
+AEP-086 retains the v1 route and adds opt-in v2 outcome/target pair bindings,
+read-only context and advisory validation checks; downstream execution stays gated.
 AEP-072 reuses AEP-085/AEP-086 contracts for changed-path verification and feeds
 AEP-090; AEP-071 durability is required before AEP-091 follow-up orchestration.
 Existing scope/preimage checks remain active until explicit versioned migration.

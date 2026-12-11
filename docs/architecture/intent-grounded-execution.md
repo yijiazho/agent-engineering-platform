@@ -94,6 +94,10 @@ context, verification obligations, and risks. They need not prescribe exact
 inserted text, operation counts, partitioning, or internal labels. Presence,
 absence, replacement, and structural conditions do not require invented insertions.
 Many-to-many requirement/assertion coverage retains each requirement identity.
+The opt-in v2 planning route additionally binds individual outcomes to explicit
+analysis target indexes and checks every outcome/target pair. Advisory targets
+remain read-only, and suggested validation checks remain separate from user
+acceptance obligations. V1 keeps its original independent coverage semantics.
 
 Before editing, the controller validates a grant binding intent/plan digests,
 revision, preimage digests, selectors/spans or absent-file identities, operation

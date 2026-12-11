@@ -140,8 +140,10 @@ not a natural-language summary. Readers reject noncanonical new-mode JSON and
 duplicate members. Policy lists are compared as sets and sorted by name/version
 for the action digest; payload array ordering remains significant for content.
 
-Readers dispatch on exact contractType/schemaVersion. Only version 1.0.0 is
-implemented. Unknown versions fail explicitly; no `latest` lookup or fallback
+Readers dispatch on exact contractType/schemaVersion. AEP-085 payloads implement
+only version 1.0.0. The separate AEP-086 planning reader also supports version
+2.0.0 PLANNING_ASSESSMENT payloads for `intent-grounded/v2`, retaining explicit
+outcome/target bindings and suggested checks. Unknown versions fail explicitly; no `latest` lookup or fallback
 to legacy interpretation exists. Future incompatible revisions need separate
 schemas and explicit readers, preserving the old definitions and fixtures.
 

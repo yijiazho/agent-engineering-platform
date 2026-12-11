@@ -1,14 +1,14 @@
 # Opt-In Intent Analysis And Outcome Planning
 
 AEP-086 implements AnalyzeIssue and BuildImplementationPlan for
-`Task.spec.executionContract: intent-grounded/v1`. The shipped `.ai/` bundle
+`Task.spec.executionContract: intent-grounded/v1` or `intent-grounded/v2`. The shipped `.ai/` bundle
 continues to use the legacy route. There is no production Resource promotion,
 new grant controller, candidate verifier, correction loop or live pilot here.
 
 ## Select The Route Explicitly
 
 Use a pinned two-Task Workflow: AnalyzeIssue followed by BuildImplementationPlan.
-Both Tasks must select the same execution contract. DAG resolution rejects mixed
+Both Tasks must select the same execution contract version. DAG resolution rejects mixed
 legacy/new routes, extra Tasks and downstream patch/publication consumers before
 execution. These restrictions can be extended by the later ADR-009 tasks when
 their corresponding boundaries exist. Missing selectors preserve legacy behavior;
@@ -53,6 +53,70 @@ schema Evaluation inputSchema must match the versioned proposal schemas returned
 by `aep.intent_planning.proposal_schema`. Their provider-facing forms use only
 supported structured-output keywords and local references.
 
+## Version 2 Outcome And Target Bindings
+
+Select `intent-grounded/v2` on both Tasks and use
+`proposal_schema(name, "intent-grounded/v2")` for Task, Agent and Evaluation
+schemas. The complete separately pinned example is
+`fixtures/intent-planning/resources-v2.json`; its changed cognitive Resources use
+version `3.0.0` and its changed Workflow uses `2.0.0`. The original fixture graph
+and v1 schemas remain unchanged.
+
+Version 2 proposals and PLANNING_ASSESSMENT schemas live under
+`schemas/runtime/intent-planning/v2/`. Assessments have `schemaVersion: 2.0.0`;
+AEP-085 intent, grounding, outcome-plan and follow-up payloads remain `1.0.0`.
+The v2 assessment retains the analysis outcome/target associations alongside the
+emitted outcome-plan assertions. Downstream controllers must use both when
+consuming this route; downstream execution remains disabled.
+
+Every analysis outcome supplies `targetIndexes`, zero-based indexes into that
+interpretation's `targets`, nonempty whenever targets are declared. With no known
+targets, an empty index list preserves the outcome as ungrounded and allows a
+context request without inventing a target. Every declared outcome target must be used
+by an outcome, and out-of-range indexes fail evaluation. For example:
+
+```json
+{
+  "targets": [
+    {"path": "README.md", "kind": "MARKDOWN_SECTION", "selector": "Overview"},
+    {"path": "README.md", "kind": "MARKDOWN_SECTION", "selector": "Keep"}
+  ],
+  "outcomes": [
+    {"kind": "ABSENCE", "expected": "Obsolete sentence.", "targetIndexes": [0]},
+    {"kind": "PRESENCE", "expected": "Updated wording", "targetIndexes": [1]}
+  ],
+  "readOnlyTargets": []
+}
+```
+
+This is an interpretation fragment, not a complete model response. Planner
+assertions must preserve every declared outcome/target pair. Swapping targets or
+adding an outcome at an unassociated target fails evaluation even if both target
+and outcome lists are otherwise complete. Assertions may combine or split the
+same obligation across targets. Exact text predicates retain their kind and
+expected string; strategy prose can be paraphrased. These checks verify the
+Planner against the analysis, not arbitrary semantic equivalence to the request.
+
+Every interpretation also declares `readOnlyTargets` for advisory context.
+They use the same revision-bound materialization, limits and omission evidence,
+but their absence does not suppress a plan whose outcome targets are complete.
+They cannot satisfy outcome coverage or be promoted through a scope request.
+There is no separate advisory edit-candidate role: uncertain candidates remain
+read-only context until an explicit revised interpretation establishes an outcome
+association. A target's relevance or outcome association grants no edit authority.
+
+Planner `suggestedChecks` is a required bounded list of advisory validation
+descriptions, retained in the assessment. A useful test or `git diff --check` can
+be suggested without becoming a user acceptance obligation. Assertions still
+cannot invent TEST, BUILD or DIFF_CHECK requirements. Suggested checks are not
+executed by this route and cannot establish acceptance.
+
+Restrictions retain their exact intersections and denials. An empty effective
+allowlist, or an outcome target outside permitted paths, retains ambiguity and
+REVIEW_REQUIRED routing. This is a valid request conflict, not malformed immutable
+configuration. Safe planning can complete for review without approving that scope.
+Read-only context may lie outside the permitted edit paths.
+
 ## Source-Bound Analysis
 
 Context Builder derives immutable source anchors from every nonblank body line,
@@ -69,6 +133,13 @@ example, context or ambiguity. Objectives/requirements/ambiguities produce
 criteria; examples and context remain in the assessment audit. Mandatory status
 defaults to true; an explicit source `Optional` prefix marks an optional criterion.
 Agents cannot supply execution identity, provenance, grants or final results.
+
+Both versions deliberately use line-based source identity. Several requirements
+on one line share a criterion with multiple outcomes; a requirement continued on
+another line retains separate source accounting. Relationships between those
+lines and natural-language classifications remain model interpretations, not
+deterministic proof. Rewrapping a request changes its digest and source IDs.
+General semantic regrouping requires a future explicit version or amendment.
 
 The controller retains raw source quotes and verifies exact-literal declarations
 against an explicit `exact`, `exactly`, `verbatim` or `literal` source marker and
@@ -152,11 +223,16 @@ target is published. The intent, available grounding and assessment survive, and
 the Agent may propose clarification or more context. When targets are grounded but
 verification/interpretation remains uncertain, a plan may still be published with
 explicit review routing. Plans never issue grants or claim a candidate passed.
+Both versions conservatively include optional criteria in plan completeness and
+readiness. Optional means the original source marked the requirement optional;
+it does not silently waive missing grounding or uncertainty during planning.
+Future acceptance aggregation must define optional-result policy separately.
 
 ## Assessments And Requests
 
-`schemas/runtime/intent-planning/v1/` adds strict version `1.0.0` proposal and
-PLANNING_ASSESSMENT payload schemas. Assessments are EVALUATION_REPORT
+`schemas/runtime/intent-planning/v1/` defines the original strict proposal and
+version `1.0.0` PLANNING_ASSESSMENT schemas; `v2/` defines paired proposals and
+version `2.0.0` assessments. Assessments are EVALUATION_REPORT
 GeneratedArtifacts, separate from AEP-085's candidate-bound REQUIREMENT_RESULTS.
 The existing intent-grounded v1 schemas and historical readers remain unchanged.
 
@@ -201,7 +277,7 @@ charge. This is not a new cross-artifact transaction or general crash-recovery
 controller; durable publication still uses the existing immutable store, and
 follow-up recovery remains AEP-091 work.
 
-Exact replay with rebuilt context compares known v1 intent/planning artifact
+Exact replay with rebuilt context compares known intent/planning artifact
 payloads and their included reference relationships independently of execution
 ownership, artifact IDs, evaluation IDs and derived content addresses. External
 references, invalid digest bindings and unknown contract versions remain exact.
@@ -215,6 +291,7 @@ their original provenance, digests and token estimates.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/test_intent_planning.py -q
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_planning_v2.py -q
 .\.venv\Scripts\python.exe -m pytest
 git diff --check
 ```

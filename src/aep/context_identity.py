@@ -31,7 +31,7 @@ def context_identity(context: Mapping[str, Any]) -> str:
 def _normalize_intent_artifacts(identity: dict[str, Any], context: Mapping[str, Any]) -> None:
     """Compare intent evidence by payload and reference edges, not runtime IDs.
 
-    Only known v1 payloads are eligible. References outside the included bundle
+    Only known contract versions are eligible. References outside the included bundle
     stay exact, as do malformed digest bindings and unknown contract versions.
     This projection never changes the persisted ContextPackage or artifacts.
     """
@@ -45,7 +45,10 @@ def _normalize_intent_artifacts(identity: dict[str, Any], context: Mapping[str, 
         if not isinstance(content, Mapping):
             continue
         metadata, payload = content.get("metadata", {}), content.get("content")
-        if not isinstance(metadata, Mapping) or not isinstance(payload, Mapping) or payload.get("schemaVersion") != "1.0.0":
+        if not isinstance(metadata, Mapping) or not isinstance(payload, Mapping):
+            continue
+        if payload.get("schemaVersion") != "1.0.0" and not (
+                payload.get("contractType") == "PLANNING_ASSESSMENT" and payload.get("schemaVersion") == "2.0.0"):
             continue
         kind = payload.get("contractType")
         if kind not in contracts or metadata.get("artifactType") != (
@@ -59,7 +62,7 @@ def _normalize_intent_artifacts(identity: dict[str, Any], context: Mapping[str, 
         artifacts[metadata["id"]] = (index, address, f"intent-artifact-{index}")
     intent_route = any(isinstance(element.get("content"), Mapping) and
                        isinstance(element["content"].get("spec"), Mapping) and
-                       element["content"]["spec"].get("executionContract") == "intent-grounded/v1"
+                       element["content"]["spec"].get("executionContract") in {"intent-grounded/v1", "intent-grounded/v2"}
                        for element in context.get("elements", []))
     if not artifacts and not intent_route:
         return

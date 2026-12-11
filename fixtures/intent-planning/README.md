@@ -33,3 +33,12 @@ conversion so committed blob bytes match the intended newline fixtures.
 
 See [the operations guide](../../docs/operations/intent-grounded-planning.md)
 for configuration, source identity, uncertainty and compatibility boundaries.
+
+`resources-v2.json` and `issue-and-responses-v2.json` provide a separate
+`intent-grounded/v2` graph with cognitive Resource versions `3.0.0` and Workflow
+version `2.0.0`. They add
+per-outcome targetIndexes, readOnlyTargets and advisory suggestedChecks. The v1
+graph is unchanged. `tests/test_intent_planning_v2.py` exercises swapped and
+missing outcome/target pairs, split/combined assertions, read-only omissions and
+promotion rejection, conflicting restrictions, optional missing targets, v1
+rejection of v2 fields, strict provider schemas, and stable/changed replay.

@@ -18,7 +18,7 @@ from aep.dogfood_runtime import _pinned_workspace_reader
 from aep.generated_artifact_store import InMemoryGeneratedArtifactStore
 from aep.intent_grounding import request_sources, target_id
 from aep.intent_contracts import content_digest
-from aep.intent_planning import MODE, proposal_schema
+from aep.intent_planning import MODE, PAIRED_MODE, proposal_schema
 from aep.model_invocation import FakeModelAdapter, ModelResponse, ModelUsage
 from aep.provider_schema import validate_openai_strict_schema
 from aep.repository_knowledge import MvpRepositoryScanner, InMemoryRepositoryKnowledgeProvider
@@ -42,10 +42,14 @@ def fixture():
     return json.loads((FIXTURES / "issue-and-responses.json").read_text(encoding="utf-8"))
 
 
+def paired_fixture():
+    return json.loads((FIXTURES / "issue-and-responses-v2.json").read_text(encoding="utf-8"))
+
+
 def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, reader_mutation=None, duplicate=False,
-          propagate_errors=False, max_attempts=1, replay_from=None):
+          propagate_errors=False, max_attempts=1, replay_from=None, contract=MODE):
     data = data or fixture()
-    definitions = json.loads((FIXTURES / "resources.json").read_text(encoding="utf-8"))
+    definitions = json.loads((FIXTURES / ("resources-v2.json" if contract == PAIRED_MODE else "resources.json")).read_text(encoding="utf-8"))
     if mutate_resources:
         mutate_resources(definitions)
     root = tmp_path / "repo"
@@ -65,7 +69,7 @@ def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, re
         git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")
     revision = git(root, "rev-parse", "HEAD")
     resources = ResourceLoader(root).load()
-    workflow_resource = resources.get(ResourceRef("Workflow", "intent-analysis-plan", "1.0.0"))
+    workflow_resource = resources.get(ResourceRef("Workflow", "intent-analysis-plan", "2.0.0" if contract == PAIRED_MODE else "1.0.0"))
     plan = resolve_task_dag(workflow_resource, resources)
     snapshot = MvpRepositoryScanner().scan(root, revision=revision, scanned_at=NOW)
     provider = InMemoryRepositoryKnowledgeProvider(provider_mutation(snapshot) if provider_mutation else snapshot)

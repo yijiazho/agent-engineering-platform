@@ -48,6 +48,55 @@ implementation. Do not claim an unimplemented graph, verifier or live pilot.
 
 ## Implementation
 
+### Clarified Acceptance Boundary
+
+| Acceptance criterion | Deterministic checks and evidence | Residual boundary |
+| --- | --- | --- |
+| Preserve source identity/restrictions | request_sources anchors/digest; _prepare_analysis source coverage, bounded literal/polarity checks and restriction intersections | Source roles and arbitrary natural-language interpretation remain cognitive; multiline source identity is line-based |
+| Outcome conditions independent of edits | Typed outcomes and OUTCOME_PLAN assertions; absence-only and structural regressions | No candidate verifier is enabled |
+| Strategy, targets and verification | Revision-bound Context Builder grounding; no grant or candidate-result issuance | Proposed strategy is not permission or correctness proof |
+| UNKNOWN and safe planning | _assessment capability/routing and UNKNOWN satisfaction; unsupported/ambiguous plan tests | Optional criteria conservatively affect readiness; advisory checks do not become acceptance |
+| Stale evidence and complete coverage | _read_assessment ownership/evaluation checks; _prepare_plan criterion/outcome/target coverage; v2 pair coverage; replay tests | V1 retains independent coverage; paraphrases do not establish arbitrary predicate equivalence |
+| Version-specific compatibility | Separate v1/v2 proposal schemas, strict Task route selection, staged output validation and legacy full-suite regressions | Production Resources and historical objects retain their original interpretation |
+
+The opt-in `intent-grounded/v2` route resolves outcome/target ambiguity through
+per-outcome `targetIndexes` (nonempty when targets are known). Every outcome target is associated and
+every pair must survive planning, including combined/split assertions. Swapped,
+overbroad or missing pairs fail EVALUATION before authoritative plan publication.
+`readOnlyTargets` materialize advisory context without outcome coverage or scope
+promotion. Planner `suggestedChecks` remain bounded assessment evidence rather
+than invented user acceptance obligations. Conflicting restrictions/targets retain
+review routing. Both routes retain line-based identities and conservative optional
+criterion completeness. General semantic equivalence and acceptance policy remain
+explicit limitations.
+
+V2 proposals/assessments use separate schemas under
+`schemas/runtime/intent-planning/v2/`; assessment schemaVersion is `2.0.0`.
+AEP-085 payloads stay `1.0.0`. The separately pinned v2 fixture increments changed
+cognitive Resources to `3.0.0` and the Workflow to `2.0.0`; v1 fixtures and
+production Resources are unchanged.
+See the operations guide for complete configuration and examples. AEP-088 and
+AEP-090 must preserve the assessment associations when adding downstream consumers.
+
+Clarification validation on CPython 3.12.1:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_planning_v2.py -q
+.\.venv\Scripts\python.exe -m pytest -q
+git diff --check
+```
+
+The v2 focused run passed 25 tests. The final full suite passed 1,892 tests with
+4 skipped, including v1/legacy contracts, replay and the final separately
+versioned v2 Workflow fixture. Both proposal fixtures and all new schemas
+validate; 191 changed-document local links resolve and all 94 task statuses
+match the execution plan. Existing curated KnowledgeBase source paths cover
+the updated maintained facts; no derived snapshot or production Resource changes
+are needed. Validation-image inputs are unchanged, so no Docker image gate is
+required for this clarification.
+
+### Original V1 Implementation
+
 `Task.spec.executionContract: intent-grounded/v1` selects separate analysis and
 planning hooks while reusing existing model admission, invocation, budgets,
 Evaluation and persistence. DAG resolution confines the route to AnalyzeIssue
