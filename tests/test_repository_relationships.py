@@ -698,3 +698,67 @@ def test_covering_alternatives_preserve_fitting_units_until_task_budget_admissio
     assert "# padding" in source_elements(full)[0]["content"]["text"]
     assert {o["reason"] for o in report(full)["outcomes"]} == {"MATERIALIZED", "COVERED"}
     assert report(full)["sourceBytes"] == len(source_elements(full)[0]["content"]["text"].encode())
+
+
+@pytest.mark.parametrize("consumer", [
+    "import pkg.sub.helper as h\ndef run(): return h.helper()\n",
+    "import pkg.sub.helper\ndef run(): return pkg.sub.helper.helper()\n",
+    "from pkg.sub.helper import helper\ndef run(): return helper()\n",
+    "from pkg.sub import helper as h\ndef run(): return h.helper()\n",
+])
+@pytest.mark.parametrize("ancestor", ["module", "ambiguous", "namespace", "package"])
+def test_dotted_targets_validate_all_package_ancestors(consumer, ancestor):
+    files = {"consumer.py": consumer.encode(), "pkg/sub/helper.py": b"def helper(): return 1\n"}
+    if ancestor == "module":
+        files["pkg.py"] = b""
+    elif ancestor == "ambiguous":
+        files.update({"pkg/__init__.py": b"", "src/pkg/__init__.py": b""})
+    elif ancestor == "package":
+        files["pkg/__init__.py"] = b""
+    g, definitions = graph(files)
+    affected = [e for e in g.edges if e.occurrence_path == "consumer.py" and e.kind in {"IMPORTS", "REFERENCES"}]
+    assert len(affected) == 2
+    if ancestor in {"namespace", "package"}:
+        assert all(e.status == "RESOLVED" and e.target is not None for e in affected)
+    else:
+        expected = ("UNRESOLVED", "NON_PACKAGE_PARENT") if ancestor == "module" else ("AMBIGUOUS", "DUPLICATE_PARENT_MODULE")
+        assert all((e.status, e.reason) == expected and e.target is None for e in affected)
+        if ancestor == "ambiguous":
+            nodes = {n.key: n for n in g.nodes}
+            assert all({nodes[key].path for key in e.candidates} == {"pkg/__init__.py", "src/pkg/__init__.py"} for e in affected)
+        response = query(RelationshipIndex(g, "rev", "snapshot", definitions),
+            seeds=[{"mode": "PATH", "value": "consumer.py"}], direction="OUTGOING", edgeKinds=["IMPORTS", "REFERENCES"])
+        assert {n.node.path for n in response.nodes} == {"consumer.py"}
+
+
+@pytest.mark.parametrize("expression", [
+    "[(helper := value) for value in values]",
+    "{(helper := value) for value in values}",
+    "{value: (helper := value) for value in values}",
+    "((helper := value) for value in values)",
+    "[value for value in values if (helper := value)]",
+    "[[(helper := value) for value in values] for other in values]",
+])
+@pytest.mark.parametrize("local", [False, True])
+def test_comprehension_walrus_bindings_shadow_enclosing_imports(expression, local):
+    body = "assigned = " + expression + "\nhelper()\n"
+    source = "from helper import helper\n" + ("def run(values):\n" + "".join("    " + line + "\n" for line in body.splitlines()) if local else body)
+    g, definitions = graph({"helper.py": b"def helper(): return 1\n", "consumer.py": source.encode()})
+    affected = [e for e in g.edges if e.occurrence_path == "consumer.py" and e.kind == "REFERENCES" and e.locator == "helper"]
+    assert len(affected) == 1
+    assert affected[0].status == "UNRESOLVED" and affected[0].reason == "SHADOWED_OR_CONDITIONAL_BINDING"
+    response = query(RelationshipIndex(g, "rev", "snapshot", definitions), seeds=[{
+        "mode": "QUALIFIED_NAME", "value": "run", "path": "consumer.py"}] if local else [{"mode": "PATH", "value": "consumer.py"}],
+        direction="OUTGOING", edgeKinds=["REFERENCES"])
+    assert {n.node.path for n in response.nodes} == {"consumer.py"}
+
+
+@pytest.mark.parametrize("expression", [
+    "[helper for helper in values]",
+    "[(lambda: (helper := value)) for value in values]",
+])
+def test_comprehension_iteration_and_lambda_bindings_do_not_escape(expression):
+    source = "from helper import helper\ndef run(values):\n    assigned = " + expression + "\n    return helper()\n"
+    g, _ = graph({"helper.py": b"def helper(): return 1\n", "consumer.py": source.encode()})
+    references = [e for e in g.edges if e.occurrence_path == "consumer.py" and e.kind == "REFERENCES" and e.locator == "helper"]
+    assert len(references) == 1 and references[0].status == "RESOLVED"

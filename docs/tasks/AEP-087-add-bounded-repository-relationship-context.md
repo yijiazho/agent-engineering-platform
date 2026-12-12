@@ -478,3 +478,37 @@ Validation on Windows with CPython 3.12.1:
   265 passed.
 * All 11 changed-document local links, all 94 task statuses/counts and
   `git diff --check` passed. No validation-image inputs changed.
+
+### Ancestor Packages And Comprehension Bindings
+
+Analyzer version 3 validates every concrete package ancestor of dotted import
+and reference targets, including ancestors above namespace directories. A regular
+module blocks traversal with `NON_PACKAGE_PARENT`; competing ancestor modules
+remain `AMBIGUOUS` with bounded `DUPLICATE_PARENT_MODULE` candidates. Valid unique
+packages and namespace directories still resolve. No repository code or import
+machinery is executed.
+
+Comprehension assignment-expression targets are collected as shadowing bindings
+in their enclosing scope, including through nested comprehensions. Comprehension
+references remain unsupported, and neither iteration variables nor lambda-body
+locals escape. References after a comprehension cannot select an imported helper
+that its walrus target shadows, even if the comprehension executes zero times.
+
+Thirty regression cases cover aliased/plain/from dotted imports, non-package and
+ambiguous ancestors, valid namespace/package ancestors, list/set/dict/generator
+comprehensions, filters, nesting, module/function scopes, and non-escaping locals.
+Provider traversal checks verify that rejected dependencies cannot become context.
+The producer version changes snapshot identity; historical producer evidence is
+readable, and the query/report format remains version 1. README and existing
+curated KnowledgeBase paths remain accurate; no production Resource, schema,
+derived snapshot, or validation-image input changes are needed.
+
+Review validation on Windows with CPython 3.12.1:
+
+* `.\.venv\Scripts\python.exe -m pytest -q`: 2,003 passed, 4 skipped.
+* `.\.venv\Scripts\python.exe -m pytest tests/test_repository_relationships.py -k 'dotted_targets_validate or comprehension_walrus or comprehension_iteration' -q --tb=short`:
+  30 passed; before the fix, 20 failed and 10 valid-binding controls passed.
+* `.\.venv\Scripts\python.exe -m pytest tests/test_repository_relationships.py -q --tb=short`:
+  136 passed.
+* All 11 changed-document local links, all 94 task statuses/counts and
+  `git diff --check` passed.

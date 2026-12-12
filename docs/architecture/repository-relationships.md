@@ -62,8 +62,11 @@ reflection and dynamic import evaluation are unsupported. Recognized dynamic
 import syntax receives unresolved evidence. Import locators over 512 characters
 remain unresolved with `IDENTIFIER_LIMIT` and bounded diagnostic text.
 Function-local definitions remain
-available through containment/lookup. Comprehension/lambda scopes are skipped
+available through containment/lookup. Comprehension/lambda references are skipped
 with diagnostics rather than incorrectly resolved through module bindings.
+Comprehension walrus targets still shadow bindings in the enclosing scope,
+including through nested comprehensions; iteration variables and lambda-body
+locals do not escape.
 
 Analyzer version 2 resolves function defaults/decorators/annotations and class
 bases/decorators in their enclosing scope, while body-local bindings apply only
@@ -74,13 +77,20 @@ assignments, unsupported re-exports and conditional bindings remain unresolved.
 Explicit `import pkg.api` statements retain their module namespace, while
 `from pkg import api` checks package attributes first. A regular non-package
 module cannot supply an invented child module.
+Analyzer version 3 checks every concrete ancestor of a dotted target, including
+ancestors separated from that target by namespace directories. Non-package
+ancestors produce `NON_PACKAGE_PARENT`; competing ancestors retain bounded
+`DUPLICATE_PARENT_MODULE` ambiguity candidates. Unique packages and namespace
+directories remain supported. Version 3 also records escaping comprehension
+walrus targets before resolving enclosing-scope references.
 Competing parent modules remain ambiguous even when only one defines the requested
 name. Attribute traversal cannot continue through an unsupported re-export or a
 resolved function/class as though it were a module.
 
 The analyzer version changes snapshot identity; the query/report format and
-capability remain version 1. Persisted version 1 producer evidence stays readable.
-Rebuilds cannot silently substitute version 2 for an execution's pinned analyzer.
+capability remain version 1. Persisted version 1 and 2 producer evidence stays
+readable. Rebuilds cannot silently substitute version 3 for an execution's pinned
+analyzer.
 
 Test hints use exact conventional paths documented in the
 [task contract](../tasks/AEP-087-add-bounded-repository-relationship-context.md).
