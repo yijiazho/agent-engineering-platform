@@ -47,22 +47,21 @@ def prepare_relationship_context(knowledge, reader, config, event, revision, sna
         "traversalOutcomes": [{"id": key, "reason": reason} for key, reason in response.outcomes],
         "diagnostics": [{"path": p, "reason": r} for p, r in response.diagnostics],
         "outcomes": [], "sourceBytes": 0, "categoryTokens": 0}
-    elements, used_bytes, used_tokens = [], 0, 0
+    # Account the covering union, but keep bounded alternatives in traversal order
+    # until Context Builder knows the complete Task budget and mandatory inputs.
+    elements, alternatives, used_bytes, used_tokens = [], [], 0, 0
     for candidate in candidates:
         n = candidate.node
         outcome = {"nodeId": candidate.id, "path": n.path, "startLine": n.start_line,
             "endLine": n.end_line, "depth": candidate.depth, "edgePath": list(candidate.edge_path)}
         report["outcomes"].append(outcome)
         covering = next((e for e in elements if covers(e["content"]["source"], outcome)), None)
-        if covering:
-            outcome.update(reason="COVERED", coveringNodeId=covering["content"]["id"])
-            continue
-        absorbed = [e for e in elements if covers(outcome, e["content"]["source"])]
+        absorbed = [] if covering else [e for e in elements if covers(outcome, e["content"]["source"])]
         absorbed_bytes = sum(len(e["content"]["text"].encode()) for e in absorbed)
         if n.byte_count is not None and n.byte_count > config["maxUnitBytes"]:
             outcome["reason"] = "UNIT_BYTE_LIMIT"
             continue
-        if n.byte_count is not None and used_bytes - absorbed_bytes + n.byte_count > config["maxTotalBytes"]:
+        if not covering and n.byte_count is not None and used_bytes - absorbed_bytes + n.byte_count > config["maxTotalBytes"]:
             outcome["reason"] = "TOTAL_BYTE_LIMIT"
             continue
         if reader is None:
@@ -102,7 +101,7 @@ def prepare_relationship_context(knowledge, reader, config, event, revision, sna
             raise ContextInputValidationError("relationship reader binding failure") from error
         if len(raw) > config["maxUnitBytes"]:
             raise ContextInputValidationError("relationship reader exceeded unit bound")
-        if used_bytes - absorbed_bytes + len(raw) > config["maxTotalBytes"]:
+        if not covering and used_bytes - absorbed_bytes + len(raw) > config["maxTotalBytes"]:
             outcome["reason"] = "TOTAL_BYTE_LIMIT"
             continue
         # A later file/outer definition can cover an earlier seed; charge the union once.
@@ -122,6 +121,10 @@ def prepare_relationship_context(knowledge, reader, config, event, revision, sna
             "provenance": {"actor": "context-builder", "repositoryRevision": revision,
                 "knowledgeGraphVersion": snapshot, "resourceRefs": [task_ref]}}
         tokens = estimate(element)
+        if covering:
+            alternatives.append(element)
+            outcome.update(reason="COVERED", coveringNodeId=covering["content"]["id"])
+            continue
         if used_tokens - absorbed_tokens + tokens > config["maxTokens"]:
             outcome["reason"] = "TOKEN_BUDGET"
             continue
@@ -132,11 +135,12 @@ def prepare_relationship_context(knowledge, reader, config, event, revision, sna
                 if prior_outcome.get("coveringNodeId", prior_outcome["nodeId"]) == prior["content"]["id"]:
                     prior_outcome.update(reason="COVERED", coveringNodeId=candidate.id)
         elements.insert(insertion_index, element)
+        alternatives.append(element)
         used_bytes += len(raw) - absorbed_bytes
         used_tokens += tokens - absorbed_tokens
         outcome["reason"] = "MATERIALIZED"
     report.update(sourceBytes=used_bytes, categoryTokens=used_tokens)
-    return elements, report
+    return alternatives, report
 
 
 def covers(outer, inner):

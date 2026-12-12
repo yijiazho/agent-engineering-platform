@@ -449,3 +449,32 @@ Review validation on Windows with CPython 3.12.1:
 * All 11 changed-document local links, all 94 task statuses/counts and
   `git diff --check` passed. README remains accurate through its relationship-guide
   link. No schema, production Resource or validation-image inputs changed.
+
+### Covering Alternatives And Task Budgets
+
+Source preparation retains bounded complete alternatives until final Task-budget
+admission rather than removing a seed when an enclosing file fits only the
+relationship-category budget. Per-unit/result limits still apply; preparation
+accounts the covering union for aggregate bytes/tokens. This also preserves
+smaller units discovered after their enclosing unit. Optional relationship
+alternatives bypass early overlap/identity merging, and the existing incremental
+admission logic chooses a fitting covering source after mandatory Task inputs
+are known. Final source is serialized once, with accurate byte accounting and
+`MATERIALIZED`/`COVERED`/`TOKEN_BUDGET` outcomes.
+
+Regressions cover required/optional categories and inner-first/outer-first
+traversal with a 2,500-token Task limit, deterministic rebuilds, and deduplicated
+full-file selection when budget allows. The cross-category test also verifies
+that a fitting class can supply its complete required method after the larger
+file is omitted. No analyzer, schema or production Resource version changes are
+needed; README and existing curated KnowledgeBase paths remain accurate.
+
+Validation on Windows with CPython 3.12.1:
+
+* `.\.venv\Scripts\python.exe -m pytest -q`: 1,973 passed, 4 skipped.
+* `.\.venv\Scripts\python.exe -m pytest tests/test_repository_relationships.py -q --tb=short`:
+  106 passed, including all four covering-alternative regressions.
+* `.\.venv\Scripts\python.exe -m pytest tests/test_context_builder.py tests/test_python_definitions.py tests/test_intent_planning.py tests/test_inspection_cli.py tests/test_dogfood_runtime.py -q --tb=short`:
+  265 passed.
+* All 11 changed-document local links, all 94 task statuses/counts and
+  `git diff --check` passed. No validation-image inputs changed.

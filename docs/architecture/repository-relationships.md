@@ -154,7 +154,14 @@ Covering source spans absorb nested selections and preserve category/retrieval
 reasons. An oversized outer unit permits a fitting inner definition. Shared
 source is serialized once across Python-definition and relationship categories;
 merged context tokens are charged to the surviving element's category using the
-existing estimator. Byte bounds apply during preparation and token bounds during
+existing estimator. Preparation retains at most `maxResults` complete candidate
+alternatives in traversal order, including smaller units encountered after a
+covering unit. Its aggregate byte/token accounting uses the covering union.
+Optional relationship alternatives stay separate until final Task-budget
+admission; a fitting seed or nested unit survives when an enclosing file exceeds
+the total input budget. Only the winning complete covering units are serialized,
+and final reports bind covered/omitted outcomes to the source actually included.
+Byte bounds apply during preparation and token bounds during
 both preparation and final selection. Mandatory exact grounding retains its
 normal priority and authority. Optional outer units replace smaller mandatory
 sources only when their incremental token cost fits; otherwise the smaller

@@ -534,7 +534,13 @@ def test_optional_outer_unit_never_forces_required_inner_over_global_budget(inde
     assert "unrelated padding" not in source_elements(reduced)[0]["content"]["text"]
     assert "return clean(value)" in source_elements(reduced)[0]["content"]["text"]
     assert any(o["reason"] == "TOKEN_BUDGET" for o in report(reduced)["outcomes"])
-    assert reduced["selection"]["definitionRetrieval"]["outcomes"][0]["reason"] == "MATERIALIZED"
+    # The fitting class is now retained as an alternative to the oversized file;
+    # it can supply the complete required method without duplicating its source.
+    selected = source_elements(reduced)[0]["content"]
+    outcome = reduced["selection"]["definitionRetrieval"]["outcomes"][0]
+    assert selected["source"]["symbol"] == "Service"
+    assert outcome["reason"] == "COVERED" and outcome["coveringDefinitionId"] == selected["id"]
+    assert selected["source"]["startLine"] <= outcome["startLine"] <= outcome["endLine"] <= selected["source"]["endLine"]
 
 
 def test_optional_relationship_metadata_does_not_exhaust_mandatory_source_budget(indexed):
@@ -661,3 +667,34 @@ def test_explicit_module_import_uses_submodule_namespace_without_following_packa
     refs = [e for e in g.edges if e.kind == "REFERENCES" and e.occurrence_path == "consumer.py"]
     assert {e.locator: nodes[e.target].path for e in refs if e.target is not None} == {
         "function": "pkg/__init__.py", "module.helper": "pkg/api.py", "pkg.api.helper": "pkg/api.py"}
+
+
+@pytest.mark.parametrize("optional", [False, True])
+@pytest.mark.parametrize("outer_first", [False, True])
+def test_covering_alternatives_preserve_fitting_units_until_task_budget_admission(tmp_path, optional, outer_first):
+    _initialize_repository(tmp_path)
+    _write(tmp_path, "large.py", "# padding\n" * 1000 + "def f(): return 1\n")
+    snapshot = MvpRepositoryScanner(relationship_config=RelationshipBuildConfig()).scan(tmp_path, revision=_commit(tmp_path))
+    bound = tmp_path, snapshot, InMemoryRepositoryKnowledgeProvider(snapshot)
+    config = {"seedMode": "EXPLICIT", "seeds": [{"mode": "PATH", "value": "large.py"}] if outer_first else
+        [{"mode": "NAME", "value": "f"}], "direction": "OUTGOING" if outer_first else "INCOMING",
+        "edgeKinds": ["CONTAINS"], "maxHops": 1}
+    if not outer_first:
+        baseline = context(bound, config | {"maxHops": 0}, optional=optional, budget=2500)
+        assert "def f(): return 1" in source_elements(baseline)[0]["content"]["text"]
+    bounded = context(bound, config, optional=optional, budget=2500)
+    sources = source_elements(bounded)
+    assert len(sources) == 1
+    assert "def f(): return 1" in sources[0]["content"]["text"] and "# padding" not in sources[0]["content"]["text"]
+    assert bounded["tokenCount"] <= bounded["tokenBudget"]
+    outcomes = report(bounded)["outcomes"]
+    assert {o["reason"] for o in outcomes} == {"MATERIALIZED", "TOKEN_BUDGET"}
+    assert all("coveringNodeId" not in o for o in outcomes if o["reason"] == "MATERIALIZED")
+    assert report(bounded)["sourceBytes"] == len(sources[0]["content"]["text"].encode())
+    assert bounded == context(bound, config, optional=optional, budget=2500)
+
+    full = context(bound, config, optional=optional)
+    assert len(source_elements(full)) == 1
+    assert "# padding" in source_elements(full)[0]["content"]["text"]
+    assert {o["reason"] for o in report(full)["outcomes"]} == {"MATERIALIZED", "COVERED"}
+    assert report(full)["sourceBytes"] == len(source_elements(full)[0]["content"]["text"].encode())

@@ -1659,6 +1659,9 @@ def _deduplicate_context_candidates(
     for name, element in optional:
         prepared = _with_selection_reason(element, name)
         identity = _repository_identity(prepared)
+        if name == "repository-relationships" and "text" in prepared.get("content", {}):
+            # Alternative source units must reach final budget admission separately.
+            identity = None
         if identity is not None and identity in optional_index:
             index = optional_index[identity]
             prior_name, prior = selected_optional[index]
@@ -1684,8 +1687,10 @@ def _deduplicate_relationship_sources(mandatory, optional):
         -(item[2]["content"]["source"].get("endLine") or 10**12), not item[0]))
     selected = []
     for required, name, element, position in source:
-        index = next((i for i, (prior_required, _, prior, _) in enumerate(selected)
-            if required == prior_required and covers(prior["content"]["source"], element["content"]["source"])), None)
+        index = next((i for i, (prior_required, prior_name, prior, _) in enumerate(selected)
+            if required == prior_required and
+            (required or "repository-relationships" not in {name, prior_name}) and
+            covers(prior["content"]["source"], element["content"]["source"])), None)
         if index is None:
             selected.append((required, name, element, position))
         else:
