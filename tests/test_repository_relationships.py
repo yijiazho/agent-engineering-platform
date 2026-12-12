@@ -558,3 +558,106 @@ def test_oversized_import_locator_is_bounded_without_prefix_expansion():
     edge = next(e for e in g.edges if e.kind == "IMPORTS")
     assert edge.status == "UNRESOLVED" and edge.reason == "IDENTIFIER_LIMIT"
     assert len(edge.locator) == 512
+
+
+@pytest.mark.parametrize("selector", ["Service.handle", "Service"])
+def test_required_relationship_source_is_deduplicated_before_budget_admission(indexed, selector):
+    config = {"seedMode": "EXPLICIT", "seeds": [{"mode": "QUALIFIED_NAME", "value": "Service.handle"}], "maxHops": 0}
+
+    def required_definition(resource):
+        resource["spec"]["requiredContext"].append("python-definitions")
+        resource["spec"]["definitionRetrieval"] = {"version": "1", "mode": "QUALIFIED_NAME", "identifiers": [selector],
+            "maxIdentifiers": 16, "maxResults": 20, "maxDefinitionBytes": 16384, "maxTotalBytes": 65536}
+    full = context(indexed, config, extra=required_definition)
+    summary_tokens = sum(e["tokenCount"] for e in full["elements"] if "relationshipRetrieval" in e["content"])
+    bounded = context(indexed, config, extra=required_definition, budget=full["tokenCount"] - summary_tokens + 5)
+    assert len(source_elements(bounded)) == 1
+    assert set(source_elements(bounded)[0]["content"]["selectionReasons"]) == {"python-definitions", "repository-relationships"}
+    assert bounded["tokenCount"] <= bounded["tokenBudget"]
+
+
+@pytest.mark.parametrize("relationships", [True, False])
+@pytest.mark.parametrize("optional", [True, False])
+def test_unsupported_encoding_is_omitted_before_later_valid_candidates(tmp_path, relationships, optional):
+    _initialize_repository(tmp_path)
+    (tmp_path / "a-invalid.md").write_bytes(b"\xff")
+    (tmp_path / "b-binary.bin").write_bytes(b"binary\0data")
+    _write(tmp_path, "z-valid.txt", "Complete valid source.\n")
+    revision = _commit(tmp_path)
+    snapshot = MvpRepositoryScanner(relationship_config=RelationshipBuildConfig() if relationships else None).scan(tmp_path, revision=revision)
+    bound = tmp_path, snapshot, InMemoryRepositoryKnowledgeProvider(snapshot)
+    config = {"seedMode": "EXPLICIT", "seeds": [{"mode": "PATH", "value": p}
+        for p in ("a-invalid.md", "b-binary.bin", "z-valid.txt")], "maxHops": 0}
+    package = context(bound, config, optional=optional)
+    assert [e["content"]["source"]["path"] for e in source_elements(package)] == ["z-valid.txt"]
+    assert [o["reason"] for o in report(package)["outcomes"]] == ["UNSUPPORTED", "UNSUPPORTED", "MATERIALIZED"]
+
+
+@pytest.mark.parametrize("declaration", [
+    "@helper\ndef run(value: helper = helper(), *, option=helper()) -> helper:\n    from b import helper\n    return helper()\n",
+    "@helper\nasync def run(value=helper()):\n    from b import helper\n    return helper()\n",
+    "@helper\nclass C(helper):\n    from b import helper\n    value = helper()\n",
+    "def outer():\n    from a import helper\n    @helper\n    def run(value=helper()):\n        from b import helper\n        return helper()\n",
+])
+def test_definition_headers_use_enclosing_bindings_while_bodies_use_local_bindings(declaration):
+    files = {"a.py": b"def helper(): return 1\n", "b.py": b"def helper(): return 2\n",
+             "service.py": ("from a import helper\n" + declaration).encode()}
+    g, _ = graph(files)
+    nodes = {n.key: n for n in g.nodes}
+    references = [e for e in g.edges if e.occurrence_path == "service.py" and e.kind == "REFERENCES" and e.locator == "helper"]
+    assert references and all(e.status == "RESOLVED" for e in references)
+    body_line = len(files["service.py"].decode().splitlines())
+    assert all(nodes[e.target].path == ("b.py" if e.line == body_line else "a.py") for e in references)
+
+
+@pytest.mark.parametrize("initializer", [
+    "from impl import target as api\n", "api = 42\n", "if enabled:\n    from impl import target as api\n",
+])
+@pytest.mark.parametrize("consumer", [
+    "from pkg import api as chosen\ndef run(): return chosen()\n",
+    "from pkg import api as chosen\ndef run(): return chosen.unrelated()\n",
+    "import pkg\ndef run(): return pkg.api.unrelated()\n",
+])
+def test_package_bindings_prevent_same_named_submodule_resolution(initializer, consumer):
+    files = {"a-consumer.py": consumer.encode(),
+             "impl.py": b"def target(): pass\n", "pkg/__init__.py": initializer.encode(),
+             "pkg/api.py": b"def unrelated(): pass\n"}
+    g, _ = graph(files)
+    selected = [e for e in g.edges if e.occurrence_path == "a-consumer.py" and e.kind in {"IMPORTS", "REFERENCES"}]
+    affected = [e for e in selected if e.locator != "pkg"]
+    assert affected and all(e.target is None for e in affected)
+    assert all(e.status == "UNRESOLVED" for e in affected)
+
+
+def test_direct_package_definition_takes_precedence_over_submodule_and_plain_submodule_remains_supported():
+    files = {"consumer.py": b"from pkg import api\nfrom plain import api as module\ndef run(): return api()\n",
+             "pkg/__init__.py": b"def api(): pass\n", "pkg/api.py": b"def unrelated(): pass\n",
+             "plain/__init__.py": b"", "plain/api.py": b"def helper(): pass\n"}
+    g, _ = graph(files)
+    nodes = {n.key: n for n in g.nodes}
+    api = [e for e in g.edges if e.occurrence_path == "consumer.py" and e.locator in {"pkg.api", "api"}]
+    assert api and all(e.status == "RESOLVED" and nodes[e.target].path == "pkg/__init__.py" for e in api)
+    assert any(e.locator == "plain.api" and e.status == "RESOLVED" and nodes[e.target].path == "plain/api.py" for e in g.edges)
+
+
+def test_definition_resolution_preserves_ambiguous_parent_module():
+    files = {"helper.py": b"def normalize(v): return v\n",
+             "src/helper.py": b"from impl import normalize\n", "impl.py": b"def normalize(v): return v\n",
+             "consumer.py": b"from helper import normalize\ndef run(v): return normalize(v)\n"}
+    g, _ = graph(files)
+    nodes = {n.key: n for n in g.nodes}
+    affected = [e for e in g.edges if e.occurrence_path == "consumer.py" and e.locator in {"helper.normalize", "normalize"}]
+    assert affected and all(e.status == "AMBIGUOUS" and e.target is None for e in affected)
+    assert all({nodes[key].path for key in e.candidates} == {"helper.py", "src/helper.py"} for e in affected)
+
+
+def test_explicit_module_import_uses_submodule_namespace_without_following_package_attributes():
+    files = {"consumer.py": b"from pkg import api as function\nimport pkg.api as module\nimport pkg.api\ndef run():\n    function()\n    module.helper()\n    pkg.api.helper()\n",
+             "pkg/__init__.py": b"def api(): pass\n", "pkg/api.py": b"def helper(): pass\n"}
+    g, _ = graph(files)
+    nodes = {n.key: n for n in g.nodes}
+    imports = [e for e in g.edges if e.kind == "IMPORTS" and e.occurrence_path == "consumer.py"]
+    assert [nodes[e.target].kind for e in imports] == ["DEFINITION", "FILE", "FILE"]
+    refs = [e for e in g.edges if e.kind == "REFERENCES" and e.occurrence_path == "consumer.py"]
+    assert {e.locator: nodes[e.target].path for e in refs if e.target is not None} == {
+        "function": "pkg/__init__.py", "module.helper": "pkg/api.py", "pkg.api.helper": "pkg/api.py"}

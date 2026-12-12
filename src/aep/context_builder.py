@@ -821,9 +821,17 @@ class ContextBuilder:
                 resolved_names.add("repository-relationships")
             # At least one source is required; the remaining graph neighborhood is optional.
             if "repository-relationships" in required:
-                base_tokens = sum(_with_token_metadata(e)["tokenCount"] for _, e in mandatory)
-                first = next((e for e in relationship_elements if base_tokens +
-                    _with_token_metadata(_with_selection_reason(e, "repository-relationships"))["tokenCount"] <= token_budget), None)
+                first = None
+                for candidate in relationship_elements:
+                    trial, _ = _deduplicate_relationship_sources(
+                        [*mandatory, ("repository-relationships", candidate)], [])
+                    trial, _ = _deduplicate_context_candidates(trial, [])
+                    prepared = [(name, _with_token_metadata(e)["tokenCount"]) for name, e in trial]
+                    if (sum(tokens for _, tokens in prepared) <= token_budget and
+                            sum(tokens for name, tokens in prepared if name == "repository-relationships")
+                            <= task_spec["relationshipRetrieval"]["maxTokens"]):
+                        first = candidate
+                        break
                 if first is None:
                     raise ContextBudgetExceededError("required relationship source exceeds context budget")
                 mandatory.append(("repository-relationships", first))

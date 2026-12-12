@@ -65,6 +65,23 @@ Function-local definitions remain
 available through containment/lookup. Comprehension/lambda scopes are skipped
 with diagnostics rather than incorrectly resolved through module bindings.
 
+Analyzer version 2 resolves function defaults/decorators/annotations and class
+bases/decorators in their enclosing scope, while body-local bindings apply only
+inside the body. Module/package binding checks are finalized after all source
+facts are available, so consumer discovery order cannot hide initializer bindings.
+A package's direct definition takes precedence over a same-named submodule;
+assignments, unsupported re-exports and conditional bindings remain unresolved.
+Explicit `import pkg.api` statements retain their module namespace, while
+`from pkg import api` checks package attributes first. A regular non-package
+module cannot supply an invented child module.
+Competing parent modules remain ambiguous even when only one defines the requested
+name. Attribute traversal cannot continue through an unsupported re-export or a
+resolved function/class as though it were a module.
+
+The analyzer version changes snapshot identity; the query/report format and
+capability remain version 1. Persisted version 1 producer evidence stays readable.
+Rebuilds cannot silently substitute version 2 for an execution's pinned analyzer.
+
 Test hints use exact conventional paths documented in the
 [task contract](../tasks/AEP-087-add-bounded-repository-relationship-context.md).
 Document hints support inline local Markdown links with optional fragments;
@@ -145,6 +162,9 @@ required units survive. Final `sourceBytes` and category tokens charge shared
 units to the surviving category rather than charging the same source twice.
 A required relationship category needs at least
 one complete source unit, not every neighbor; a report alone cannot satisfy it.
+Required-source admission deduplicates equal/covering mandatory units before
+checking total and category token costs, including when another required category
+already supplies the source.
 
 `EXACT_LEXICAL` fallback reuses bounded exact file/definition lookup, then lexical
 candidates when seeds do not resolve or a historical provider lacks relationships.
@@ -152,6 +172,9 @@ It uses the original node/result/byte/token allowance. A stale/mixed response,
 invalid traversal, or digest mismatch fails binding validation instead of using
 fallback. `NONE` records an optional omission or fails a required missing category.
 Existing seeds with no supported edges remain useful source evidence.
+Binary or invalid-UTF-8 candidates reported by the pinned reader become
+`UNSUPPORTED` omissions, including during fallback; later valid units can still
+be selected. Revision, digest and other binding failures remain hard errors.
 
 `selection.relationshipRetrieval` preserves the full final report even if optional
 source or summary elements are pruned. It includes Task/configuration/query

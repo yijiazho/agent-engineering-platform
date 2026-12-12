@@ -87,8 +87,12 @@ def prepare_relationship_context(knowledge, reader, config, event, revision, sna
                 outcome["reason"] = "UNSUPPORTED"
                 continue
         except PlanningEvidenceInspectionError as error:
-            if error.metadata.get("reason") == "SIZE_LIMIT_EXCEEDED":
+            reason = error.metadata.get("reason")
+            if reason == "SIZE_LIMIT_EXCEEDED":
                 outcome["reason"] = "UNIT_BYTE_LIMIT"
+                continue
+            if reason in {"BINARY_CONTENT", "INVALID_UTF8"}:
+                outcome["reason"] = "UNSUPPORTED"
                 continue
             raise ContextInputValidationError("relationship reader binding failure") from error
         except UnicodeError:

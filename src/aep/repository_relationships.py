@@ -17,7 +17,7 @@ from urllib.parse import unquote, urlsplit
 from aep.python_definitions import Definition, decode_source, digest, issue_identifiers, source_lines
 
 
-PRODUCER = f"python-relationships/1;syntax=3.12;parser={sys.version_info[:3]}"
+PRODUCER = f"python-relationships/2;syntax=3.12;parser={sys.version_info[:3]}"
 KINDS = ("CONTAINS", "IMPORTS", "REFERENCES", "TEST_HINT", "DOCUMENT_HINT")
 LIMITS = {"maxSeeds": 64, "maxHops": 3, "maxNodes": 256, "maxEdges": 2048,
           "maxResults": 100, "maxUnitBytes": 262144, "maxTotalBytes": 1048576,
@@ -266,14 +266,24 @@ def _edge_order(edge):
     return edge.line, edge.column, edge.kind, edge.locator, edge.key
 
 
+class _LookupResolution(tuple):
+    """Provisional binding plus a request to resolve after all module facts exist."""
+
+    def __new__(cls, values, locator, relative, attributes, module_import):
+        value = super().__new__(cls, values)
+        value.lookup = (locator, relative, attributes, module_import)
+        return value
+
+
 class _EdgeBuffer:
     """Retain only the first canonical occurrences, even in a dense source file."""
 
     def __init__(self, limit, path, incomplete):
         self.limit, self.path, self.incomplete = limit, path, incomplete
         self.heap, self.keys = [], set()
+        self.lookups = {}
 
-    def append(self, edge):
+    def append(self, edge, lookup=None):
         key = _edge_order(edge)
         if key in self.keys:
             return
@@ -286,7 +296,10 @@ class _EdgeBuffer:
             if key < self.heap[0].key:
                 removed = heapq.heapreplace(self.heap, item)
                 self.keys.remove(removed.key)
+                self.lookups.pop(removed.edge.key, None)
                 self.keys.add(key)
+        if key in self.keys and lookup is not None:
+            self.lookups[edge.key] = lookup
 
     def __iter__(self):
         return iter(item.edge for item in self.heap)
@@ -320,6 +333,9 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
             top[(d.path, d.name)].append(d.key)
     edges, diagnostics, incomplete = [], [], set()
     export_keys = set()
+    module_bindings_by_path, lookup_requests = {}, {}
+    namespace_prefixes = {".".join(parts[:i]) for module in modules
+                          for parts in [module.split(".")] for i in range(1, len(parts))}
     path_counts = defaultdict(int)
     diagnostic_counts = defaultdict(int)
 
@@ -333,11 +349,12 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
     def add(edge):
         if path_counts[edge.occurrence_path] >= config.max_file_edges or len(edges) >= config.max_snapshot_edges:
             incomplete.add(edge.occurrence_path)
-            return
+            return False
         edges.append(edge)
         path_counts[edge.occurrence_path] += 1
+        return True
 
-    def resolve(locator, relative=False):
+    def resolve_target(locator, relative=False, *, check_bindings=False, module_only=False):
         if len(locator) > 512:
             return None, "UNRESOLVED", "IDENTIFIER_LIMIT", (), False
         parts = locator.split(".")
@@ -346,8 +363,31 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
             return None, "UNRESOLVED", "EXCLUDED_TARGET", (), False
         candidates = set(modules.get(locator, ()))
         module, _, name = locator.rpartition(".")
-        for key in modules.get(module, ()):
-            candidates.update(top.get((nodes[key].path, name), ()))
+        parents = modules.get(module, ())
+        if (check_bindings or module_only) and parents:
+            if len(parents) > 1:
+                ordered = sorted(parents)
+                return None, "AMBIGUOUS", "DUPLICATE_PARENT_MODULE", tuple(ordered[:config.max_candidates]), len(ordered) > config.max_candidates
+            if module_only:
+                if nodes[parents[0]].path.rsplit("/", 1)[-1] not in {"__init__.py", "__init__.pyi"}:
+                    return None, "UNRESOLVED", "NON_PACKAGE_PARENT", (), False
+            else:
+                bindings = module_bindings_by_path.get(nodes[parents[0]].path)
+                if bindings is None:
+                    return None, "UNRESOLVED", "MODULE_ANALYSIS_UNAVAILABLE", (), False
+                entries = bindings.get(name)
+                if entries is not None:
+                    if len(entries) == 1 and entries[0] is not None and entries[0][0] == "definition" and entries[0][1] in export_keys:
+                        # An explicit package attribute precedes a same-named submodule.
+                        candidates = {entries[0][1]}
+                    else:
+                        reason = "UNSUPPORTED_REEXPORT" if len(entries) == 1 and entries[0] is not None and entries[0][0] == "import" else "SHADOWED_PACKAGE_BINDING"
+                        return None, "UNRESOLVED", reason, (), False
+                elif candidates and nodes[parents[0]].path.rsplit("/", 1)[-1] not in {"__init__.py", "__init__.pyi"}:
+                    return None, "UNRESOLVED", "NON_PACKAGE_PARENT", (), False
+        elif not check_bindings and not module_only:
+            for key in parents:
+                candidates.update(top.get((nodes[key].path, name), ()))
         ordered = sorted(candidates)
         if len(ordered) == 1:
             return ordered[0], "RESOLVED", "STATIC_BINDING", (), False
@@ -355,6 +395,23 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
             return None, "AMBIGUOUS", "DUPLICATE_TARGET", tuple(ordered[:config.max_candidates]), len(ordered) > config.max_candidates
         local_parent = any(prefix in modules for prefix in prefixes)
         return None, "UNRESOLVED" if relative or local_parent else "EXTERNAL", "MISSING_LOCAL_TARGET" if relative or local_parent else "OUTSIDE_MODULE_MAP", (), False
+
+    def resolve(locator, relative=False, attributes=(), *, module_import=False):
+        target = locator + ("." + ".".join(attributes) if attributes else "")
+        return _LookupResolution(resolve_target(target, relative, module_only=module_import),
+                                 locator, relative, tuple(attributes), module_import)
+
+    def resolve_lookup(locator, relative, attributes, module_import):
+        resolved = resolve_target(locator, relative, check_bindings=not module_import, module_only=module_import)
+        for attribute in attributes:
+            if resolved[1] == "RESOLVED":
+                if nodes[resolved[0]].kind != "FILE":
+                    return None, "UNRESOLVED", "UNSUPPORTED_ATTRIBUTE", (), False
+            elif not (resolved[1] in {"EXTERNAL", "UNRESOLVED"} and locator in namespace_prefixes and locator not in modules):
+                return resolved
+            locator += "." + attribute
+            resolved = resolve_target(locator, relative, check_bindings=True)
+        return resolved
 
     for path, raw in blobs:
         node = nodes[file_key(path)]
@@ -391,7 +448,8 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
             pending_edges.append(RelationshipEdge(owner, kind, path, occurrence.lineno,
                 occurrence.col_offset, occurrence.end_lineno or occurrence.lineno,
                 occurrence.end_col_offset or occurrence.col_offset, locator[:512], target, status,
-                reason, confidence, candidates, overflow))
+                reason, confidence, candidates, overflow),
+                resolution.lookup if isinstance(resolution, _LookupResolution) else None)
 
         if path.endswith(".md"):
             fence = None
@@ -472,7 +530,7 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
                         continue
                     if isinstance(child, (ast.Import, ast.ImportFrom)):
                         for name, locator, rel, plain in import_locators(child):
-                            bindings[name].append(("import", locator, rel, plain) if direct and name != "*" else None)
+                            bindings[name].append(("import", locator, rel, plain, isinstance(child, ast.Import)) if direct and name != "*" else None)
                         continue
                     if isinstance(child, ast.Name) and isinstance(child.ctx, (ast.Store, ast.Del)):
                         bindings[child.id].append(None)
@@ -489,6 +547,7 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
                 return bindings
 
             module_bindings = scope_bindings(tree)
+            module_bindings_by_path[path] = module_bindings
             wildcard = any(isinstance(n, ast.ImportFrom) and any(a.name == "*" for a in n.names)
                            for n in ast.walk(tree))
             for entries in module_bindings.values():
@@ -521,11 +580,13 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
                     if parts:
                         return None, "UNRESOLVED", "UNSUPPORTED_ATTRIBUTE", (), False
                     return binding[1], "RESOLVED", "STATIC_BINDING", (), False
-                _, locator, rel, plain = binding
+                _, locator, rel, plain, module_import = binding
                 # `import pkg.mod` binds `pkg`; `import pkg.mod as m` binds `m`.
                 base = locator.split(".")[0] if plain else locator
-                target = base + ("." + ".".join(parts) if parts else "")
-                return resolve(target, rel)
+                prefix = locator.split(".")[1:] if plain else []
+                if prefix and parts[:len(prefix)] == prefix:
+                    base, parts = locator, parts[len(prefix):]
+                return resolve(base, rel, tuple(parts), module_import=module_import)
 
             # Iterative walk preserves nesting without depending on AST recursion depth.
             pending = [(tree, file_key(path), [(tree, module_bindings)], None)]
@@ -536,14 +597,21 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
                     if d:
                         emit(owner, "CONTAINS", child, d.qualified_name, (d.key, "RESOLVED", "LEXICAL_CONTAINMENT", (), False))
                         owner = d.key
-                    scopes = [*scopes, (child, scope_bindings(child))]
+                    body_scopes = [*scopes, (child, scope_bindings(child))]
+                    body_nodes = set(child.body)
+                    # Defaults, decorators, annotations and class bases are evaluated
+                    # outside the body-local scope. Keep lexical edge ownership on
+                    # the definition while resolving those expressions in its parent.
+                    pending.extend((c, owner, body_scopes if c in body_nodes else scopes, child)
+                                   for c in reversed(list(ast.iter_child_nodes(child))))
+                    continue
                 elif isinstance(child, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
                     # Avoid false module resolutions across comprehension/lambda scopes.
                     diagnostic(path, "UNSUPPORTED_EXPRESSION_SCOPE")
                     continue
                 if isinstance(child, (ast.Import, ast.ImportFrom)):
                     for name, locator, rel, plain in import_locators(child):
-                        resolution = resolve(locator, rel)
+                        resolution = resolve(locator, rel, module_import=isinstance(child, ast.Import))
                         binding = scopes[-1][1].get(name, [])
                         if name == "*":
                             resolution = (None, "UNRESOLVED", "WILDCARD_IMPORT", (), False)
@@ -573,7 +641,17 @@ def build_relationships(paths: tuple[str, ...], definitions: tuple[Definition, .
                         pending_edges.append(RelationshipEdge(file_key(path), "TEST_HINT", path, 1, 0, 1, 0,
                             target, file_key(target), "RESOLVED", "CONVENTIONAL_TEST_PATH", "INFERRED"))
         for edge in sorted(pending_edges, key=_edge_order):
-            add(edge)
+            if add(edge) and edge.key in pending_edges.lookups:
+                lookup_requests[edge.key] = pending_edges.lookups[edge.key]
+    finalized = []
+    for edge in edges:
+        request = lookup_requests.get(edge.key)
+        if request is not None:
+            target, status, reason, candidates, overflow = resolve_lookup(*request)
+            edge = replace(edge, target=target, status=status, reason=reason,
+                           candidates=candidates, candidate_overflow=overflow)
+        finalized.append(edge)
+    edges = finalized
     # Definitions behind conditional/duplicate/assigned bindings cannot be resolved
     # through another module, including forward imports into files analyzed later.
     edges = [replace(e, target=None, status="UNRESOLVED", reason="SHADOWED_OR_CONDITIONAL_BINDING")

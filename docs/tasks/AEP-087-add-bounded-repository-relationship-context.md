@@ -395,12 +395,12 @@ paths already cover these documents, source, schemas and tests; no Resource
 version change or manual derived snapshot edit is necessary. Production `.ai/`
 Resources and all validation-image inputs remain unchanged.
 
-Validation uses CPython 3.12.1 on Windows:
+Initial implementation validation used CPython 3.12.1 on Windows:
 
 * `.\.venv\Scripts\python.exe -m pytest -q`: 1,945 passed, 4 skipped.
 * `.\.venv\Scripts\python.exe -m pytest tests/test_repository_relationships.py -q`:
-  80 passed on the final implementation, including the final metadata-budget and
-  oversized-import regressions added during full-suite validation.
+  80 passed before PR review, including metadata-budget and oversized-import
+  regressions added during initial full-suite validation.
 * The combined relationship, Context Builder, Python definition, intent-planning,
   inspection and dogfood-runtime focused run passed 343 tests. Repository-knowledge
   and resource-loader compatibility checks also passed.
@@ -412,3 +412,40 @@ relationships, versus 3/4 through lexical file retrieval (the helper is missing)
 Complete selected source is 348 versus 301 bytes; source-token estimates are 87
 versus 76. The relationship ContextPackage uses 1,774 estimated serialized tokens
 including metadata. This is a recall improvement, not a total-token savings claim.
+
+### PR #150 Review Regressions
+
+Required-source admission now computes the cost of deduplicated mandatory
+evidence, so a shared definition or covering unit is not charged twice before
+admission. Production-reader `BINARY_CONTENT` and `INVALID_UTF8` limitations
+produce `UNSUPPORTED` omissions and allow later valid units; stale revision/digest
+and other binding errors still fail closed.
+
+Analyzer version 2 separates definition-header evaluation scopes from body-local
+bindings and finalizes module lookup after all package bindings are known.
+Assignments/re-exports cannot be mistaken for same-named submodules, direct
+package definitions take precedence, and parent-module collisions retain ambiguity
+even when only one parent contains a matching definition. Bounded provisional
+lookup also distinguishes explicit module imports from package attribute imports,
+preserving the namespace of an explicitly imported submodule. Provisional
+lookup records are retained only for admitted edges. The capability/report format
+remains version 1; producer identity changes the snapshot, while persisted older
+reports remain readable and cannot be silently rebuilt with the new analyzer.
+
+Regressions cover equal/covering required units under tight budgets, unsupported
+encodings through both relationship and legacy fallback routes, sync/async/nested
+function and class headers, package binding collisions through aliases/attributes,
+and competing roots with only one direct definition. Architecture guidance is
+updated; existing curated KnowledgeBase paths cover these sources without a
+production Resource change or manual derived-snapshot edit.
+
+Review validation on Windows with CPython 3.12.1:
+
+* `.\.venv\Scripts\python.exe -m pytest -q`: 1,969 passed, 4 skipped.
+* `.\.venv\Scripts\python.exe -m pytest tests/test_repository_relationships.py -q --tb=short`:
+  102 passed, including all five review findings and explicit-module namespace preservation.
+* The focused scanner/definition/context suite passed 265 tests; planning,
+  inspection, resource-loader and dogfood-runtime integration checks passed 255.
+* All 11 changed-document local links, all 94 task statuses/counts and
+  `git diff --check` passed. README remains accurate through its relationship-guide
+  link. No schema, production Resource or validation-image inputs changed.
