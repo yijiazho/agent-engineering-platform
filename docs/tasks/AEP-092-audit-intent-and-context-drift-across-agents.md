@@ -12,6 +12,9 @@ An immutable requirement-to-evidence coverage audit across interpretation, plan,
 
 ## Dependencies
 
+* [AEP-095](AEP-095-separate-intent-constraints-and-supplementary-checks.md)
+* [AEP-096](AEP-096-resolve-versioned-verification-capabilities.md)
+
 * [AEP-085](AEP-085-define-intent-grounded-execution-contracts.md)
 * [AEP-086](AEP-086-ground-intent-and-outcome-based-plans.md)
 * [AEP-087](AEP-087-add-bounded-repository-relationship-context.md)
@@ -20,6 +23,12 @@ An immutable requirement-to-evidence coverage audit across interpretation, plan,
 * [AEP-091](AEP-091-orchestrate-bounded-correction-and-context-followups.md)
 
 ## Acceptance Criteria
+
+* Audit source-backed obligations, hard constraints and supplementary checks as
+  distinct categories. Equivalent paraphrases or regrouped implementation steps
+  are not drift by themselves. A suspected semantic mismatch is an evidence-backed
+  assessment with uncertainty, not proof derived from label inequality. Corrections
+  cannot omit a requirement or promote a supplementary check into user intent.
 
 * Bind original criterion IDs through all stages and report omissions, invented obligations, unauthorized scope changes, unsupported success claims and unexplained changes.
 * Enforce exact identity/digest/ownership checks while accepting paraphrases, reordered reasoning and equivalent implementation decompositions.

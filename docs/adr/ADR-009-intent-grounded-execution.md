@@ -6,6 +6,9 @@
 AEP-086 provides opt-in grounded analysis/planning. AEP-087 provides bounded
 static relationship context. AEP-088 through AEP-094 remain
 Not Started; the production Resource route is unchanged.
+The issue #153 follow-up adds AEP-095 through AEP-097 as Not Started prerequisites
+for intent separation, verification capability resolution and early proposal
+repair; the execution plan records their delivery order within this decision.
 
 ## Context
 
@@ -63,4 +66,6 @@ artifact-bound approvals. Existing completed tasks remain completed.
 
 ## Delivery
 
-The [execution plan](../execution-plan.md) tracks AEP-085 through AEP-094.
+The [execution plan](../execution-plan.md) tracks AEP-085 through AEP-094 and
+the AEP-095 through AEP-097 adaptation prerequisites. These follow-ups refine
+the accepted boundary; they do not enable a production route before AEP-094.

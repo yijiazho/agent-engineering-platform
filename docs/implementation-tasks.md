@@ -108,3 +108,6 @@ stable task catalog and avoid duplicating status values here.
 * [AEP-092: Audit Intent And Context Drift Across Agents](tasks/AEP-092-audit-intent-and-context-drift-across-agents.md)
 * [AEP-093: Expose Outcome Evidence And Govern Review Publication](tasks/AEP-093-expose-outcome-evidence-and-govern-review-publication.md)
 * [AEP-094: Integrate Intent-Grounded Workflow And Dogfood Gates](tasks/AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md)
+* [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md)
+* [AEP-096: Resolve Versioned Verification Capabilities](tasks/AEP-096-resolve-versioned-verification-capabilities.md)
+* [AEP-097: Add Bounded Analysis And Planning Proposal Repair](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md)

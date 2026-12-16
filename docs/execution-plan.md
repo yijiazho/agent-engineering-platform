@@ -26,9 +26,9 @@ or `Blocked` as implementation state changes.
 | ------ | ----: |
 | Completed | 72 |
 | In Progress | 3 |
-| Not Started | 19 |
+| Not Started | 22 |
 | Blocked | 0 |
-| Total | 94 |
+| Total | 97 |
 
 The completed work establishes schemas, resource loading, runtime persistence,
 GitHub issue event normalization and deduplication, WorkflowExecution creation,
@@ -239,25 +239,36 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 85 | [AEP-072: Bind Documentation Scope Constraints to Patch Evidence](tasks/AEP-072-bind-documentation-scope-constraints.md) | Not Started |
 | 86 | [AEP-043: Deploy Self-Hosting Dogfood Pilot](tasks/AEP-043-deploy-self-hosting-dogfood-pilot.md) | In Progress |
 | 87 | [AEP-087: Add Bounded Repository Relationship Context](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
-| 88 | [AEP-088: Implement Context Negotiation And Scope Grants](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md) | Not Started |
-| 89 | [AEP-089: Support General Edits Within Verified Scope](tasks/AEP-089-support-general-edits-within-verified-scope.md) | Not Started |
-| 90 | [AEP-090: Verify Candidate Outcomes And Uncertainty](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |
-| 91 | [AEP-091: Orchestrate Bounded Correction And Context Follow-Ups](tasks/AEP-091-orchestrate-bounded-correction-and-context-followups.md) | Not Started |
-| 92 | [AEP-092: Audit Intent And Context Drift Across Agents](tasks/AEP-092-audit-intent-and-context-drift-across-agents.md) | Not Started |
-| 93 | [AEP-093: Expose Outcome Evidence And Govern Review Publication](tasks/AEP-093-expose-outcome-evidence-and-govern-review-publication.md) | Not Started |
-| 94 | [AEP-094: Integrate Intent-Grounded Workflow And Dogfood Gates](tasks/AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md) | Not Started |
+| 88 | [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | Not Started |
+| 89 | [AEP-096: Resolve Versioned Verification Capabilities](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Not Started |
+| 90 | [AEP-097: Add Bounded Analysis And Planning Proposal Repair](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Not Started |
+| 91 | [AEP-088: Implement Context Negotiation And Scope Grants](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md) | Not Started |
+| 92 | [AEP-089: Support General Edits Within Verified Scope](tasks/AEP-089-support-general-edits-within-verified-scope.md) | Not Started |
+| 93 | [AEP-090: Verify Candidate Outcomes And Uncertainty](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |
+| 94 | [AEP-091: Orchestrate Bounded Correction And Context Follow-Ups](tasks/AEP-091-orchestrate-bounded-correction-and-context-followups.md) | Not Started |
+| 95 | [AEP-092: Audit Intent And Context Drift Across Agents](tasks/AEP-092-audit-intent-and-context-drift-across-agents.md) | Not Started |
+| 96 | [AEP-093: Expose Outcome Evidence And Govern Review Publication](tasks/AEP-093-expose-outcome-evidence-and-govern-review-publication.md) | Not Started |
+| 97 | [AEP-094: Integrate Intent-Grounded Workflow And Dogfood Gates](tasks/AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md) | Not Started |
 
 ---
 
 # Intent-Grounded Execution Remediation
 
-AEP-085 through AEP-094 implement [ADR-009](adr/ADR-009-intent-grounded-execution.md)
+AEP-085 through AEP-094, with AEP-095 through AEP-097 prerequisites, implement
+[ADR-009](adr/ADR-009-intent-grounded-execution.md)
 and the [target architecture](architecture/intent-grounded-execution.md).
 Contracts precede grounding/planning, bounded relationships/context, general scoped
 edits, outcome verification, correction orchestration, drift audit, inspection and
 publication, then the new production generation. AEP-085 contracts, AEP-086
 opt-in analysis/planning and AEP-087 bounded relationships are Completed.
 AEP-088 through AEP-094 remain Not Started.
+AEP-095 through AEP-097 add the issue #153 interpretation/adaptation prerequisites.
+Implement AEP-095 intent/constraint separation, AEP-096 capability resolution,
+and AEP-097 bounded proposal repair before completing scope/candidate orchestration.
+AEP-090 owns verifier implementations; AEP-091 composes all follow-up kinds;
+AEP-093 owns uncertainty/publication routing; AEP-094 owns production promotion.
+The prerequisites and promotion gates explicitly cover invented criteria, scope
+constraints, equivalent valid implementations and false-rejection measurements.
 AEP-072 reuses AEP-085/AEP-086 contracts for changed-path verification and feeds
 AEP-090; AEP-071 durability is required before AEP-091 follow-up orchestration.
 Existing scope/preimage checks remain active until explicit versioned migration.
@@ -356,13 +367,16 @@ pilot or change current publication authority.
 | AEP-085 | AEP-002, AEP-018, AEP-053, AEP-059, AEP-062, AEP-067, AEP-068 | Completed |
 | AEP-086 | AEP-085, AEP-029, AEP-030, AEP-053, AEP-068 | Completed |
 | AEP-087 | AEP-016, AEP-017, AEP-039, AEP-063, AEP-085 | Completed |
-| AEP-088 | AEP-085, AEP-086, AEP-087, AEP-017, AEP-020, AEP-039, AEP-062 | Not Started |
+| AEP-088 | AEP-095, AEP-085, AEP-086, AEP-087, AEP-017, AEP-020, AEP-039, AEP-062 | Not Started |
 | AEP-089 | AEP-085, AEP-086, AEP-088, AEP-051, AEP-066, AEP-067, AEP-068 | Not Started |
-| AEP-090 | AEP-085, AEP-086, AEP-089, AEP-025, AEP-026, AEP-027, AEP-033, AEP-072 | Not Started |
-| AEP-091 | AEP-085, AEP-088, AEP-089, AEP-090, AEP-010, AEP-011, AEP-057, AEP-058, AEP-062, AEP-083, AEP-071 | Not Started |
-| AEP-092 | AEP-085, AEP-086, AEP-087, AEP-089, AEP-090, AEP-091 | Not Started |
+| AEP-090 | AEP-096, AEP-085, AEP-086, AEP-089, AEP-025, AEP-026, AEP-027, AEP-033, AEP-072 | Not Started |
+| AEP-091 | AEP-097, AEP-085, AEP-088, AEP-089, AEP-090, AEP-010, AEP-011, AEP-057, AEP-058, AEP-062, AEP-083, AEP-071 | Not Started |
+| AEP-092 | AEP-095, AEP-096, AEP-085, AEP-086, AEP-087, AEP-089, AEP-090, AEP-091 | Not Started |
 | AEP-093 | AEP-085, AEP-090, AEP-091, AEP-092, AEP-028, AEP-056, AEP-059, AEP-084 | Not Started |
-| AEP-094 | AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-037, AEP-047 | Not Started |
+| AEP-094 | AEP-095, AEP-096, AEP-097, AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-037, AEP-047 | Not Started |
+| AEP-095 | AEP-085, AEP-086 | Not Started |
+| AEP-096 | AEP-095, AEP-025, AEP-026 | Not Started |
+| AEP-097 | AEP-095, AEP-096, AEP-010, AEP-011, AEP-057, AEP-058, AEP-062, AEP-071, AEP-083 | Not Started |
 
 ---
 
@@ -387,7 +401,47 @@ pilot or change current publication authority.
 | Small-Scale Deployment And Recovery | AEP-077, AEP-078 | Not Started |
 | Multi-Repository Registration | AEP-079, AEP-080 | Not Started |
 | Model Selection And Routing | AEP-081, AEP-082, AEP-083, AEP-084 | Completed |
-| Intent-Grounded Execution And Bounded Adaptation | AEP-085, AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-094 | In Progress |
+| Intent-Grounded Execution And Bounded Adaptation | AEP-058, AEP-085, AEP-086, AEP-087, AEP-071, AEP-072, AEP-095, AEP-088, AEP-096, AEP-089, AEP-097, AEP-090, AEP-091, AEP-092, AEP-093, AEP-094 | In Progress |
+
+## Intent-Grounded Execution And Adaptation Order
+
+The following is a topological implementation order for AEP-085 through AEP-097
+and their unfinished shared prerequisites, AEP-058, AEP-071 and AEP-072. All other
+transitive prerequisites are already Completed in the Dependency Tracker.
+Completed stages remain listed to make the full dependency chain visible.
+
+Tasks in the same row may proceed in parallel once their declared prerequisites
+are satisfied. Rows provide a valid delivery sequence, not additional dependency
+edges: AEP-071 can continue immediately, and a task need not wait for unrelated
+work in an earlier row. AEP-058/AEP-071/AEP-072 retain their existing cross-cutting phase
+memberships and are counted only once in the progress summary.
+The order follows declared dependencies, not historical completion dates:
+AEP-058 remains Not Started even though AEP-062/AEP-083 and some downstream
+contracts are Completed. Their status does not establish AEP-058's full resume
+acceptance criteria; this plan preserves existing statuses.
+
+| Stage | Work | Tasks In Topological Order | Status |
+| ----: | ---- | -------------------------- | ------ |
+| 1 | Shared workflow resume prerequisite | [AEP-058](tasks/AEP-058-implement-workflow-execution-resume.md) | Not Started |
+| 2 | Evidence contracts | [AEP-085](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Completed |
+| 3 | Grounded analysis/planning and bounded relationship context | [AEP-086](tasks/AEP-086-ground-intent-and-outcome-based-plans.md), [AEP-087](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
+| 4 | Durable attempts, changed-path evidence and intent separation | [AEP-071](tasks/AEP-071-harden-durable-runtime-checkpoint-and-audit-events.md), [AEP-072](tasks/AEP-072-bind-documentation-scope-constraints.md), [AEP-095](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | In Progress |
+| 5 | Scope grants and verification capability routing | [AEP-088](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md), [AEP-096](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Not Started |
+| 6 | General scoped edits and bounded proposal repair | [AEP-089](tasks/AEP-089-support-general-edits-within-verified-scope.md), [AEP-097](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Not Started |
+| 7 | Candidate outcome verification and uncertainty | [AEP-090](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |
+| 8 | Unified candidate/context/scope correction orchestration | [AEP-091](tasks/AEP-091-orchestrate-bounded-correction-and-context-followups.md) | Not Started |
+| 9 | Intent, constraint and evidence drift audit | [AEP-092](tasks/AEP-092-audit-intent-and-context-drift-across-agents.md) | Not Started |
+| 10 | Inspection, acceptance and governed review-only publication | [AEP-093](tasks/AEP-093-expose-outcome-evidence-and-govern-review-publication.md) | Not Started |
+| 11 | End-to-end regression, production promotion and controlled dogfood gates | [AEP-094](tasks/AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md) | Not Started |
+
+AEP-097 deliberately does not depend on completed candidate verification: it
+repairs analysis/planning proposals before AEP-091 composes the full follow-up
+pipeline. AEP-090 still requires both the actual scoped-edit path (AEP-089) and
+verification capability routing (AEP-096), plus AEP-072 changed-path evidence.
+AEP-094 integrates all branches after verification, correction, audit and
+publication governance are ready. Its controlled live evidence contributes to
+the ongoing AEP-043 pilot; completion of AEP-043 is not a prerequisite for AEP-094.
+Optional semantic/hybrid retrieval (AEP-069/AEP-070) is not a gate for this phase.
 
 ---
 

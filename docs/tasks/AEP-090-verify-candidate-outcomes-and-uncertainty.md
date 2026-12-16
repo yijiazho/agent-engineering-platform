@@ -12,6 +12,8 @@ Per-requirement outcome evaluation against actual candidate postimages/diffs wit
 
 ## Dependencies
 
+* [AEP-096](AEP-096-resolve-versioned-verification-capabilities.md)
+
 * [AEP-085](AEP-085-define-intent-grounded-execution-contracts.md)
 * [AEP-086](AEP-086-ground-intent-and-outcome-based-plans.md)
 * [AEP-089](AEP-089-support-general-edits-within-verified-scope.md)
@@ -23,6 +25,15 @@ Per-requirement outcome evaluation against actual candidate postimages/diffs wit
 
 ## Acceptance Criteria
 
+* Implement verifiers behind AEP-096's versioned capability bindings. Verification
+  limits establish what can be proven, not a whitelist of allowed user intentions.
+  Alternative implementation strategies do not fail merely for changing a plan's
+  phrasing, decomposition or edit count.
+* Check explicit changed-path/operation constraints against the actual candidate
+  using AEP-072 and grant evidence. Keep supplementary hygiene checks separate
+  from requirement satisfaction; an invented diff check cannot prove file scope
+  or content correctness. Preserve unsupported criteria as UNKNOWN.
+
 * Implement typed supported text presence/absence, grounded structural conditions, preservation and configured build/test evidence; bindings include candidate tree/patch and environment.
 * Allow one replacement to satisfy several criteria and different edit partitions to satisfy the same outcomes. Do not require insertion evidence for absence.
 * Distinguish source/issue quotation formatting from required content, and exact literals from semantic objectives; ambiguous interpretation stays UNKNOWN.
@@ -31,6 +42,11 @@ Per-requirement outcome evaluation against actual candidate postimages/diffs wit
 * Changing a candidate invalidates its earlier verification unless content/environment identity establishes equivalence; legacy results keep their original semantics.
 
 ## Required Tests
+
+Include the README reminder plus a README-only scope constraint from issue #153.
+Compare equivalent valid implementations, out-of-scope changes, supported checks
+with unrelated passing results, and missing capabilities. Assess semantic
+objectives without requiring an exact implementation vocabulary.
 
 Test alternate valid implementations, absence with no insertions, quoted markers, unsupported behavioral criteria, partial scans, false-positive passing builds, stale candidate test results and unrelated deletion. Assert correct requirement aggregation and no automatic publication on mandatory UNKNOWN.
 

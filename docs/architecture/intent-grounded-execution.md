@@ -5,7 +5,8 @@ analysis/planning implemented. Remaining execution boundaries and production
 migration are unimplemented.
 
 **Decision:** [ADR-009](../adr/ADR-009-intent-grounded-execution.md).
-**Delivery:** AEP-085 through AEP-094 in the [execution plan](../execution-plan.md).
+**Delivery:** AEP-085 through AEP-094, with AEP-095 through AEP-097 adaptation
+prerequisites, in the [execution plan](../execution-plan.md).
 
 The implemented [version 1.0.0 contract reference](intent-grounded-contracts.md)
 defines schemas, canonical identities, immutable storage and binding checks.
@@ -151,6 +152,26 @@ whether the proposed implementation can safely be explored in a sandbox.
 
 ## Bounded Correction And Workflow Control
 
+Issue #153 makes the interpretation boundary concrete. AEP-095 separates
+source-backed requirements, hard constraints and supplementary checks and supplies
+precise proposal diagnostics. AEP-096 resolves versioned verification capabilities;
+unavailable verification limits proof, not expressible user intent. AEP-097 adds
+bounded analysis/planning repair before AEP-091 composes candidate/context/scope
+follow-ups. These are planned tasks, not enabled production behavior.
+
+Controllers freeze stable requirement identities after extraction and validate
+later references. Source quotes and semantic reviewer opinions remain evidence,
+not infallible meaning checks. Natural-language paraphrases and equivalent edit
+strategies do not need to match labels exactly. Ambiguity remains explicit.
+A proposed README-only restriction is resolved into scope and actual changed-path
+checks; it does not require a fabricated document predicate. Optional hygiene
+checks can be useful without inventing user obligations or substituting for them.
+
+Malformed references/coverage produce bounded correction feedback. Unsupported
+verification and ambiguous intent instead produce clarification/review routing.
+Every path retains hard scope/Policy, immutable evidence and shared-budget checks;
+no invalid proposal reaches effects or becomes accepted evidence through repair.
+
 Versioned Workflow/Task Resources declare follow-up templates, context limits,
 correction/expansion counts, and aggregate invocation/token/time/cost budgets.
 Agent outputs are typed proposals, not arbitrary Tasks or retry policies. The
@@ -186,6 +207,11 @@ provides bounded structural context. AEP-088 through AEP-093 implement the remai
 integrates a new pinned production generation and controlled pilot. Preserve legacy
 readers/replay and never reinterpret historical REQUIRED_INSERTION plans. Completed
 remediation tasks retain their historical completion status.
+
+AEP-095 precedes scope resolution, AEP-096 precedes candidate verification, and
+AEP-097 supplies reusable proposal repair before full AEP-091 orchestration.
+The new production generation must include these prerequisites and the explicit
+false-rejection, missed-violation, review-burden and cost gates in AEP-094.
 
 Regressions cover missing edit inputs, destructive synthesis, complete-context
 unrelated deletion, equivalent operation regrouping, noncanonical region labels,
