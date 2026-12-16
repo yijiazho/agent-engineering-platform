@@ -12,6 +12,8 @@ Controller validation/materialization of typed context/scope requests and immuta
 
 ## Dependencies
 
+* [AEP-095](AEP-095-separate-intent-constraints-and-supplementary-checks.md)
+
 * [AEP-085](AEP-085-define-intent-grounded-execution-contracts.md)
 * [AEP-086](AEP-086-ground-intent-and-outcome-based-plans.md)
 * [AEP-087](AEP-087-add-bounded-repository-relationship-context.md)
@@ -21,6 +23,11 @@ Controller validation/materialization of typed context/scope requests and immuta
 * [AEP-062](AEP-062-add-first-class-execution-budgets.md)
 
 ## Acceptance Criteria
+
+* Resolve source-backed path/operation restrictions separately from semantic
+  outcomes. "Only README.md may change" constrains a grant and the eventual
+  changed-path set; it is not a required text insertion. Ambiguous extraction
+  cannot silently widen scope and routes to clarification/review.
 
 * Separate relevant read-only context, editable targets and requirement verification; newly retrieved neighbors never become writable by default.
 * Resolve requested file/definition/document units under trusted revision/preimage checks and Policy. Preserve complete editable units, read-only dependencies and explicit omissions.

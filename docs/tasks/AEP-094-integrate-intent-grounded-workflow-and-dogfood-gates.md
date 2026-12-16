@@ -12,6 +12,10 @@ A new pinned production Resource generation, deterministic end-to-end harness ca
 
 ## Dependencies
 
+* [AEP-095](AEP-095-separate-intent-constraints-and-supplementary-checks.md)
+* [AEP-096](AEP-096-resolve-versioned-verification-capabilities.md)
+* [AEP-097](AEP-097-add-bounded-analysis-and-planning-proposal-repair.md)
+
 * [AEP-086](AEP-086-ground-intent-and-outcome-based-plans.md)
 * [AEP-087](AEP-087-add-bounded-repository-relationship-context.md)
 * [AEP-088](AEP-088-implement-context-negotiation-and-scope-grants.md)
@@ -24,6 +28,18 @@ A new pinned production Resource generation, deterministic end-to-end harness ca
 * [AEP-047](AEP-047-build-hermetic-validation-image.md)
 
 ## Acceptance Criteria
+
+* Reproduce issue #153's unknown `diffcheck` and unowned file-scope condition in
+  offline fixtures, then prove bounded repair, actual changed-path enforcement,
+  and continuation through the new pipeline. Keep the original failed execution
+  immutable; a new controlled live issue requires operator authorization.
+* Include exact content, equivalent semantic interpretations, alternate edit
+  strategies, unsupported intentions, ambiguity, fabricated criteria, repair
+  exhaustion and hard-denial controls. Report false rejection and missed-violation
+  rates separately with explicit denominators, outcome labels, review frequency,
+  per-kind repair counts and total cost. Do not label unresolved cases successes.
+  Pin a labeled fixture baseline and operator-approved promotion thresholds before
+  comparing the new route; schema conformance alone cannot pass the promotion gate.
 
 * Wire new contracts and bounded follow-up templates through analysis, planning, context, implementation, validation, acceptance and publication. Keep legacy execution readers/replay explicit.
 * Cover the README replacement/removal case without artificial insertions or blockquote contamination and compare multiple valid implementations.

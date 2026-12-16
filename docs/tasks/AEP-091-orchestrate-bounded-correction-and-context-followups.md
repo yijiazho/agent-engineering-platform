@@ -12,6 +12,8 @@ Resource-declared controller-owned follow-up Task templates for candidate correc
 
 ## Dependencies
 
+* [AEP-097](AEP-097-add-bounded-analysis-and-planning-proposal-repair.md)
+
 * [AEP-085](AEP-085-define-intent-grounded-execution-contracts.md)
 * [AEP-088](AEP-088-implement-context-negotiation-and-scope-grants.md)
 * [AEP-089](AEP-089-support-general-edits-within-verified-scope.md)
@@ -25,6 +27,12 @@ Resource-declared controller-owned follow-up Task templates for candidate correc
 * [AEP-071](AEP-071-harden-durable-runtime-checkpoint-and-audit-events.md)
 
 ## Acceptance Criteria
+
+* Compose AEP-097's analysis/planning repair controller with candidate, context,
+  scope and clarification follow-ups. Use one persisted attempt lineage and
+  aggregate ledger; nested correction stages cannot reset limits or create
+  independent uncontrolled retry loops. A valid assessment with UNKNOWN routing
+  is distinct from malformed output or a failed candidate.
 
 * Validate typed proposals and structured feedback; instantiate finite acyclic attempts with deterministic identities and explicit dependency lineage. Reject arbitrary Agent-supplied DAGs.
 * Configure per-kind/aggregate attempt, time, token, cost and invocation limits. All attempts use existing selection/admission and the execution ledger, without budget resets.

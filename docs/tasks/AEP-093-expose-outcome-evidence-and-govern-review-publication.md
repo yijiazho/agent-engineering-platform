@@ -23,6 +23,12 @@ Inspection/explanation, aggregate acceptance and publication policy for the new 
 
 ## Acceptance Criteria
 
+* Explain whether an execution stopped for malformed proposals, contradicted
+  requirements, unavailable verification, ambiguity, exhausted repair or hard
+  authorization denial. Show AEP-095 diagnostic codes and AEP-097 attempts without
+  conflating a completed analysis/review disposition with accepted implementation.
+  An optional review-only PR retains unresolved outcomes and scope restrictions.
+
 * Render requirement coverage, grants, context omissions, attempts, feedback, PASS/FAIL/UNKNOWN and REVIEW_REQUIRED with current model/budget evidence.
 * Hard safety violations, mandatory FAIL/UNKNOWN, unresolved drift and required pending review block automatic accepted publication.
 * Define review-only publication as a distinct opt-in action with explicit artifact-bound approval where required; unresolved results remain visible and never become PASS.

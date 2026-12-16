@@ -79,6 +79,10 @@ isolated two-Task route; production Resources retain the insertion route. See
 payload schemas, authority checks, canonical identities and historical replay.
 The [planning operations guide](docs/operations/intent-grounded-planning.md)
 describes route selection, grounding, requests and pre-candidate uncertainty.
+Planned [agent adaptation tasks](docs/execution-plan.md#intent-grounded-execution-remediation)
+separate user requirements from scope constraints and supplementary checks, add
+versioned verification capabilities, and repair malformed proposals within shared
+budgets. These tasks do not change the current production route.
 
 ## Repository Layout
 
@@ -861,7 +865,7 @@ for bounded issue-to-PR and evaluation-suite examples.
 ## Current Status
 
 This repository is in active MVP implementation. The declarative and runtime
-contracts are established, and 71 of the 94 implementation tasks are complete.
+contracts are established, and 72 of the 97 implementation tasks are complete.
 
 The accepted [intent-grounded execution design](docs/architecture/intent-grounded-execution.md)
 separates intent, context, edit authority and candidate verification. AEP-085's
