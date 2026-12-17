@@ -49,6 +49,7 @@ from aep.generated_artifact_store import (
     InMemoryGeneratedArtifactStore,
 )
 from aep.git_tool import (
+    canonical_repository_patch,
     FilesystemGitCommandLogStore,
     GitTool,
     SubprocessGitSandbox,
@@ -212,8 +213,14 @@ def _workflow_lifecycle_event(
     failure: Mapping[str, Any] | None = None,
 ) -> RuntimeObject:
     execution_id = str(execution["id"])
-    event_uuid = uuid5(NAMESPACE_URL, f"execution-event:{execution_id}:{event_type}")
+    event_key = f"execution-event:{execution_id}:{event_type}"
+    resume_id = execution.get("activeResumeId")
+    if resume_id:
+        event_key += f":{resume_id}"
+    event_uuid = uuid5(NAMESPACE_URL, event_key)
     values = {"status": status, **dict(payload or {})}
+    if resume_id:
+        values["resumeId"] = resume_id
     source_id = execution.get("sourceExecutionId")
     if isinstance(source_id, str):
         values["sourceExecutionId"] = source_id
@@ -530,7 +537,9 @@ class DogfoodWorkflowRunner:
                     default_branch=self._required("AEP_REPOSITORY_DEFAULT_BRANCH"),
                     base_revision=source["repositoryRevision"], knowledge_revision=source["repositoryRevision"]))
                 pinned_root = self._evaluation_checkout(checkout)
-                self._resources = ResourceLoader(pinned_root, schema_root=pinned_root / "schemas/resources/v1").load()
+                historical = ResourceLoader(pinned_root, schema_root=pinned_root / "schemas/resources/v1").load()
+                self._resources = (_replay_resource_collection(historical, old_resources, source["replayProvenance"])
+                                   if source.get("sourceExecutionId") else historical)
                 from aep.model_selection import validate_selection_providers, validate_selection_resources
                 validate_selection_resources(self._resources)
                 validate_selection_providers(self._resources, SUPPORTED_MODEL_PROVIDERS)
@@ -1209,12 +1218,10 @@ def _verify_resume_worktree(workspace, workflow, tasks, store, artifacts):
     base = workflow["repositoryRevision"]
     git("cat-file", "-e", base + "^{commit}")
     git("merge-base", "--is-ancestor", base, "HEAD")
-    diff = git("diff", "--no-ext-diff", "--no-color", "--binary", "--no-renames", base, "--")
-    untracked = git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
     import os
-    for path in sorted(p for p in untracked if p):
-        diff += git("diff", "--no-index", "--no-ext-diff", "--no-color", "--binary", "--",
-                    os.devnull, path.decode("utf-8"), allowed=(0, 1))
+    def command(args, *, allowed=(0,)):
+        return git(*args, allowed=allowed)
+    diff = canonical_repository_patch(command, base, os.devnull)
     patch = None
     for task in tasks:
         if task["status"] != "SUCCEEDED":

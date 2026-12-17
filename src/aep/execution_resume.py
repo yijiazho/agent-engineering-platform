@@ -278,5 +278,5 @@ class ExecutionResumeService:
             if obj.get("kind") == "Approval":
                 if obj.get("status") in {"REJECTED", "EXPIRED"}:
                     raise ResumeError("resume cannot bypass a rejected or expired approval")
-                if obj.get("expiresAt") and datetime.fromisoformat(obj["expiresAt"].replace("Z", "+00:00")) <= datetime.fromisoformat(now.replace("Z", "+00:00")):
+                if obj.get("status") == "PENDING" and obj.get("expiresAt") and datetime.fromisoformat(obj["expiresAt"].replace("Z", "+00:00")) <= datetime.fromisoformat(now.replace("Z", "+00:00")):
                     raise ResumeError("resume approval has expired")

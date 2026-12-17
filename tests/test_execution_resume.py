@@ -374,7 +374,8 @@ def test_cli_resume_dispatches_and_exposes_attempt_history(tmp_path, monkeypatch
     assert "Resume: workflowresume-" in capsys.readouterr().out
 
 
-def test_runner_resume_restores_pinned_resources_and_calls_normal_reconciliation(tmp_path, monkeypatch):
+@pytest.mark.parametrize("is_replay", [False, True])
+def test_runner_resume_restores_pinned_resources_and_calls_normal_reconciliation(tmp_path, monkeypatch, is_replay):
     from threading import RLock
     from types import SimpleNamespace
     import aep.dogfood_runtime as runtime
@@ -391,21 +392,55 @@ def test_runner_resume_restores_pinned_resources_and_calls_normal_reconciliation
     runner._checkout_manager = lambda: SimpleNamespace(provision_orchestration=lambda request: (checkout, None))
     runner._evaluation_checkout = lambda _: tmp_path
     pinned = ResourceCollection(service.resources.workspace, service.resources.resources)
+    if is_replay:
+        from copy import deepcopy
+        from dataclasses import replace
+        from aep.resource_loader import ResourceRef
+        old_kb = resource("KnowledgeBase", "knowledge", {"sources": [{"type": "docs", "path": "docs/"}]})
+        dependency = resource("Policy", "override-policy", {})
+        new_data = deepcopy(old_kb.data)
+        new_data["metadata"]["version"] = "2.0.0"
+        new_data["spec"]["policyRefs"] = [{"kind": "Policy", "name": dependency.name, "version": dependency.version}]
+        new_kb = replace(old_kb, ref=ResourceRef("KnowledgeBase", "knowledge", "2.0.0"), data=new_data,
+                         references=(dependency.ref,))
+        historical = []
+        for item in pinned.resources:
+            if item.kind == "Task" and item.name == "analyze":
+                data = deepcopy(item.data)
+                data["spec"]["knowledgeBases"] = [{"kind": "KnowledgeBase", "name": "knowledge", "version": "1.0.0"}]
+                item = replace(item, data=data, references=(old_kb.ref,))
+            historical.append(item)
+        pinned = ResourceCollection(pinned.workspace, (*historical, old_kb))
+        runner._resources = ResourceCollection(service.resources.workspace, (*service.resources.resources, new_kb, dependency))
+        root = store.get(WORKFLOW_ID)
+        store._objects[WORKFLOW_ID].update(sourceExecutionId="workflowexecution-000000000001", replayProvenance={
+            "overrides": [{"kind": "KnowledgeBase", "name": "knowledge", "version": "2.0.0"}],
+            "inheritedResourceRefs": [{"kind": "KnowledgeBase", "name": "knowledge", "version": "1.0.0"}],
+            "resourceRefs": [{"kind": "KnowledgeBase", "name": "knowledge", "version": "2.0.0"}],
+            "publicationMode": "disabled"})
+        store._objects[WORKFLOW_ID]["provenance"]["resourceRefs"] = [*root["provenance"]["resourceRefs"],
+            {"kind": "KnowledgeBase", "name": "knowledge", "version": "2.0.0"}]
+    original_resources = runner._resources
     monkeypatch.setattr(runtime, "ResourceLoader", lambda *args, **kwargs: SimpleNamespace(load=lambda: pinned))
     monkeypatch.setattr(runtime, "_historical_replay_inputs", lambda source, related: (
         {"id": source["eventId"], "repository": {"full_name": "example/repo"}}, {}))
     verified = []
     monkeypatch.setattr(runtime, "_verify_resume_worktree", lambda *args: verified.append(args[0]))
     def reconcile(request):
-        assert runner._resources is pinned
-        assert request["isResume"] and request["publicationEnabled"] and not request["isReplay"]
+        if is_replay:
+            task = runner._resources.get(ResourceRef("Task", "analyze", "1.0.0"))
+            assert task.data["spec"]["knowledgeBases"][0]["version"] == "2.0.0"
+            assert runner._resources.get(dependency.ref) == dependency
+        else:
+            assert runner._resources is pinned
+        assert request["isResume"] and request["publicationEnabled"] == (not is_replay) and request["isReplay"] == is_replay
         assert request["workflowExecutionId"] == WORKFLOW_ID
         run(store, plan, executor)
         return WORKFLOW_ID
     runner.run = reconcile
     assert runner.resume(WORKFLOW_ID) == WORKFLOW_ID
     assert verified == [tmp_path]
-    assert runner._resources is service.resources
+    assert runner._resources is original_resources
     assert executor.calls[-3:] == [("plan", 2), ("patch", 1), ("publish", 1)]
 
 
@@ -433,3 +468,73 @@ def test_original_worktree_changes_must_match_successful_patch(tmp_path):
     write(tmp_path, "unexpected.txt", "unapproved change\n")
     with pytest.raises(ResumeError, match="verified successful patch"):
         _verify_resume_worktree(tmp_path, workflow, (task,), Store(), artifacts)
+
+
+def test_mixed_addition_patch_has_same_identity_before_and_after_commit(tmp_path):
+    import os
+    import subprocess
+    from types import SimpleNamespace
+    from aep.dogfood_runtime import _verify_resume_worktree
+    from test_semantic_index import git, write, commit
+    git(tmp_path, "init", "-q")
+    write(tmp_path, "z.txt", "Before\n")
+    base = commit(tmp_path)
+    write(tmp_path, "z.txt", "After\n")
+    write(tmp_path, "a.txt", "New file\n")
+    tracked = subprocess.run(["git", "-C", str(tmp_path), "diff", "--binary", base, "--"], capture_output=True, check=True).stdout
+    added = subprocess.run(["git", "-C", str(tmp_path), "diff", "--no-index", "--binary", "--", os.devnull, "a.txt"],
+                           cwd=tmp_path, capture_output=True).stdout
+    expected = tracked + added
+    task = {"id": "patch-task", "status": "SUCCEEDED"}
+    store = SimpleNamespace(list_by_task_execution=lambda _: [{"kind": "GeneratedArtifact", "artifactType": "PATCH", "id": "patch"}])
+    artifacts = SimpleNamespace(get_content=lambda _: expected)
+    _verify_resume_worktree(tmp_path, {"repositoryRevision": base}, (task,), store, artifacts)
+    git(tmp_path, "add", ".")
+    _verify_resume_worktree(tmp_path, {"repositoryRevision": base}, (task,), store, artifacts)
+    commit(tmp_path)
+    _verify_resume_worktree(tmp_path, {"repositoryRevision": base}, (task,), store, artifacts)
+    write(tmp_path, "a.txt", "Unexpected edit\n")
+    with pytest.raises(ResumeError, match="verified successful patch"):
+        _verify_resume_worktree(tmp_path, {"repositoryRevision": base}, (task,), store, artifacts)
+
+
+@pytest.mark.parametrize("status", ["FAILED", "SUCCEEDED"])
+def test_each_resume_retains_distinct_idempotent_terminal_events(status, monkeypatch):
+    import aep.dogfood_runtime as runtime
+    store, plan, _, service = scenario()
+    run(store, plan, FakeExecutor())
+    runner = runtime.DogfoodWorkflowRunner.__new__(runtime.DogfoodWorkflowRunner)
+    runner._store = store
+    monkeypatch.setattr(runtime, "_timestamp", lambda: TIMESTAMP)
+    changes = {"failure": {"class": "RECOVERABLE", "message": "interrupted"}} if status == "FAILED" else {}
+    runner._commit_workflow_transition(store.get(WORKFLOW_ID), status, expected_status="RUNNING",
+        event_type="WorkflowExecutionFailed" if status == "FAILED" else "WorkflowExecutionCompleted", changes=changes)
+    first = next(o for o in store.list_by_workflow_execution(WORKFLOW_ID) if o.get("eventType") ==
+                 ("WorkflowExecutionFailed" if status == "FAILED" else "WorkflowExecutionCompleted"))
+    record = service.resume(WORKFLOW_ID, from_task="plan", timestamp=TIMESTAMP)
+    executor = FakeExecutor({"plan": [TaskExecutionResult.failure(FailureClass.RECOVERABLE, "outage")]}) if status == "FAILED" else FakeExecutor()
+    run(store, plan, executor)
+    second = runner._commit_workflow_transition(store.get(WORKFLOW_ID), status, expected_status="RUNNING",
+        event_type=first["eventType"], changes=changes)
+    events = [o for o in store.list_by_workflow_execution(WORKFLOW_ID) if o.get("eventType") == first["eventType"]]
+    assert len(events) == 2 and events[0] == first
+    assert events[1]["payload"]["resumeId"] == record["id"]
+    duplicate = runtime._workflow_lifecycle_event(second, event_type=first["eventType"], sequence=101,
+                                                emitted_at=TIMESTAMP, status=status, failure=changes.get("failure"))
+    assert store.append_event(duplicate)["id"] == events[1]["id"]
+
+
+@pytest.mark.parametrize("approval_status,blocked", [("APPROVED", False), ("PENDING", True), ("EXPIRED", True), ("REJECTED", True)])
+def test_resume_distinguishes_request_deadline_from_granted_approval(approval_status, blocked):
+    store, plan, _, service = scenario()
+    run(store, plan, FakeExecutor(), 1)
+    task = latest(store)["analyze"]
+    store.create({"id": "approval-aaaabbbbcccc", "kind": "Approval", "status": approval_status,
+                  "taskExecutionId": task["id"], "expiresAt": "2026-08-04T19:59:00Z",
+                  "provenance": {"workflowExecutionId": WORKFLOW_ID}}, deterministic_key="deadline-approval")
+    fail_root(store)
+    if blocked:
+        with pytest.raises(ResumeError, match="approval"):
+            service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)
+    else:
+        assert service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)["reusedTaskExecutionIds"] == [task["id"]]

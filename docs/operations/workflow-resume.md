@@ -44,6 +44,9 @@ recorded Task Resource content, upstream dependency identities and artifact
 digests. Reused context identities are retained in resume evidence. Missing or
 inconsistent referenced evidence fails closed. Rejected/expired approvals and
 non-recoverable Task failures cannot be bypassed with `--from`.
+An approval request deadline expires a PENDING request, not an already APPROVED
+decision. Explicit REJECTED/EXPIRED records remain blocking; artifact/action
+bindings and the existing publication approval checks are unchanged.
 
 The runtime reconstructs the original registered execution checkout, verifies
 its base revision/branch and requires its current diff to equal the successful
@@ -52,6 +55,15 @@ or discard dirty worktrees. Unexplained modifications, incomplete failed writes,
 missing artifacts/Resources or an unavailable historical Event block resume.
 The original patch, environment and Resources must be recoverable; a fresh clone
 with missing successful workspace changes is not silently accepted.
+Patch identity uses the Git Tool's shared normalization: existing-file changes
+precede added-file patches, whether additions are untracked, staged or committed.
+Committing an unchanged generated patch does not make it a different resume input.
+
+When resuming a replay, the runtime reconstructs its effective pinned Resource
+graph, including its recorded overrides, rewritten references and override
+dependencies. Missing exact override versions still fail closed. Creating a new
+replay from a resumed workflow starts fresh resume history owned by the new
+execution; source resume records remain attached only to the original workflow.
 
 A RUNNING attempt whose dispatch is still PENDING can be continued. A claimed
 dispatch without terminal evidence is ambiguous and is not repeated. An existing
@@ -93,6 +105,9 @@ Replacement attempts retain their previous Task as parent and are linked through
 the immutable request's `newTaskExecutionIds`.
 Already queued or approval-waiting attempts keep their identities and are listed
 in `retainedTaskExecutionIds`; they are not mislabeled as reused successes.
+Terminal workflow event IDs include the active WorkflowResume identity. A later
+failure/completion retains its own event without replacing the original event;
+duplicate finalization within the same resume still uses one deterministic ID.
 
 See [AEP-058](../tasks/AEP-058-implement-workflow-execution-resume.md),
 [workflow runtime](../architecture/workflow-runtime.md) and

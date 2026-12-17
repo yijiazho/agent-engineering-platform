@@ -102,3 +102,25 @@ Validation on Windows with the repository CPython 3.12 environment:
   on Windows; macOS/Linux execution remains covered by the cross-platform CI.
 * Changed-document links, schema/fixture validation, task counts and
   `git diff --check` are checked with this change. No live workflow was resumed.
+
+## PR Review Follow-Up
+
+Resume and Git commit verification share canonical patch normalization, preserving
+mixed modification/addition patch identity across staging and commit. Terminal
+workflow events include the active resume ID while retaining idempotency within
+one resume. Resuming a replay reconstructs its original overrides and dependency
+rewrites; creating a new replay excludes the source's execution-local resume
+history. Approval request deadlines apply to PENDING requests only, preserving
+already granted approvals and explicit rejection/expiration semantics.
+
+Credential-free regressions reproduce these cases using temporary Git repos,
+persisted workflow events, effective replay Resource graphs and approval states.
+These fixes do not change scope/Policy authority, budget accounting, Task status
+or production Resources. Existing curated knowledge paths cover the source and
+documentation changes; derived snapshots are unchanged.
+
+Review validation on Windows with CPython 3.12: the resume, replay, Git Tool,
+dogfood runtime, scheduler, persistence, inspection, approval and publication
+test suites pass (256 tests). All seven relative links in the changed documents,
+the unchanged 97-task status totals and `git diff --check` also pass. No live
+workflow was resumed during this review follow-up.
