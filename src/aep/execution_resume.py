@@ -28,6 +28,48 @@ def _digest(value):
                                         allow_nan=False, default=lambda v: dict(v) if isinstance(v, Mapping) else list(v)).encode()).hexdigest()
 
 
+def resolve_resume_context(view, workflow, task):
+    """Resolve local context or an exact, recorded reuse from the replay source."""
+    context_id = task.get("contextPackageId")
+    if not context_id:
+        return None
+    context = view.get(context_id)
+    if context is None or context.get("kind") != "ContextPackage":
+        raise ResumeError("historical ContextPackage is missing")
+    _validate_context_package(dict(context))
+    owner, owner_task = workflow, task
+    if context.get("provenance", {}).get("workflowExecutionId") != workflow["id"]:
+        replay = workflow.get("replayProvenance", {})
+        source_id = workflow.get("sourceExecutionId")
+        bindings = [binding for binding in replay.get("contextIdentities", ())
+                    if binding.get("sourceContextPackageId") == context_id]
+        if (not source_id or replay.get("sourceExecutionId") != source_id
+                or replay.get("contextPackages") != "reuse" or len(bindings) != 1
+                or bindings[0].get("mode") != "reuse"
+                or bindings[0].get("identity") != context_identity(context)):
+            raise ResumeError("ContextPackage is not an authorized recorded replay input")
+        owner = view.get(source_id)
+        owner_task = view.get(context.get("taskExecutionId"))
+        if (owner is None or owner.get("kind") != "WorkflowExecution"
+                or owner_task is None or owner_task.get("kind") != "TaskExecution"
+                or owner_task.get("id") not in owner.get("taskExecutionIds", ())
+                or owner_task.get("workflowExecutionId") != source_id
+                or owner_task.get("traceId") != owner.get("traceId")
+                or owner_task.get("contextPackageId") != context_id
+                or owner_task.get("taskRef") != task["taskRef"]
+                or owner.get("repositoryRevision") != workflow["repositoryRevision"]
+                or owner.get("eventId") != workflow.get("eventId")
+                or owner.get("knowledgeGraphVersion") != workflow.get("knowledgeGraphVersion")):
+            raise ResumeError("ContextPackage source lineage is missing or inconsistent")
+    if (context.get("taskExecutionId") != owner_task["id"] or context.get("taskRef") != task["taskRef"]
+            or context.get("repositoryRevision") != workflow["repositoryRevision"]
+            or context.get("traceId") != owner["traceId"]
+            or context.get("provenance", {}).get("workflowExecutionId") != owner["id"]
+            or context.get("provenance", {}).get("knowledgeGraphVersion") != workflow.get("knowledgeGraphVersion")):
+        raise ResumeError("ContextPackage identity or revision is inconsistent")
+    return context
+
+
 class ExecutionResumeService:
     def __init__(self, store, *, resources, artifact_store, verify_workspace: Callable):
         self.store, self.resources, self.artifacts = store, resources, artifact_store
@@ -221,9 +263,7 @@ class ExecutionResumeService:
         if (task.get("workflowExecutionId") != workflow["id"] or task.get("traceId") != workflow["traceId"]
                 or task.get("provenance", {}).get("repositoryRevision") != workflow["repositoryRevision"]):
             raise ResumeError("Task ownership/revision is inconsistent")
-        context = view.get(task["contextPackageId"]) if task.get("contextPackageId") else None
-        if task.get("contextPackageId") and context is None:
-            raise ResumeError("historical ContextPackage is missing")
+        context = resolve_resume_context(view, workflow, task)
         for field, kind in (("generatedArtifactIds", "GeneratedArtifact"), ("agentInvocationIds", "AgentInvocation"),
                             ("toolInvocationIds", "ToolInvocation"), ("evaluationResultIds", "EvaluationResult"),
                             ("policyDecisionIds", "PolicyDecision")):
@@ -235,13 +275,6 @@ class ExecutionResumeService:
         if resource.data["spec"].get("agentRef") and context is None and task["status"] == "SUCCEEDED":
             raise ResumeError("successful cognitive Task has no ContextPackage")
         if context:
-            _validate_context_package(dict(context))
-            if (context.get("taskExecutionId") != task["id"] or context.get("taskRef") != task["taskRef"]
-                    or context.get("repositoryRevision") != workflow["repositoryRevision"]
-                    or context.get("traceId") != workflow["traceId"]
-                    or context.get("provenance", {}).get("workflowExecutionId") != workflow["id"]
-                    or context.get("provenance", {}).get("knowledgeGraphVersion") != workflow.get("knowledgeGraphVersion")):
-                raise ResumeError("ContextPackage identity or revision is inconsistent")
             provenance_items = [context.get("provenance", {})]
             for element in context["elements"]:
                 if element["type"] == "task" and element["content"] != resource.data:

@@ -64,6 +64,12 @@ graph, including its recorded overrides, rewritten references and override
 dependencies. Missing exact override versions still fail closed. Creating a new
 replay from a resumed workflow starts fresh resume history owned by the new
 execution; source resume records remain attached only to the original workflow.
+Default-mode replays may reference unchanged source-owned ContextPackages.
+Resume resolves these exact packages through recorded replay lineage for both
+historical Event recovery and Task verification. The recorded package ID and
+content identity, source workflow/Task attachment, trace, Task reference,
+repository revision, Event and knowledge graph must match. Missing packages or
+altered/foreign evidence block resume; package ownership is never rewritten.
 
 A RUNNING attempt whose dispatch is still PENDING can be continued. A claimed
 dispatch without terminal evidence is ambiguous and is not repeated. An existing

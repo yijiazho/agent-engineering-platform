@@ -316,6 +316,96 @@ def test_approval_rejection_blocks_resume():
         service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)
 
 
+def replay_with_reused_context():
+    from aep.context_builder import ContextBuilder, _json_copy
+    from aep.execution_replay import ExecutionReplayService
+    from test_context_builder import knowledge_provider, event
+    store, plan, _, service = scenario()
+    store.update_status(WORKFLOW_ID, "RUNNING", changes={"repositoryRevision": "a" * 40})
+    run(store, plan, FakeExecutor(), 1)
+    task = latest(store)["analyze"]
+    root = store.update_status(WORKFLOW_ID, "RUNNING", changes={"eventRef": {
+        "kind": "Event", "name": "github-issue-created", "version": "1.0.0"}})
+    service.resources = ResourceCollection(service.resources.workspace,
+        (*service.resources.resources, resource("Event", "github-issue-created", {})))
+    normalized = event()
+    normalized["id"] = root["eventId"]
+    package = ContextBuilder(repository_knowledge=knowledge_provider(revision=root["repositoryRevision"],
+        snapshot_version=root["knowledgeGraphVersion"]), artifact_store=service.artifacts).build(
+            task=plan.nodes[0].task, task_execution=task, workflow_execution=root, event=normalized,
+            token_budget=10000, created_at=TIMESTAMP)
+    store._objects[task["id"]]["contextPackageId"] = package["id"]
+    store.create(_json_copy(package), deterministic_key="source-context")
+    fail_root(store)
+    replay = ExecutionReplayService(store).replay(WORKFLOW_ID, timestamp=TIMESTAMP)
+    replay = store.update_status(replay["id"], "RUNNING", expected_status="PENDING", updated_at=TIMESTAMP)
+    WorkflowScheduler(store, FakeExecutor(), clock=lambda: TIMESTAMP).reconcile(plan, replay)
+    replay_task = next(o for o in store.list_by_workflow_execution(replay["id"]) if o["kind"] == "TaskExecution")
+    store._objects[replay_task["id"]]["contextPackageId"] = package["id"]
+    store.update_status(replay["id"], "FAILED", expected_status="RUNNING", updated_at=TIMESTAMP,
+        changes={"failure": {"class": "RECOVERABLE", "message": "interrupted"}})
+    return store, plan, service, replay, replay_task, package
+
+
+@pytest.mark.parametrize("corruption", [None, "identity", "content", "missing", "unrecorded", "mode", "owner", "source-task", "source-trace", "source-event"])
+def test_resume_replay_validates_source_owned_context(corruption):
+    from aep.context_identity import context_identity
+    store, _, service, replay, task, package = replay_with_reused_context()
+    provenance = store._objects[replay["id"]]["replayProvenance"]
+    if corruption == "identity":
+        provenance["contextIdentities"][0]["identity"] = "sha256:" + "0" * 64
+    elif corruption == "content":
+        element = next(e for e in store._objects[package["id"]]["elements"] if e["type"] == "event")
+        element["content"]["issue"]["title"] = "Changed historical event"
+    elif corruption == "missing":
+        del store._objects[package["id"]]
+    elif corruption == "unrecorded":
+        provenance["contextIdentities"] = []
+    elif corruption == "mode":
+        provenance["contextPackages"] = "rebuild"
+    elif corruption == "owner":
+        store._objects[package["id"]]["provenance"]["workflowExecutionId"] = replay["id"]
+    elif corruption == "source-task":
+        store._objects[package["taskExecutionId"]]["contextPackageId"] = "contextpackage-000000000000"
+    elif corruption == "source-trace":
+        store._objects[WORKFLOW_ID]["traceId"] = replay["traceId"]
+    elif corruption == "source-event":
+        store._objects[WORKFLOW_ID]["eventId"] = "event-00000000-0000-0000-0000-000000000000"
+    before = store.get(replay["id"])
+    if corruption:
+        with pytest.raises(ResumeError, match="ContextPackage"):
+            service.resume(replay["id"], timestamp=TIMESTAMP)
+        assert store.get(replay["id"]) == before
+    else:
+        record = service.resume(replay["id"], timestamp=TIMESTAMP)
+        assert record["reusedTaskExecutionIds"] == [task["id"]]
+        assert record["contextIdentities"][task["id"]] == context_identity(package)
+        assert store.get(package["id"])["provenance"]["workflowExecutionId"] == WORKFLOW_ID
+
+
+def test_runner_resume_recovers_event_from_source_owned_replay_context(tmp_path, monkeypatch):
+    from threading import RLock
+    from types import SimpleNamespace
+    import aep.dogfood_runtime as runtime
+    store, _, service, replay, task, package = replay_with_reused_context()
+    runner = runtime.DogfoodWorkflowRunner.__new__(runtime.DogfoodWorkflowRunner)
+    runner._resource_lock, runner._store = RLock(), store
+    runner._resources, runner._artifacts, runner._model = service.resources, service.artifacts, object()
+    runner._environment = {"AEP_REPOSITORY_OWNER": "aep", "AEP_REPOSITORY_NAME": "example", "AEP_REPOSITORY_DEFAULT_BRANCH": "main"}
+    checkout = SimpleNamespace(workspace_path=tmp_path, branch="aep/execution/test")
+    runner._checkout_manager = lambda: SimpleNamespace(provision_orchestration=lambda request: (checkout, None))
+    runner._evaluation_checkout = lambda _: tmp_path
+    monkeypatch.setattr(runtime, "ResourceLoader", lambda *args, **kwargs: SimpleNamespace(load=lambda: service.resources))
+    monkeypatch.setattr(runtime, "_verify_resume_worktree", lambda *args: None)
+    requests = []
+    runner.run = lambda request: requests.append(request) or replay["id"]
+    assert runner.resume(replay["id"]) == replay["id"]
+    assert requests[0]["event"]["id"] == replay["eventId"]
+    assert requests[0]["isReplay"] and not requests[0]["publicationEnabled"]
+    record = store.get(store.get(replay["id"])["activeResumeId"])
+    assert record["reusedTaskExecutionIds"] == [task["id"]]
+
+
 def test_resume_checkpoint_rollback_restores_prior_root_and_attempts(monkeypatch):
     from aep.runtime_store import InMemoryRuntimeObjectStore
     store, plan, _, service = scenario()

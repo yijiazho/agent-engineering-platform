@@ -24,7 +24,7 @@ from aep.context_builder import ContextBuilder
 from aep.context_identity import context_identity
 from aep.create_pull_request import CreatePullRequestTaskHandler
 from aep.execution_replay import ExecutionReplayService, ReplayError
-from aep.execution_resume import ExecutionResumeService, ResumeError
+from aep.execution_resume import ExecutionResumeService, ResumeError, resolve_resume_context
 from aep.docker_validation_tool import (
     ContentAddressedDockerLogStore,
     DockerCliExecutor,
@@ -527,7 +527,10 @@ class DogfoodWorkflowRunner:
                 raise ResumeError("WorkflowExecution was not found")
             old_resources, old_model = self._resources, self._model
             try:
-                event, _ = _historical_replay_inputs(source, self._store.list_by_workflow_execution(execution_id))
+                related = self._store.list_by_workflow_execution(execution_id)
+                contexts = tuple(resolve_resume_context(self._store, source, task)
+                                 for task in related if task.get("kind") == "TaskExecution" and task.get("contextPackageId"))
+                event, _ = _historical_replay_inputs(source, (*related, *contexts))
                 expected = f"{self._required('AEP_REPOSITORY_OWNER')}/{self._required('AEP_REPOSITORY_NAME')}"
                 if event.get("repository", {}).get("full_name", "").casefold() != expected.casefold():
                     raise ResumeError("historical Event repository does not match this runner")

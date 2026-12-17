@@ -124,3 +124,17 @@ dogfood runtime, scheduler, persistence, inspection, approval and publication
 test suites pass (256 tests). All seven relative links in the changed documents,
 the unchanged 97-task status totals and `git diff --check` also pass. No live
 workflow was resumed during this review follow-up.
+
+The subsequent replay-context review fix resolves source-owned ContextPackages
+through explicit replay reuse bindings in both historical Event reconstruction
+and fenced Task verification. It checks the recorded content identity and source
+workflow/Task ownership without copying or rewriting historical packages.
+Regressions exercise a real replay record and ContextBuilder package, successful
+resume, Event reconstruction, and rejection of missing, altered or foreign
+context/lineage evidence. Existing curated knowledge paths cover these changes;
+no Resource configuration or derived snapshots change.
+
+Replay-context follow-up validation on Windows/CPython 3.12: 169 tests pass in
+the resume, replay, dogfood runtime, runtime store, inspection and AgentInvocation
+suites. Changed-document links, the unchanged task totals and
+`git diff --check` pass. No live workflow was resumed.
