@@ -1,6 +1,6 @@
 # AEP-072: Bind Documentation Scope Constraints to Patch Evidence
 
-**Status:** Not Started
+**Status:** In Progress
 
 ## Context
 
@@ -113,3 +113,62 @@ final patch, not permission to edit every file in its allowed set. Use the
 existing path normalization and immutable issue, plan, and diff evidence where
 possible. Do not treat a model's invented `git diff --check` criterion as proof
 that the user requested one.
+
+## Implementation Decisions And Status
+
+The implementation uses a versioned extension of the legacy documentation
+workflow (`ownershipVersion: documentation-scope/v1`), with source-bound,
+non-authorizing evaluator evidence. It reuses AEP-085/AEP-086's immutable
+source/evidence principles without connecting their isolated artifact route to
+legacy downstream consumers or promoting AEP-094 prematurely.
+
+Explicit exact-file restriction forms resolve to a bounded finite path set.
+Model-proposed paths and summaries are not authority: original Event source
+lines are checked during analysis and again during Context Builder materialization,
+then bound to request digest, revision and immutable selection identity. General
+documentation taxonomies and behavior restrictions remain unsupported.
+The scope verifier checks actual Git paths (both rename endpoints) as a subset
+of the restriction; content requirements separately establish required changes.
+Existing server-derived edit spans, capability and publication gates remain.
+
+Unsupported criteria have their own disposition without invented paths/regions,
+survive planning, and block acceptance/publication. An entirely unsupported plan
+has no authorized files. New provider/Task/Agent/Evaluation schemas and Prompt
+versions agree; historical contracts remain version-specific.
+
+See [operations and compatibility](../operations/documentation-scope.md), the
+[schema](../../schemas/runtime/documentation-scope/v1/issue-analysis.schema.json),
+[fixture](../../fixtures/documentation-scope/supported-analysis.json), and
+[regressions](../../tests/test_documentation_scope.py).
+
+The controlled live follow-up reaching BuildImplementationPlan remains open.
+No live deployment, new GitHub issue, historical replay or evidence rewrite is
+performed by this local implementation. AEP-072 remains In Progress until that
+acceptance evidence is recorded; AEP-043 retains its separate live publication
+gate. Existing curated KnowledgeBase source paths cover README, architecture,
+task documents, schemas, source and tests; these maintained sources describe the
+new contract and link its fixtures/runbook. No KnowledgeBase configuration
+change or hand-edited derived snapshot is needed.
+
+## Local Validation
+
+Validation used the repository CPython 3.12 environment on Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q --tb=short
+.\.venv\Scripts\python.exe -m pytest tests/test_documentation_scope.py -q --tb=short
+git diff --check
+```
+
+* Full local run: 2,229 passed, 4 skipped.
+* Latest scope regression run after the final integration refinements: 43 passed.
+  These cover schema-valid semantic failures, source binding, equivalent valid
+  path-member choices, unsupported criteria, real scheduled analysis/planning,
+  persisted scope consumption by GeneratePatch, actual-diff rejection and rollback.
+* Supporting analysis/planning/context/patch/generation/inspection/provider/bundle
+  run: 287 passed, 1 skipped. That skip is the existing POSIX executable-mode
+  test on Windows; no AEP-072 regression is skipped.
+* Changed-document relative links, JSON/UTF-8 consistency, matching provider/
+  Task/Evaluation schemas, 97-task status totals and `git diff --check` pass.
+
+These local results do not close the controlled live follow-up criterion.

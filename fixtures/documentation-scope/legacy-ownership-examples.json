@@ -1,0 +1,200 @@
+{
+  "documentOnly": {
+    "acceptanceCriteria": [
+      {
+        "id": "count",
+        "text": "README reports 68 of the 84 tasks complete."
+      }
+    ],
+    "acceptanceCriterionInsertions": [
+      {
+        "criterionId": "count",
+        "requiredInsertions": [
+          {
+            "path": "README.md",
+            "value": "68 of the 84"
+          }
+        ]
+      }
+    ],
+    "planningPredicates": [
+      {
+        "criterionId": "count",
+        "scopeType": "EXACT",
+        "path": "README.md",
+        "maxPaths": 1,
+        "maxBytes": 4096,
+        "region": {
+          "kind": "MARKDOWN_SECTION",
+          "name": "Current Status"
+        },
+        "predicate": {
+          "kind": "TEXT_PRESENT",
+          "value": "63 of the 84"
+        },
+        "postcondition": {
+          "kind": "TEXT_PRESENT",
+          "value": "68 of the 84"
+        },
+        "selectionReason": "Correct the count in the requested section."
+      }
+    ],
+    "evaluatorRequirements": []
+  },
+  "documentAndExplicitDiffCheck": {
+    "acceptanceCriteria": [
+      {
+        "id": "count",
+        "text": "README reports 68 of the 84 tasks complete."
+      },
+      {
+        "id": "diff",
+        "text": "git diff --check passes."
+      }
+    ],
+    "acceptanceCriterionInsertions": [
+      {
+        "criterionId": "count",
+        "requiredInsertions": [
+          {
+            "path": "README.md",
+            "value": "68 of the 84"
+          }
+        ]
+      },
+      {
+        "criterionId": "diff",
+        "requiredInsertions": []
+      }
+    ],
+    "planningPredicates": [
+      {
+        "criterionId": "count",
+        "scopeType": "EXACT",
+        "path": "README.md",
+        "maxPaths": 1,
+        "maxBytes": 4096,
+        "region": {
+          "kind": "MARKDOWN_SECTION",
+          "name": "Current Status"
+        },
+        "predicate": {
+          "kind": "TEXT_PRESENT",
+          "value": "63 of the 84"
+        },
+        "postcondition": {
+          "kind": "TEXT_PRESENT",
+          "value": "68 of the 84"
+        },
+        "selectionReason": "Correct the count in the requested section."
+      }
+    ],
+    "evaluatorRequirements": [
+      {
+        "criterionId": "diff",
+        "owner": "PATCH_EVALUATION",
+        "requirementId": "DIFF_CHECK_PASSES",
+        "path": "README.md",
+        "selectionReason": "The request explicitly requires the whitespace check."
+      }
+    ]
+  },
+  "documentAndUnsupportedOutcomes": {
+    "acceptanceCriteria": [
+      {
+        "id": "count",
+        "text": "README reports 68 of the 84 tasks complete."
+      },
+      {
+        "id": "one-line-only",
+        "text": "The diff contains only the requested one-line correction in README.md."
+      },
+      {
+        "id": "validation",
+        "text": "No new tests or dependencies; existing offline validation passes."
+      }
+    ],
+    "acceptanceCriterionInsertions": [
+      {
+        "criterionId": "count",
+        "requiredInsertions": [
+          {
+            "path": "README.md",
+            "value": "68 of the 84"
+          }
+        ]
+      },
+      {
+        "criterionId": "one-line-only",
+        "requiredInsertions": []
+      },
+      {
+        "criterionId": "validation",
+        "requiredInsertions": []
+      }
+    ],
+    "planningPredicates": [
+      {
+        "criterionId": "count",
+        "scopeType": "EXACT",
+        "path": "README.md",
+        "maxPaths": 1,
+        "maxBytes": 4096,
+        "region": {
+          "kind": "MARKDOWN_SECTION",
+          "name": "Current Status"
+        },
+        "predicate": {
+          "kind": "TEXT_PRESENT",
+          "value": "63 of the 84"
+        },
+        "postcondition": {
+          "kind": "TEXT_PRESENT",
+          "value": "68 of the 84"
+        },
+        "selectionReason": "Correct the count in the requested section."
+      },
+      {
+        "criterionId": "one-line-only",
+        "scopeType": "EXACT",
+        "path": "README.md",
+        "maxPaths": 1,
+        "maxBytes": 4096,
+        "region": {
+          "kind": "MARKDOWN_SECTION",
+          "name": "Current Status"
+        },
+        "predicate": {
+          "kind": "UNSUPPORTED_SEMANTIC",
+          "value": "The diff contains only the requested one-line correction in README.md."
+        },
+        "postcondition": {
+          "kind": "UNSUPPORTED_SEMANTIC",
+          "value": "The diff contains only the requested one-line correction in README.md."
+        },
+        "selectionReason": "No typed document or evaluator contract can prove this condition; preserve it as unsupported, never satisfied."
+      },
+      {
+        "criterionId": "validation",
+        "scopeType": "EXACT",
+        "path": "README.md",
+        "maxPaths": 1,
+        "maxBytes": 4096,
+        "region": {
+          "kind": "MARKDOWN_SECTION",
+          "name": "Current Status"
+        },
+        "predicate": {
+          "kind": "UNSUPPORTED_SEMANTIC",
+          "value": "No new tests or dependencies; existing offline validation passes."
+        },
+        "postcondition": {
+          "kind": "UNSUPPORTED_SEMANTIC",
+          "value": "No new tests or dependencies; existing offline validation passes."
+        },
+        "selectionReason": "No typed document or evaluator contract can prove this condition; preserve it as unsupported, never satisfied."
+      }
+    ],
+    "evaluatorRequirements": []
+  }
+}

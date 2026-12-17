@@ -516,6 +516,11 @@ class ExecutionInspector:
                 key = str(key)
                 if key == "cost" and value.get("costSource") == "UNAVAILABLE":
                     safe[key] = None
+                elif key == "scopeBinding" and isinstance(item, Mapping):
+                    binding = deepcopy(dict(item))
+                    if isinstance(binding.get("source"), Mapping):
+                        binding["source"] = {**binding["source"], "quote": "[REDACTED]"}
+                    safe[key] = self._safe(binding, unsafe=False)
                 elif key == "comparisons" and isinstance(item, Mapping):
                     # These keys are operator-authored arm labels, not evidence fields.
                     safe[key] = {str(label): self._safe(comparison, unsafe=False) for label, comparison in item.items()}
