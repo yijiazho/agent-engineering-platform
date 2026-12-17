@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 from aep.approval import ApprovalAuthorizationError, ApprovalError, ApprovalGate
 from aep.execution_replay import ExecutionReplayService, ReplayError
+from aep.execution_resume import ResumeError
 from aep.execution_budgets import budget_evidence
 from aep.context_identity import context_identity
 from aep.runtime_store import DurableJsonRuntimeObjectStore, RuntimeStoreError
@@ -27,6 +28,7 @@ KIND_COMMANDS = {
     "contexts": "ContextPackage", "invocations": None,
     "artifacts": "GeneratedArtifact", "evaluations": "EvaluationResult",
     "policy-decisions": "PolicyDecision", "approvals": "Approval",
+    "resumes": "WorkflowResume",
 }
 INVOCATION_KINDS = {"AgentInvocation", "ModelInvocation", "ToolInvocation"}
 SENSITIVE_FIELDS = frozenset({"content", "output", "input", "payload", "body", "prompt", "credentials", "token", "secret"})
@@ -269,6 +271,14 @@ class ExecutionInspector:
             )
         selections = [{"taskExecutionId": item["id"], **self._model_selection(item)}
                       for item in _ordered(self._get(task_id) for task_id in task_ids)]
+        resumes = [{k: deepcopy(item[k]) for k in ("id", "createdAt", "fromTask", "reusedTaskExecutionIds",
+                   "supersededTaskExecutionIds", "newTaskExecutionIds", "retainedTaskExecutionIds", "contextIdentities") if k in item}
+                   for item in _ordered(related) if item.get("kind") == "WorkflowResume"]
+        for resume in resumes:
+            resume["continuedTaskExecutionIds"] = sorted(set(resume.get("newTaskExecutionIds", ())) |
+                set(resume.get("retainedTaskExecutionIds", ())) | {
+                task["id"] for task in related if task.get("kind") == "TaskExecution"
+                and task.get("provenance", {}).get("parentId") == resume["id"]})
         return self._safe({
             "workflowExecution": workflow_output,
             "elapsed": _elapsed(workflow),
@@ -276,6 +286,7 @@ class ExecutionInspector:
             "tasks": tasks,
             "relatedObjects": [_summary(item) for item in _ordered(related)],
             "modelSelections": selections,
+            "resumeHistory": resumes,
             "modelSelectionState": "RECORDED" if any(s["state"] == "RECORDED" for s in selections) else "NOT_RECORDED",
         }, unsafe=unsafe)
 
@@ -749,6 +760,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     replay.add_argument("--context", choices=("reuse", "rebuild"), default="reuse")
     replay.add_argument("--publication", action="store_true")
     replay.add_argument("--plan-only", action="store_true", help="record a pending replay without dispatching Tasks")
+    resume = sub.add_parser("resume", help="continue a workflow from verified durable checkpoints")
+    resume.add_argument("id")
+    resume.add_argument("--from", dest="from_task", metavar="TASK", help="supersede this Task and its descendants")
     evaluate = sub.add_parser("eval", help="run or inspect a versioned evaluation suite")
     evaluate.add_argument("suite", type=Path, help="suite definition, or persisted EvaluationSuiteRun id")
     experiment = sub.add_parser("experiment", help="run or inspect a versioned configuration experiment")
@@ -803,6 +817,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             except EmbeddingError as error:
                 raise InspectionError(error.code, "semantic evidence is unavailable") from None
             print(json.dumps(result, indent=2, sort_keys=True))
+            return 0
+        if args.command == "resume":
+            from aep.dogfood_runtime import DogfoodWorkflowRunner
+            runner = DogfoodWorkflowRunner(os.environ, state_file=args.state_file)
+            execution_id = runner.resume(args.id, from_task=args.from_task)
+            result = ExecutionInspector(RuntimeEvidenceReader(args.state_file).objects()).execution(execution_id, unsafe=args.unsafe_debug)
+            if args.output == "json": print(json.dumps(result, indent=2, sort_keys=True, default=str))
+            else: print(_human(result))
             return 0
         if args.command == "replay":
             if args.plan_only:
@@ -906,6 +928,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except InspectionError as error:
         print(json.dumps({"error": {"code": error.code, "message": str(error)}}, sort_keys=True), file=sys.stderr)
         return 2
+    except ResumeError as error:
+        print(json.dumps({"error": {"code": "RESUME_FAILED", "message": str(error)}}, sort_keys=True), file=sys.stderr)
+        return 2
     except ReplayError as error:
         print(json.dumps({"error": {"code": "REPLAY_FAILED", "message": str(error)}}, sort_keys=True), file=sys.stderr)
         return 2
@@ -922,7 +947,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(json.dumps({"error": {"code": error.code, "message": str(error)}}, sort_keys=True), file=sys.stderr)
         return 2
     except RuntimeError as error:
-        print(json.dumps({"error": {"code": "REPLAY_RUNTIME_ERROR", "message": str(error)}}, sort_keys=True), file=sys.stderr)
+        code = "RESUME_RUNTIME_ERROR" if args.command == "resume" else "REPLAY_RUNTIME_ERROR"
+        print(json.dumps({"error": {"code": code, "message": str(error)}}, sort_keys=True), file=sys.stderr)
         return 2
     except RuntimeStoreError as error:
         print(json.dumps({"error": {"code": "RUNTIME_STORE_ERROR", "message": "runtime store operation failed", "diagnostic": dict(error.diagnostic)}}, sort_keys=True), file=sys.stderr)
@@ -964,6 +990,10 @@ def _human(value: Any) -> str:
         )
         lines = [f"Workflow execution: {workflow['id']}", f"Status: {workflow.get('status', 'UNKNOWN')}", f"Workflow: {workflow_ref.get('name', '')}:{workflow_ref.get('version', '')}", f"Repository revision: {workflow.get('repositoryRevision', '')}", f"Elapsed: {elapsed_text}"]
         lines.extend(_human_budget(value.get("budget")))
+        for resume in value.get("resumeHistory", ()):
+            lines.append(f"Resume: {resume['id']} from {resume.get('fromTask') or 'incomplete frontier'}; "
+                         f"reused {len(resume.get('reusedTaskExecutionIds', ()))}, "
+                         f"superseded {len(resume.get('supersededTaskExecutionIds', ()))}")
         lines.append(f"Model selection evidence: {value.get('modelSelectionState', 'NOT_RECORDED')}")
         lines.append("Tasks:")
         for item in value.get("tasks", ()):

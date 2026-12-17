@@ -1,0 +1,130 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "contextIdentities": {},
+  "createdAt": "2026-08-04T20:00:00Z",
+  "fromTask": null,
+  "id": "workflowresume-344790420b865a908cb6a12d",
+  "kind": "WorkflowResume",
+  "newTaskExecutionIds": [
+    "taskexecution-80297d11-d899-524e-b45a-88804933c396"
+  ],
+  "priorWorkflow": {
+    "apiVersion": "aep.dev/v1alpha1",
+    "completedAt": "2026-08-04T20:00:00Z",
+    "createdAt": "2026-08-04T20:00:00Z",
+    "eventId": "event-scheduler-test",
+    "eventRef": {
+      "kind": "Event",
+      "name": "test-event",
+      "version": "1.0.0"
+    },
+    "failure": {
+      "class": "RECOVERABLE",
+      "message": "worker interrupted"
+    },
+    "id": "workflowexecution-010000000001",
+    "kind": "WorkflowExecution",
+    "knowledgeGraphVersion": "kg-scheduler-test-v1",
+    "provenance": {
+      "actor": "workflow-controller",
+      "resourceRefs": [
+        {
+          "kind": "Workflow",
+          "name": "scheduler-test",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    "repositoryRevision": "abcdef0",
+    "resolvedTaskPlan": [
+      {
+        "dependencies": [],
+        "taskRef": {
+          "kind": "Task",
+          "name": "analyze",
+          "version": "1.0.0"
+        }
+      },
+      {
+        "dependencies": [
+          {
+            "kind": "Task",
+            "name": "analyze",
+            "version": "1.0.0"
+          }
+        ],
+        "taskRef": {
+          "kind": "Task",
+          "name": "plan",
+          "version": "1.0.0"
+        }
+      },
+      {
+        "dependencies": [
+          {
+            "kind": "Task",
+            "name": "plan",
+            "version": "1.0.0"
+          }
+        ],
+        "taskRef": {
+          "kind": "Task",
+          "name": "patch",
+          "version": "1.0.0"
+        }
+      },
+      {
+        "dependencies": [
+          {
+            "kind": "Task",
+            "name": "patch",
+            "version": "1.0.0"
+          }
+        ],
+        "taskRef": {
+          "kind": "Task",
+          "name": "publish",
+          "version": "1.0.0"
+        }
+      }
+    ],
+    "status": "FAILED",
+    "taskExecutionIds": [
+      "taskexecution-c6e4c8fb-37e1-5936-8be0-5c4186ccc2b7",
+      "taskexecution-9185ab09-a111-5dc3-b743-7be6e3670c31"
+    ],
+    "traceId": "trace-aep-010",
+    "updatedAt": "2026-08-04T20:00:00Z",
+    "workflowRef": {
+      "kind": "Workflow",
+      "name": "scheduler-test",
+      "version": "1.0.0"
+    }
+  },
+  "provenance": {
+    "actor": "execution-resume",
+    "repositoryRevision": "abcdef0",
+    "resourceRefs": [
+      {
+        "kind": "Workflow",
+        "name": "scheduler-test",
+        "version": "1.0.0"
+      }
+    ],
+    "workflowExecutionId": "workflowexecution-010000000001"
+  },
+  "retainedTaskExecutionIds": [],
+  "reusedTaskExecutionIds": [
+    "taskexecution-c6e4c8fb-37e1-5936-8be0-5c4186ccc2b7"
+  ],
+  "status": "SUCCEEDED",
+  "supersededTaskExecutionIds": [
+    "taskexecution-9185ab09-a111-5dc3-b743-7be6e3670c31"
+  ],
+  "traceId": "trace-aep-010",
+  "updatedAt": "2026-08-04T20:00:00Z",
+  "workflowExecutionId": "workflowexecution-010000000001",
+  "workspace": {
+    "repositoryRevision": "abcdef0"
+  }
+}

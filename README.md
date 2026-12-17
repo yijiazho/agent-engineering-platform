@@ -84,6 +84,13 @@ separate user requirements from scope constraints and supplementary checks, add
 versioned verification capabilities, and repair malformed proposals within shared
 budgets. These tasks do not change the current production route.
 
+Workflow resume can continue eligible incomplete work with `aep resume <id>` or
+supersede a bounded downstream frontier with `aep resume <id> --from <task>`.
+Resume preserves successful evidence and the existing execution budget ledger;
+non-retryable analysis failures still require corrected configuration and replay.
+See [workflow resume operations](docs/operations/workflow-resume.md) for runtime
+configuration, reconstruction checks, side-effect restrictions and audit history.
+
 ## Repository Layout
 
 ```text
@@ -867,7 +874,7 @@ for bounded issue-to-PR and evaluation-suite examples.
 ## Current Status
 
 This repository is in active MVP implementation. The declarative and runtime
-contracts are established, and 72 of the 97 implementation tasks are complete.
+contracts are established, and 73 of the 97 implementation tasks are complete.
 
 The accepted [intent-grounded execution design](docs/architecture/intent-grounded-execution.md)
 separates intent, context, edit authority and candidate verification. AEP-085's

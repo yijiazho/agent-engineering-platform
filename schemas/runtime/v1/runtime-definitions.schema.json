@@ -209,6 +209,7 @@
       "type": "string",
       "enum": [
         "WorkflowExecution",
+        "WorkflowResume",
         "TaskExecution",
         "ContextPackage",
         "ResolvedAgent",
@@ -406,6 +407,8 @@
             "budgetOverrides": { "$ref": "#/$defs/jsonObject" },
             "executionBudget": { "$ref": "#/$defs/jsonObject" },
             "budgetConsumption": { "$ref": "#/$defs/jsonObject" },
+            "activeResumeId": { "$ref": "#/$defs/runtimeId" },
+            "resumeIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/runtimeId"}},
             "resolvedTaskPlan": {
               "type": "array",
               "items": {

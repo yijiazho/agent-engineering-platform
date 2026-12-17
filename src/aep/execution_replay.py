@@ -109,6 +109,7 @@ class ExecutionReplayService:
                 "completedAt", "status", "taskExecutionIds", "failure",
                 "resolvedTaskPlan", "sourceExecutionId", "replayProvenance",
                 "executionBudget", "budgetConsumption",
+                "activeResumeId", "resumeIds",
             }
         }
         record.update({

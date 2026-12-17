@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -30,6 +30,28 @@ from aep.tool_runtime import (
     ToolResultStatus,
     invoke_tool,
 )
+
+
+def canonical_repository_patch(command: Callable[..., bytes], base_revision: str,
+                               null_device_path: str, *, committed: bool = False) -> bytes:
+    """Keep existing-file changes before added-file patches across index states.
+
+    The generated patch appends untracked additions after tracked changes.
+    Staging/committing an addition must not change that content identity.
+    ``command`` retains the caller's sandbox, deadline and exit-code handling.
+    """
+    end = ("HEAD",) if committed else ()
+    parts = [command(("diff", "--no-ext-diff", "--no-color", "--binary", "--no-renames",
+                      "--diff-filter=a", base_revision, *end, "--"))]
+    added = command(("diff", "--name-only", "-z", "--no-renames", "--diff-filter=A",
+                     base_revision, *end, "--"))
+    paths = {p for p in added.split(b"\0") if p}
+    if not committed:
+        paths.update(p for p in command(("ls-files", "--others", "--exclude-standard", "-z")).split(b"\0") if p)
+    for path in sorted(paths):
+        parts.append(command(("diff", "--no-index", "--no-ext-diff", "--no-color", "--binary", "--",
+                              null_device_path, path.decode("utf-8", errors="surrogateescape")), allowed=(0, 1)))
+    return b"".join(parts)
 
 
 GIT_INPUT_SCHEMA: Mapping[str, Any] = {
@@ -1011,56 +1033,10 @@ class _GitToolExecution(ToolExecution):
         }
 
     def _committed_patch(self, deadline: float) -> bytes:
-        parts = [
-            self._run(
-                (
-                    "diff",
-                    "--no-ext-diff",
-                    "--no-color",
-                    "--binary",
-                    "--no-renames",
-                    "--diff-filter=a",
-                    self._expected_revision,
-                    "HEAD",
-                    "--",
-                ),
-                deadline,
-            ).stdout
-        ]
-        added = self._run(
-            (
-                "diff",
-                "--name-only",
-                "-z",
-                "--no-renames",
-                "--diff-filter=A",
-                self._expected_revision,
-                "HEAD",
-                "--",
-            ),
-            deadline,
-        ).stdout
-        for raw_path in added.split(b"\0"):
-            if not raw_path:
-                continue
-            path = raw_path.decode("utf-8", errors="surrogateescape")
-            parts.append(
-                self._run(
-                    (
-                        "diff",
-                        "--no-index",
-                        "--no-ext-diff",
-                        "--no-color",
-                        "--binary",
-                        "--",
-                        self._sandbox.null_device_path,
-                        path,
-                    ),
-                    deadline,
-                    accepted_exit_codes=(0, 1),
-                ).stdout
-            )
-        return b"".join(parts)
+        def command(args, *, allowed=(0,)):
+            return self._run(args, deadline, accepted_exit_codes=allowed).stdout
+        return canonical_repository_patch(command, self._expected_revision,
+                                          self._sandbox.null_device_path, committed=True)
 
     def _failure_output(self) -> dict[str, Any]:
         return {

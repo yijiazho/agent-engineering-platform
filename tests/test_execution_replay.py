@@ -37,6 +37,15 @@ def test_exact_replay_is_distinct_and_preserves_lineage_and_inputs():
     assert store.get("wf-source") == source
 
 
+def test_replay_does_not_inherit_execution_local_resume_history():
+    store, source = _store()
+    store._objects[source["id"]].update(activeResumeId="workflowresume-" + "a" * 24,
+                                       resumeIds=["workflowresume-" + "a" * 24])
+    replay = ExecutionReplayService(store).replay(source["id"], timestamp="2026-01-02T00:00:00Z")
+    assert "activeResumeId" not in replay and not replay.get("resumeIds")
+    assert store.get(source["id"])["resumeIds"] == ["workflowresume-" + "a" * 24]
+
+
 def test_override_requires_versioned_known_resource_and_records_provenance():
     store, _ = _store()
     replay = ExecutionReplayService(store).replay(
