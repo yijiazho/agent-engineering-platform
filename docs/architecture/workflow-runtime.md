@@ -744,6 +744,14 @@ limit.
 
 ## Retry, Resume, and Replay
 
+AEP-058 implements the [workflow resume boundary](../operations/workflow-resume.md).
+A dedicated atomic transaction retains an immutable WorkflowResume snapshot of
+the prior root, reopens that same WorkflowExecution and creates fresh attempts
+only for the superseded frontier. Terminal Tasks and external-effect evidence
+remain immutable. The scheduler uses the latest attempts and still requires
+successful dependency identities before executing a new wave. Generic terminal
+object updates cannot perform this lifecycle operation.
+
 * Adapter-level provider attempts are charged to the owning ModelInvocation
   through the provider-reported attempt count. A failed request still consumes
   dispatched invocation units.

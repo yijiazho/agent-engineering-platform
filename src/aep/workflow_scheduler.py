@@ -382,6 +382,14 @@ class WorkflowScheduler:
             node = plan.get_node(_ref_from_record(running["taskRef"]))
             if node is None:  # Plan validation above makes this defensive only.
                 raise InvalidSchedulerInputError("TaskExecution is not present in plan")
+            current_workflow = self._store.get(workflow_id)
+            if current_workflow and current_workflow.get("activeResumeId"):
+                current_attempts = _attempts_by_task(self._store.list_by_workflow_execution(workflow_id))
+                current_dependencies = _succeeded_dependency_ids(node, current_attempts)
+                if current_dependencies is None or tuple(running.get("dependencyTaskExecutionIds", ())) != current_dependencies:
+                    self._fail_running(running, FailureClass.RECOVERABLE,
+                        "Task dependencies were superseded before dispatch", timestamp)
+                    continue
             try:
                 result = self._executor.execute(node.task, running)
                 if not isinstance(result, TaskExecutionResult):
@@ -740,6 +748,9 @@ class WorkflowScheduler:
         }
         if isinstance(knowledge_graph_version, str) and knowledge_graph_version:
             provenance["knowledgeGraphVersion"] = knowledge_graph_version
+        current_workflow = self._store.get(workflow_id)
+        if current_workflow and current_workflow.get("activeResumeId"):
+            provenance["parentId"] = current_workflow["activeResumeId"]
         return self._lifecycle.create(
             execution_id=task_execution_id,
             workflow_execution_id=workflow_id,
@@ -1079,15 +1090,11 @@ def _succeeded_dependency_ids(
     dependency_ids: list[str] = []
     for dependency_ref in node.dependencies:
         attempts = attempts_by_ref.get(dependency_ref, ())
-        succeeded = next(
-            (
-                attempt
-                for attempt in reversed(attempts)
-                if attempt.get("status") == TaskStatus.SUCCEEDED.value
-            ),
-            None,
-        )
-        if succeeded is None:
+        # A resume may have superseded an earlier success with a new pending
+        # attempt. Its descendants must wait for that latest attempt, rather
+        # than scheduling against a successful but invalidated predecessor.
+        succeeded = attempts[-1] if attempts else None
+        if succeeded is None or succeeded.get("status") != TaskStatus.SUCCEEDED.value:
             return None
         dependency_ids.append(str(succeeded["id"]))
     return tuple(dependency_ids)

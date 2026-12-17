@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aep.dev/schemas/runtime/v1/workflowresume.schema.json",
+  "title": "WorkflowResume Runtime Object",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "id", "traceId", "workflowExecutionId", "createdAt", "updatedAt", "status", "fromTask", "provenance", "priorWorkflow", "workspace", "reusedTaskExecutionIds", "supersededTaskExecutionIds", "newTaskExecutionIds", "contextIdentities"],
+  "properties": {
+    "apiVersion": {"const": "aep.dev/v1alpha1"},
+    "kind": {"const": "WorkflowResume"},
+    "id": {"type": "string", "pattern": "^workflowresume-[0-9a-f]{24}$"},
+    "traceId": {"type": "string", "minLength": 1},
+    "workflowExecutionId": {"$ref": "./runtime-definitions.schema.json#/$defs/runtimeId"},
+    "createdAt": {"$ref": "./runtime-definitions.schema.json#/$defs/timestamp"},
+    "updatedAt": {"$ref": "./runtime-definitions.schema.json#/$defs/timestamp"},
+    "status": {"const": "SUCCEEDED"},
+    "fromTask": {"type": ["string", "null"]},
+    "provenance": {"$ref": "./runtime-definitions.schema.json#/$defs/provenance"},
+    "priorWorkflow": {"$ref": "./runtime-definitions.schema.json#/$defs/WorkflowExecution"},
+    "workspace": {"type": "object"},
+    "reusedTaskExecutionIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "./runtime-definitions.schema.json#/$defs/runtimeId"}},
+    "retainedTaskExecutionIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "./runtime-definitions.schema.json#/$defs/runtimeId"}},
+    "supersededTaskExecutionIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "./runtime-definitions.schema.json#/$defs/runtimeId"}},
+    "newTaskExecutionIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "./runtime-definitions.schema.json#/$defs/runtimeId"}},
+    "contextIdentities": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}}
+  }
+}

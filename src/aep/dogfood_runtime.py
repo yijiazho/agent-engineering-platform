@@ -24,6 +24,7 @@ from aep.context_builder import ContextBuilder
 from aep.context_identity import context_identity
 from aep.create_pull_request import CreatePullRequestTaskHandler
 from aep.execution_replay import ExecutionReplayService, ReplayError
+from aep.execution_resume import ExecutionResumeService, ResumeError
 from aep.docker_validation_tool import (
     ContentAddressedDockerLogStore,
     DockerCliExecutor,
@@ -260,8 +261,8 @@ def _workflow_failure(related: tuple[RuntimeObject, ...]) -> dict[str, str]:
                 classification = FailureClass(str(failure.get("class"))).value
             except ValueError:
                 classification = FailureClass.PERMANENT.value
-            return {"class": classification, "message": "one or more replay Tasks failed"}
-    return {"class": FailureClass.PERMANENT.value, "message": "one or more replay Tasks failed"}
+            return {"class": classification, "message": "one or more Tasks failed"}
+    return {"class": FailureClass.PERMANENT.value, "message": "one or more Tasks failed"}
 
 
 class _HostPathDockerExecutor(DockerExecutor):
@@ -511,6 +512,49 @@ class DogfoodWorkflowRunner:
             credential_provider=self._github.credentials,
         )
 
+    def resume(self, execution_id: str, *, from_task: str | None = None) -> str:
+        """Verify pinned inputs, atomically accept resume, then reconcile normally."""
+        with self._resource_lock:
+            source = self._store.get(execution_id)
+            if source is None or source.get("kind") != "WorkflowExecution":
+                raise ResumeError("WorkflowExecution was not found")
+            old_resources, old_model = self._resources, self._model
+            try:
+                event, _ = _historical_replay_inputs(source, self._store.list_by_workflow_execution(execution_id))
+                expected = f"{self._required('AEP_REPOSITORY_OWNER')}/{self._required('AEP_REPOSITORY_NAME')}"
+                if event.get("repository", {}).get("full_name", "").casefold() != expected.casefold():
+                    raise ResumeError("historical Event repository does not match this runner")
+                checkout, _ = self._checkout_manager().provision_orchestration(CheckoutRequest(
+                    execution_id=execution_id, repository=RepositoryIdentity("github",
+                        self._required("AEP_REPOSITORY_OWNER"), self._required("AEP_REPOSITORY_NAME")),
+                    default_branch=self._required("AEP_REPOSITORY_DEFAULT_BRANCH"),
+                    base_revision=source["repositoryRevision"], knowledge_revision=source["repositoryRevision"]))
+                pinned_root = self._evaluation_checkout(checkout)
+                self._resources = ResourceLoader(pinned_root, schema_root=pinned_root / "schemas/resources/v1").load()
+                from aep.model_selection import validate_selection_providers, validate_selection_resources
+                validate_selection_resources(self._resources)
+                validate_selection_providers(self._resources, SUPPORTED_MODEL_PROVIDERS)
+                if isinstance(old_model, ModelAdapterRegistry):
+                    self._model = model_adapter_registry_from_environment(self._resources, environ=self._environment, previous=old_model)
+                def verify(workflow, tasks):
+                    # Reuse the same trusted Git diff producer as patch generation.
+                    # Unknown worktree changes must never be adopted as a resume input.
+                    _verify_resume_worktree(checkout.workspace_path, workflow, tasks, self._store, self._artifacts)
+                    return {"repositoryRevision": workflow["repositoryRevision"],
+                            "branch": checkout.branch, "workspacePath": str(checkout.workspace_path)}
+                ExecutionResumeService(self._store, resources=self._resources, artifact_store=self._artifacts,
+                                       verify_workspace=verify).resume(execution_id, from_task=from_task)
+                return self.run({"event": event, "workflowExecutionId": execution_id, "isResume": True,
+                    "isReplay": bool(source.get("sourceExecutionId")), "sourceExecutionId": source.get("sourceExecutionId"),
+                    "publicationEnabled": not source.get("sourceExecutionId") or
+                        source.get("replayProvenance", {}).get("publicationMode") == "enabled"})
+            except (ResumeError, ReplayError):
+                raise
+            except Exception as error:
+                raise ResumeError("resume could not reconstruct or continue its pinned execution") from error
+            finally:
+                self._resources, self._model = old_resources, old_model
+
     def _commit_workflow_transition(
         self,
         execution: Mapping[str, Any],
@@ -526,6 +570,8 @@ class DogfoodWorkflowRunner:
             3 if execution.get("sourceExecutionId") and execution.get("startedAt")
             else 2
         )
+        if execution.get("resumeIds"):
+            sequence = 100 + len(execution["resumeIds"]) * 2 - 1
         event = _workflow_lifecycle_event(
             execution,
             event_type=event_type,
@@ -611,9 +657,10 @@ class DogfoodWorkflowRunner:
             raise DogfoodReconciliationError("resolved Workflow is unavailable")
         event_resource = self._event_resource(workflow)
         replay_execution = bool(request.get("isReplay"))
+        resume_execution = bool(request.get("isResume"))
         execution_id = str(
             request.get("workflowExecutionId")
-            if replay_execution
+            if replay_execution or resume_execution
             else _workflow_execution_id(str(event["id"]), workflow)
         )
         revision = _reconciliation_revision(
@@ -639,11 +686,11 @@ class DogfoodWorkflowRunner:
         scanner = scanner_for_tasks(self._resources.get(ResourceRef.from_mapping(node["taskRef"]))
                                     for node in workflow.data["spec"]["tasks"])
         snapshot, knowledge = orchestration.repository_context(scanner)
-        if replay_execution:
+        if replay_execution or resume_execution:
             execution = self._store.get(execution_id)
             if (
                 execution is None
-                or execution.get("sourceExecutionId") != request.get("sourceExecutionId")
+                or replay_execution and execution.get("sourceExecutionId") != request.get("sourceExecutionId")
                 or execution.get("eventId") != event.get("id")
                 or execution.get("workflowRef") != {
                     "kind": workflow.kind,
@@ -798,12 +845,12 @@ class DogfoodWorkflowRunner:
                 clock=_timestamp,
                 publication_guard=(
                     (lambda: False)
-                    if replay_execution and not request.get("publicationEnabled")
+                    if (replay_execution or resume_execution) and not request.get("publicationEnabled")
                     else None
                 ),
                 publication_disabled_message=(
                     "publication is disabled for replay"
-                    if replay_execution and not request.get("publicationEnabled")
+                    if (replay_execution or resume_execution) and not request.get("publicationEnabled")
                     else "publication is emergency-disabled by the operator"
                 ),
             ),
@@ -828,13 +875,19 @@ class DogfoodWorkflowRunner:
             for item in self._store.list_by_workflow_execution(execution_id)
             if item.get("kind") == "TaskExecution"
         )
+        latest_tasks = {}
+        for task in tasks:
+            key = tuple(task["taskRef"][field] for field in ("kind", "name", "version"))
+            if key not in latest_tasks or task["attempt"] > latest_tasks[key]["attempt"]:
+                latest_tasks[key] = task
+        tasks = tuple(latest_tasks.values())
         successful_names = {
             item.get("taskRef", {}).get("name")
             for item in tasks
             if item.get("status") == "SUCCEEDED"
         }
         expected_names = {node.task_ref.name for node in plan.nodes}
-        in_flight = _has_in_flight_tasks(tasks)
+        in_flight = _has_in_flight_tasks(tasks, max_attempts=2)
         failed = successful_names != expected_names and not in_flight
         current = self._store.get(execution_id) or execution
         if current.get("status") == "RUNNING" and not in_flight:
@@ -1128,11 +1181,51 @@ def _reconciliation_revision(
     return revision
 
 
-def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]]) -> bool:
+def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]], *, max_attempts: int | None = None) -> bool:
+    if max_attempts is not None:
+        exhausted = any(task.get("status") == "FAILED" and (
+            task.get("failure", {}).get("class") != "RECOVERABLE" or int(task["attempt"]) >= max_attempts)
+                        for task in tasks)
+        executing = any(task.get("status") == "AWAITING_APPROVAL" or
+                        task.get("status") == "RUNNING" and task.get("dispatchState") != "PENDING" for task in tasks)
+        if exhausted and not executing:
+            # Resume queues descendants up front. A blocked queue cannot keep
+            # the root RUNNING after its predecessor exhausts its attempts.
+            return False
     return any(
         item.get("status") in {"PENDING", "RUNNING", "AWAITING_APPROVAL"}
         for item in tasks
     )
+
+
+def _verify_resume_worktree(workspace, workflow, tasks, store, artifacts):
+    """Require the original base plus exactly its successful persisted patch."""
+    def git(*args, allowed=(0,)):
+        result = subprocess.run(["git", "--literal-pathspecs", "-C", str(workspace), *args],
+                                capture_output=True, check=False, timeout=30)
+        if result.returncode not in allowed:
+            raise ResumeError("original execution worktree is unavailable or inconsistent")
+        return result.stdout
+    base = workflow["repositoryRevision"]
+    git("cat-file", "-e", base + "^{commit}")
+    git("merge-base", "--is-ancestor", base, "HEAD")
+    diff = git("diff", "--no-ext-diff", "--no-color", "--binary", "--no-renames", base, "--")
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
+    import os
+    for path in sorted(p for p in untracked if p):
+        diff += git("diff", "--no-index", "--no-ext-diff", "--no-color", "--binary", "--",
+                    os.devnull, path.decode("utf-8"), allowed=(0, 1))
+    patch = None
+    for task in tasks:
+        if task["status"] != "SUCCEEDED":
+            continue
+        for obj in store.list_by_task_execution(task["id"]):
+            if obj.get("kind") == "GeneratedArtifact" and obj.get("artifactType") == "PATCH":
+                if patch is not None:
+                    raise ResumeError("multiple successful patches cannot be reconstructed unambiguously")
+                patch = artifacts.get_content(obj["id"])
+    if diff != (patch or b""):
+        raise ResumeError("worktree differs from its verified successful patch; refusing to adopt changed inputs")
 
 
 def _pinned_workspace_reader(

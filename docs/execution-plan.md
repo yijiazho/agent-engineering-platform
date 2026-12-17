@@ -24,9 +24,9 @@ or `Blocked` as implementation state changes.
 
 | Status | Count |
 | ------ | ----: |
-| Completed | 72 |
+| Completed | 73 |
 | In Progress | 3 |
-| Not Started | 22 |
+| Not Started | 21 |
 | Blocked | 0 |
 | Total | 97 |
 
@@ -211,7 +211,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 57 | [AEP-068: Support Multi-Scope Planning Evidence](tasks/AEP-068-support-multi-scope-planning-evidence.md) | Completed |
 | 58 | [AEP-056: Build Execution Inspection and Explanation CLI](tasks/AEP-056-build-execution-inspection-and-explaination-cli.md) | Completed |
 | 59 | [AEP-057: Implement Deterministic Execution Replay](tasks/AEP-057-implement-deterministic-execution-replay.md) | Completed |
-| 60 | [AEP-058: Implement Workflow Execution Resume](tasks/AEP-058-implement-workflow-execution-resume.md) | Not Started |
+| 60 | [AEP-058: Implement Workflow Execution Resume](tasks/AEP-058-implement-workflow-execution-resume.md) | Completed |
 | 61 | [AEP-059: Implement Artifact-Bound Human Approval Gates](tasks/AEP-059-implement-artifact-bound-human-approval-gates.md) | Completed |
 | 62 | [AEP-060: Build Evaluation Suites for AI Regression Testing](tasks/AEP-060-build-evaluation-suites-for-ai-regression-testing.md) | Completed |
 | 63 | [AEP-061: Implement Versioned AI Configuration Experiments](tasks/AEP-061-implement-versioned-ai-configuration-experiments.md) | Completed |
@@ -337,7 +337,7 @@ pilot or change current publication authority.
 | AEP-055 | AEP-002, AEP-013, AEP-017, AEP-025, AEP-029, AEP-030, AEP-036, AEP-040, AEP-051, AEP-052, AEP-053, AEP-054 | Completed |
 | AEP-056 | AEP-002, AEP-004, AEP-011, AEP-013, AEP-018, AEP-025, AEP-028, AEP-036 | Completed |
 | AEP-057 | AEP-004, AEP-008, AEP-010, AEP-013, AEP-017, AEP-039, AEP-051, AEP-056 | Completed |
-| AEP-058 | AEP-004, AEP-009, AEP-010, AEP-011, AEP-018, AEP-039, AEP-051, AEP-056 | Not Started |
+| AEP-058 | AEP-004, AEP-009, AEP-010, AEP-011, AEP-018, AEP-039, AEP-051, AEP-056 | Completed |
 | AEP-059 | AEP-002, AEP-010, AEP-011, AEP-020, AEP-028, AEP-036, AEP-051, AEP-056 | Completed |
 | AEP-060 | AEP-025, AEP-026, AEP-027, AEP-033, AEP-051, AEP-052, AEP-056, AEP-057 | Completed |
 | AEP-061 | AEP-052, AEP-055, AEP-057, AEP-060 | Completed |
@@ -393,7 +393,7 @@ pilot or change current publication authority.
 | MVP Workflow | AEP-029, AEP-030, AEP-031, AEP-032, AEP-033, AEP-034, AEP-055, AEP-066, AEP-067, AEP-068, AEP-072 | In Progress |
 | Deployment And Observability | AEP-035, AEP-036, AEP-037, AEP-071 | In Progress |
 | Repository Integration And Dogfooding | AEP-038, AEP-039, AEP-040, AEP-041, AEP-042, AEP-043, AEP-044, AEP-046, AEP-047, AEP-052 | In Progress |
-| Operations And Governance Expansion | AEP-056, AEP-057, AEP-058, AEP-059, AEP-062 | In Progress |
+| Operations And Governance Expansion | AEP-056, AEP-057, AEP-058, AEP-059, AEP-062 | Completed |
 | Evaluation And Experimentation | AEP-060, AEP-061 | Completed |
 | Repository Intelligence Expansion | AEP-063, AEP-069, AEP-070 | In Progress |
 | Workflow And CI Expansion | AEP-064, AEP-065 | Not Started |
@@ -406,7 +406,8 @@ pilot or change current publication authority.
 ## Intent-Grounded Execution And Adaptation Order
 
 The following is a topological implementation order for AEP-085 through AEP-097
-and their unfinished shared prerequisites, AEP-058, AEP-071 and AEP-072. All other
+and their shared prerequisites, AEP-058, AEP-071 and AEP-072. AEP-058 is now
+Completed; AEP-071 and AEP-072 remain unfinished. All other
 transitive prerequisites are already Completed in the Dependency Tracker.
 Completed stages remain listed to make the full dependency chain visible.
 
@@ -415,14 +416,14 @@ are satisfied. Rows provide a valid delivery sequence, not additional dependency
 edges: AEP-071 can continue immediately, and a task need not wait for unrelated
 work in an earlier row. AEP-058/AEP-071/AEP-072 retain their existing cross-cutting phase
 memberships and are counted only once in the progress summary.
-The order follows declared dependencies, not historical completion dates:
-AEP-058 remains Not Started even though AEP-062/AEP-083 and some downstream
-contracts are Completed. Their status does not establish AEP-058's full resume
-acceptance criteria; this plan preserves existing statuses.
+The order follows declared dependencies, not historical completion dates.
+AEP-058 now closes the workflow-resume prerequisite already referenced by
+AEP-062/AEP-083 and downstream adaptation tasks. Its acceptance does not mark
+AEP-071 durability work or the later bounded-correction controllers complete.
 
 | Stage | Work | Tasks In Topological Order | Status |
 | ----: | ---- | -------------------------- | ------ |
-| 1 | Shared workflow resume prerequisite | [AEP-058](tasks/AEP-058-implement-workflow-execution-resume.md) | Not Started |
+| 1 | Shared workflow resume prerequisite | [AEP-058](tasks/AEP-058-implement-workflow-execution-resume.md) | Completed |
 | 2 | Evidence contracts | [AEP-085](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Completed |
 | 3 | Grounded analysis/planning and bounded relationship context | [AEP-086](tasks/AEP-086-ground-intent-and-outcome-based-plans.md), [AEP-087](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
 | 4 | Durable attempts, changed-path evidence and intent separation | [AEP-071](tasks/AEP-071-harden-durable-runtime-checkpoint-and-audit-events.md), [AEP-072](tasks/AEP-072-bind-documentation-scope-constraints.md), [AEP-095](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | In Progress |

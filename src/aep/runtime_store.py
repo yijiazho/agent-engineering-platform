@@ -34,7 +34,7 @@ KIND_WRITE_ONCE_FIELDS: Final = {
         "contextPackageId", "resolvedAgentId", "terminalEvidence",
         "dispatchState", "dispatchOwnerId", "executionBudget", "modelAdmission", "modelAdmissionRejection",
     }),
-    "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget", "modelSelectionConstraints"}),
+    "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget", "modelSelectionConstraints", "activeResumeId", "resumeIds"}),
 }
 STATUS_MANAGED_FIELDS: Final = frozenset({"status", "updatedAt", "completedAt"})
 
@@ -158,6 +158,10 @@ class RuntimeObjectStore(ABC):
 
     supports_atomic_task_transitions: bool = False
     supports_atomic_workflow_transitions: bool = False
+
+    def execution_resume(self, operation: Callable[[Any], Any]) -> Any:
+        """Run a validated resume request under one rollback-capable writer fence."""
+        raise NotImplementedError("store does not support atomic execution resume")
 
     def commit_workflow_execution_transition(
         self,
@@ -386,6 +390,17 @@ class InMemoryRuntimeObjectStore(RuntimeObjectStore):
                 raise ValueError(
                     f"TaskExecution {task_execution_id!r} has no pending dispatch"
                 )
+            workflow = self._objects.get(value.get("workflowExecutionId"), {})
+            if workflow.get("activeResumeId"):
+                attempts = [self._objects[i] for i in workflow.get("taskExecutionIds", ())]
+                for dependency_id in value.get("dependencyTaskExecutionIds", ()):
+                    dep = self._objects.get(dependency_id)
+                    if dep is None or dep.get("status") != "SUCCEEDED":
+                        return False, _snapshot(value)
+                    latest = max((t for t in attempts if t.get("taskRef") == dep.get("taskRef")),
+                                 key=lambda t: int(t["attempt"]))
+                    if latest["id"] != dependency_id:
+                        return False, _snapshot(value)
             value["dispatchState"] = "CLAIMED"
             value["dispatchOwnerId"] = owner_id
             value["updatedAt"] = updated_at
@@ -448,6 +463,15 @@ class InMemoryRuntimeObjectStore(RuntimeObjectStore):
             snapshot = self._memory_snapshot()
             try:
                 return operation(_AdmissionView(self))
+            except Exception:
+                self._restore_memory_snapshot(snapshot)
+                raise
+
+    def execution_resume(self, operation: Callable[[Any], Any]) -> Any:
+        with self._lock:
+            snapshot = self._memory_snapshot()
+            try:
+                return operation(_ResumeView(self))
             except Exception:
                 self._restore_memory_snapshot(snapshot)
                 raise
@@ -790,6 +814,22 @@ class DurableJsonRuntimeObjectStore(InMemoryRuntimeObjectStore):
                 time.sleep(0.02)
         raise AssertionError("unreachable model admission fence retry state")
 
+    def execution_resume(self, operation: Callable[[Any], Any]) -> Any:
+        def transaction():
+            self._resume_transaction_reads = True
+            try:
+                return InMemoryRuntimeObjectStore.execution_resume(self, operation)
+            finally:
+                self._resume_transaction_reads = False
+        for attempt in range(100):
+            try:
+                return self._mutate(transaction)
+            except RuntimeStoreError as error:
+                if error.diagnostic.get("category") != "busy" or attempt == 99:
+                    raise
+                time.sleep(0.02)
+        raise AssertionError("unreachable resume fence retry state")
+
     def mutate_execution_budget(
         self,
         workflow_execution_id: str,
@@ -1043,10 +1083,15 @@ class DurableJsonRuntimeObjectStore(InMemoryRuntimeObjectStore):
                 raise
 
     def _read(self, operation: Callable[[], Any]) -> Any:
-        with self._lock, self._writer_fence():
-            if self._path.exists():
-                self._restore()
-            return operation()
+        with self._lock:
+            if getattr(self, "_resume_transaction_reads", False):
+                # Artifact/workspace validators share the transaction's already
+                # fenced snapshot. Reacquiring an OS fence is not reentrant.
+                return operation()
+            with self._writer_fence():
+                if self._path.exists():
+                    self._restore()
+                return operation()
 
     def _cleanup_stale_checkpoints(self) -> None:
         pattern = f".{self._path.name}.*.tmp"
@@ -1300,3 +1345,27 @@ class _AdmissionView:
             raise AttributeError(name)
         method = getattr(InMemoryRuntimeObjectStore, name)
         return lambda *args, **kwargs: method(self._store, *args, **kwargs)
+
+
+class _ResumeView(_AdmissionView):
+    """Only the resume transaction can reopen a root with a retained snapshot."""
+
+    def __getattr__(self, name: str) -> Any:
+        if name in {"list_by_workflow_execution", "list_by_task_execution", "append_task_execution_id", "append_event"}:
+            method = getattr(InMemoryRuntimeObjectStore, name)
+            return lambda *args, **kwargs: method(self._store, *args, **kwargs)
+        return super().__getattr__(name)
+
+    def reopen(self, workflow_id: str, record: RuntimeObject) -> RuntimeObject:
+        workflow = self._store._require(workflow_id)
+        if (workflow.get("kind") != "WorkflowExecution" or workflow.get("status") not in {"RUNNING", "PENDING", "FAILED", "SUCCEEDED"}
+                or dict(workflow) != record.get("priorWorkflow")):
+            raise StatusConflictError("resume root snapshot does not match the current workflow")
+        # The immutable resume object preserves the complete previous terminal
+        # state. Ordinary update_status still cannot reopen terminal objects.
+        workflow.pop("failure", None)
+        workflow.pop("completedAt", None)
+        workflow.setdefault("startedAt", record["createdAt"])
+        workflow.update(status="RUNNING", updatedAt=record["createdAt"], activeResumeId=record["id"],
+                        resumeIds=[*workflow.get("resumeIds", ()), record["id"]])
+        return _snapshot(workflow)
