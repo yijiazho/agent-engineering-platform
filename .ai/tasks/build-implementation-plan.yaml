@@ -3,7 +3,7 @@
   "kind": "Task",
   "metadata": {
     "name": "build-implementation-plan",
-    "version": "1.17.0"
+    "version": "1.18.0"
   },
   "spec": {
     "budget": {"maxModelInvocations": 2, "maxInputTokens": 120000, "maxOutputTokens": 64000, "maxCostUsd": 2},
@@ -12,7 +12,7 @@
     "agentRef": {
       "kind": "Agent",
       "name": "planner",
-      "version": "1.16.0"
+      "version": "1.17.0"
     },
     "outputs": {
       "type": "object",
@@ -38,7 +38,7 @@
       "properties": {
         "intendedFiles": {
           "type": "array",
-          "minItems": 1,
+          "minItems": 0,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -170,7 +170,7 @@
         },
         "authorizedPaths": {
           "type": "array",
-          "minItems": 1,
+          "minItems": 0,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -203,7 +203,7 @@
         },
         "pathEvidence": {
           "type": "array",
-          "minItems": 1,
+          "minItems": 0,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -247,7 +247,7 @@
       {
         "kind": "Evaluation",
         "name": "implementation-plan-schema",
-        "version": "1.11.0"
+        "version": "1.12.0"
       }
     ],
     "planningPredicateSource": "PRIOR_ISSUE_ANALYSIS"

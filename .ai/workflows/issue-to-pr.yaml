@@ -3,7 +3,7 @@
     "kind":  "Workflow",
     "metadata":  {
                      "name":  "issue-to-pr",
-                     "version":  "1.41.0",
+                     "version":  "1.42.0",
                      "description":  "Turn a repository issue into a validated, unmerged pull request."
                  },
     "spec":  {
@@ -23,20 +23,20 @@
                                    "taskRef":  {
                                                    "kind":  "Task",
                                                    "name":  "analyze-issue",
-                                                   "version":  "1.15.0"
+                                                   "version":  "1.16.0"
                                                }
                                },
                                {
                                    "taskRef":  {
                                                    "kind":  "Task",
                                                    "name":  "build-implementation-plan",
-                                                   "version":  "1.17.0"
+                                                   "version":  "1.18.0"
                                                },
                                    "dependsOn":  [
                                                      {
                                                          "kind":  "Task",
                                                          "name":  "analyze-issue",
-                                                         "version":  "1.15.0"
+                                                         "version":  "1.16.0"
                                                      }
                                                  ]
                                },
@@ -44,13 +44,13 @@
                                    "taskRef":  {
                                                    "kind":  "Task",
                                                    "name":  "generate-patch",
-                                                   "version":  "1.21.0"
+                                                   "version":  "1.22.0"
                                                },
                                    "dependsOn":  [
                                                      {
                                                          "kind":  "Task",
                                                          "name":  "build-implementation-plan",
-                                                         "version":  "1.17.0"
+                                                         "version":  "1.18.0"
                                                      }
                                                  ]
                                },
@@ -64,7 +64,7 @@
                                                      {
                                                          "kind":  "Task",
                                                          "name":  "generate-patch",
-                                                         "version":  "1.21.0"
+                                                         "version":  "1.22.0"
                                                      }
                                                  ]
                                },

@@ -18,6 +18,7 @@ from referencing.jsonschema import DRAFT202012
 from aep.git_tool import GitTool, GitToolAdapter, _decode_patch_path, git_tool_validator
 from aep.observability import CorrelationContext, bind_correlation
 from aep.planning_evidence import canonical_line_match
+from aep.criterion_ownership import VERSION as OWNERSHIP_VERSION, PATH_REQUIREMENT, exact_path
 from aep.runtime_store import RuntimeObject, RuntimeObjectStore
 from aep.tool_runtime import ToolCaller, ToolRequest, ToolResultStatus, invoke_tool
 
@@ -47,7 +48,7 @@ def evaluate_patch(
     required_insertions: Sequence[Mapping[str, str]] = (),
     postimage_contents_by_path: Mapping[str, str] | None = None,
     unsupported_acceptance_criteria: Sequence[str] = (),
-    evaluator_requirements: Sequence[Mapping[str, str]] = (),
+    evaluator_requirements: Sequence[Mapping[str, Any]] = (),
     working_branch: str,
     correlation: CorrelationContext | Mapping[str, Any],
     timestamp: str,
@@ -86,14 +87,33 @@ def evaluate_patch(
         if (
             not isinstance(requirement, Mapping)
             or requirement.get("owner") != "PATCH_EVALUATION"
-            or requirement.get("requirementId") != "DIFF_CHECK_PASSES"
+            or requirement.get("requirementId") not in {"DIFF_CHECK_PASSES", PATH_REQUIREMENT}
             or any(not isinstance(requirement.get(key), str) or not requirement[key]
                    for key in ("selectionId", "criterion"))
         ):
-            raise PatchEvaluationContractError("evaluator requirements must be trusted DIFF_CHECK_PASSES bindings")
-        evaluator_bindings.append({
+            raise PatchEvaluationContractError("evaluator requirements must be trusted DIFF_CHECK_PASSES or changed-path bindings")
+        binding = {
             key: requirement[key] for key in ("selectionId", "criterion", "owner", "requirementId")
-        })
+        }
+        if isinstance(requirement.get("criterionId"), str):
+            binding["criterionId"] = requirement["criterionId"]
+        if requirement["requirementId"] == PATH_REQUIREMENT:
+            scope = requirement.get("scopeBinding")
+            if (not binding.get("criterionId") or not isinstance(scope, Mapping) or scope.get("version") != OWNERSHIP_VERSION
+                    or scope.get("repositoryRevision") != expected_revision
+                    or not isinstance(scope.get("requestDigest"), str)
+                    or not re.fullmatch(r"sha256:[0-9a-f]{64}", scope["requestDigest"])
+                    or not isinstance(scope.get("eventId"), str) or not scope["eventId"]
+                    or not isinstance(scope.get("source"), Mapping)):
+                raise PatchEvaluationContractError("changed-path binding is missing or stale")
+            paths = _normalize_rules(scope.get("allowedPaths", ()))
+            for path in paths:
+                try:
+                    exact_path(path)
+                except ValueError as error:
+                    raise PatchEvaluationContractError("changed-path binding requires exact paths") from error
+            binding["scopeBinding"] = deepcopy(dict(scope))
+        evaluator_bindings.append(binding)
     applicable = False
     git_status = "NOT_RUN"
     git_logs_ref: str | None = None
@@ -224,6 +244,17 @@ def evaluate_patch(
                 diagnostics = [message]
                 errors.append({"code": "GIT_CHECK_FAILED", "message": message})
 
+    diff_verified = applicable and not errors
+    for binding in evaluator_bindings:
+        if binding["requirementId"] == PATH_REQUIREMENT:
+            paths = binding["scopeBinding"]["allowedPaths"]
+            violations = sorted(set(changed_files) - set(paths))
+            binding["changedPaths"] = changed_files
+            binding["violations"] = violations
+            binding["result"] = "PASS" if diff_verified and not violations else "FAIL"
+            if violations:
+                errors.append({"code": "CHANGED_PATHS_OUTSIDE_TRUSTED_SCOPE",
+                               "message": "patch changes paths outside its source-bound restriction"})
     for path in changed_files:
         matching_rule = _matching_rule(path, normalized_rules)
         allowed = matching_rule is not None
@@ -369,7 +400,7 @@ def evaluate_patch(
         "checks": checks,
         "evaluatorRequirements": [{
             **binding,
-            "result": "PASS" if applicable and git_status in {"SUCCEEDED", "NOT_RUN"} else "FAIL",
+            "result": binding.get("result", "PASS" if applicable and git_status in {"SUCCEEDED", "NOT_RUN"} else "FAIL"),
         } for binding in evaluator_bindings],
         "errors": errors,
     }

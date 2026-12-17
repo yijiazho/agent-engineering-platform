@@ -753,7 +753,7 @@ postcondition already matches; all other states remain unsupported.
 Agents receive immutable evidence and never query the repository provider.
 
 Evaluator-owned requirements are a separate typed AnalyzeIssue output, not
-null-region document predicates. The current approved pair is
+null-region document predicates. The legacy approved pair is
 `PATCH_EVALUATION` / `DIFF_CHECK_PASSES`; it carries a bounded path, acceptance
 criterion, and selection reason, and becomes `EVALUATOR_ONLY` planning evidence
 with the owner and requirement identifier persisted. It never supplies a
@@ -762,6 +762,17 @@ its typed identity directly for the named evaluator. AnalyzeIssue rejects any nu
 predicate, arbitrary owner, requirement identifier, or use of `STATUS_EQUALS`
 to represent a formatter, build, test, or patch outcome before Context Builder
 inspects repository content.
+
+The versioned AEP-072 ownership extension additionally supports
+`PATCH_EVALUATION` / `CHANGED_PATHS_WITHIN_SCOPE`. Context Builder rechecks its
+exact source line against the original Event and binds the resolved finite
+path set, request digest and revision into the evaluator selection identity.
+Both evaluator kinds remain separate from editable path evidence, even when
+their path also has a document predicate. Explicit unsupported criteria use
+read-only planning context without inventing document paths or regions; a plan
+with no supported edit receives no authorized files. See
+[documentation scope](../operations/documentation-scope.md) for the bounded
+source grammar, version migration and pending live validation gate.
 
 `STATUS_EQUALS` binds only the unique leading structured Status field. Blank
 lines containing only Markdown spaces or tabs and one initial level-one document

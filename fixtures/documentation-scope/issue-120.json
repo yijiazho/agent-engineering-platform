@@ -1,0 +1,21 @@
+{
+  "id": "event-analyze0001",
+  "source": "github",
+  "type": "github.issue.created",
+  "repository": {
+    "id": 123,
+    "full_name": "octo/repo"
+  },
+  "issue": {
+    "id": 456,
+    "number": 120,
+    "title": "Document how to inspect a replay execution",
+    "body": "Add a short example in `README.md` beside the `aep replay <id>` guidance showing how to inspect the new WorkflowExecution with `aep executions show <replay-execution-id>` and `aep explain <replay-execution-id>`.\n\nAcceptance criteria:\n- The example uses the ID returned by `aep replay` and is placed in the execution inspection/replay section.\n- The text states that replay creates a separate WorkflowExecution and leaves the source execution unchanged.\n- Keep this documentation-only; do not change runtime behavior."
+  },
+  "sender": {
+    "id": 789,
+    "login": "octocat"
+  },
+  "receivedAt": "2026-08-06T12:00:00Z",
+  "deduplicationKey": "github:delivery:analyze-0001"
+}

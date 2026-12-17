@@ -929,13 +929,13 @@ evidence retention copy, and then remove the dedicated Resource checkout and
 state directory under the organization's retention policy. Do not use
 `down --volumes`; the deployment uses explicit host directories so deletion
 must be an intentional, separately reviewed operation.
-* `analyze-issue:1.13.0` derives bounded exact or prefix document predicates and
+* `analyze-issue:1.16.0` derives bounded exact or prefix document predicates and
   separate typed evaluatorRequirements from the request; evaluator ownership
   and stable criterion IDs are persisted without granting mutation authority.
   An evaluator-only analysis has a valid empty document-predicate partition;
   redundant evaluator-owned predicates are removed before the normalized
   GeneratedArtifact is schema-evaluated and published;
-  `build-implementation-plan:1.16.0` uses those declarations
+  `build-implementation-plan:1.18.0` uses those declarations
   to create trusted `planning-evidence` records
 
 The planning Task owns trusted limits of 256 KiB per file, 1 MiB in aggregate,
@@ -947,7 +947,7 @@ updating the Workflow, never by rewriting historical analysis evidence.
   and selection ID; an unsupported semantic criterion on the same path does
   not invalidate a separately supported insertion criterion;
   full file bodies are intentionally absent.
-* `generate-patch:1.20.0` uses `code-generator:1.18.0` and requires one exact
+* `generate-patch:1.22.0` uses `code-generator:1.18.0` and requires one exact
   revision-bound `editable-target` per evaluated plan path. Inspect the
   persisted package for content addresses and preimage digests, and inspect the
   reconciliation and patch EvaluationResults for original/effective sets.
@@ -963,3 +963,8 @@ updating the Workflow, never by rewriting historical analysis evidence.
   and change statistics before authorizing publication.
   Missing or failing reconciliation evidence must prevent both push and PR
   creation.
+
+The versioned legacy analysis route also supports source-bound exact-path
+restrictions and explicit unsupported criteria. See
+[documentation scope](documentation-scope.md) for the supported request forms,
+non-authorizing evidence and remaining controlled live follow-up.
