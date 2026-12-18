@@ -50,6 +50,9 @@ the v1 coupling between one source line and one criterion. Coverage can expose
 omitted source units or dropped frozen obligations. It cannot independently
 prove that an Agent correctly classified every source sentence. Raw sources,
 interpretations and ambiguities remain available for review and later drift audit.
+Every declared REQUIREMENT or CONSTRAINT source role needs a source-linked owner
+of that same role. An owner for one role cannot discharge another role on a
+mixed-role source unit.
 
 After structural, source and coverage checks, the controller replaces local
 proposal IDs with `requirement-*`, `constraint-*` and `check-*` identities. Their
@@ -66,6 +69,9 @@ coverage, controller-derived analysis assessment and exact platform restrictions
 Trusted `ContractAuthority` supplies the expected source manifest and configured
 restrictions; a model cannot replace them. Ambiguity findings remain attached to
 the frozen manifest and cannot disappear merely because a plan omits ambiguity.
+The assessment is recomputed after sorting and assigning frozen identities, so
+finding locations, ordering and bounded selection describe the frozen collections.
+Invalid raw proposal evidence retains locations in the original proposal.
 
 Controller-owned amendments require both an exact parent intent reference and
 an amendment reason. Parent artifacts retain their own source bytes/digests and
@@ -88,6 +94,10 @@ cover several requirements. Summaries and operation counts are not equality
 contracts. Every requirement **and constraint** needs exactly one coverage entry;
 step references and coverage references must agree. Constraints do not acquire
 insertion predicates just to fill a planner schema.
+A requirement marked PLANNED must bind at least one step. The step may implement
+the outcome or inspect evidence that it is already satisfied; mutation is not
+required. A requirement marked UNKNOWN may retain no steps and routes to review.
+Global constraints can have coverage without a step binding.
 
 Frozen EXACT_BYTES claims retain their exact source-bound value in literal
 bindings. OUTCOME and EXAMPLE entries do not become exact literals through a

@@ -160,6 +160,7 @@ def analyze(proposal, request):
         location = f"/sourceCoverage/{index}"
         if len(set(record["itemIds"])) != len(record["itemIds"]) or len(set(record["roles"])) != len(record["roles"]):
             findings.append(finding("DUPLICATE_IDENTITY", location))
+        owned_roles = set()
         for iid in record["itemIds"]:
             if iid not in by_id:
                 findings.append(finding("UNKNOWN_REFERENCE", location + "/itemIds", iid))
@@ -170,9 +171,10 @@ def analyze(proposal, request):
             else:
                 represented.add((record["sourceId"], iid))
                 role = "REQUIREMENT" if field == "requirements" else "CONSTRAINT"
+                owned_roles.add(role)
                 if role not in record["roles"]:
                     findings.append(finding("UNOWNED_CRITERION", location, iid))
-        if any(r in record["roles"] for r in ("REQUIREMENT", "CONSTRAINT")) and not record["itemIds"]:
+        if any(r in record["roles"] and r not in owned_roles for r in ("REQUIREMENT", "CONSTRAINT")):
             findings.append(finding("UNOWNED_CRITERION", location, record["sourceId"]))
         if "AMBIGUOUS" in record["roles"]:
             findings.append(finding("AMBIGUOUS_INTENT", location, record["sourceId"], "REVIEW"))
@@ -219,6 +221,20 @@ def analyze(proposal, request):
     return summary("ANALYSIS", findings)
 
 
+def _proposal_from_manifest(payload):
+    proposal = {"schemaVersion": VERSION, "ambiguities": deepcopy(payload["ambiguities"]),
+                "sourceCoverage": deepcopy(payload["sourceCoverage"])}
+    for field in ("requirements", "constraints", "supplementaryChecks"):
+        proposal[field] = []
+        for record in payload[field]:
+            value = deepcopy(record)
+            value["localId"] = value.pop("id")
+            value.pop("resolution", None)
+            value.pop("mandatory", None)
+            proposal[field].append(value)
+    return proposal
+
+
 def freeze(proposal, request, *, workflow_id, task_id, revision, event_id, platform_constraints,
            parent=None, amendment_reason=None):
     report = analyze(proposal, request)
@@ -251,7 +267,9 @@ def freeze(proposal, request, *, workflow_id, task_id, revision, event_id, platf
     for check in payload["supplementaryChecks"]:
         check["relatedRequirementIds"] = [mapping[r] for r in check["relatedRequirementIds"]]
     payload["sourceCoverage"] = [{**c, "itemIds": [mapping[r] for r in c["itemIds"]]} for c in deepcopy(proposal["sourceCoverage"])]
-    payload["assessment"] = {**report, "findings": [{**f, "reference": mapping.get(f["reference"], f["reference"])} for f in report["findings"]]}
+    # Recompute after ordering and identity assignment so locations, ordering and
+    # bounded finding selection describe the frozen manifest on every read.
+    payload["assessment"] = analyze(_proposal_from_manifest(payload), request)
     return payload
 
 
@@ -273,6 +291,8 @@ def validate_plan(proposal, intent):
             findings.append(finding("UNKNOWN_CRITERION_ID", location + "/obligationId", oid))
         if any(sid not in steps for sid in record["stepIds"]):
             findings.append(finding("UNKNOWN_REFERENCE", location + "/stepIds", oid))
+        if oid in requirements and record["disposition"] == "PLANNED" and not record["stepIds"]:
+            findings.append(finding("UNOWNED_CRITERION", location + "/stepIds", oid))
         if record["disposition"] == "UNKNOWN" or record["verificationStrategy"] is None:
             findings.append(finding("UNSUPPORTED_VERIFICATION", location, oid, "REVIEW"))
         if any(oid not in steps[sid]["obligationIds"] for sid in record["stepIds"] if sid in steps):
@@ -318,15 +338,7 @@ def validate_contract(contracts, payload, seen, active):
             if source["id"] != "source-" + content_digest({"request": p["requestDigest"],
                     **{k: source[k] for k in ("field", "start", "end", "quote")}})[7:31]:
                 raise IntentContractError("SOURCE_BINDING_MISMATCH")
-        proposal = {"schemaVersion": VERSION, "ambiguities": p["ambiguities"], "sourceCoverage": p["sourceCoverage"]}
-        for field in ("requirements", "constraints", "supplementaryChecks"):
-            proposal[field] = []
-            for record in p[field]:
-                value = deepcopy(record)
-                value["localId"] = value.pop("id")
-                value.pop("resolution", None)
-                value.pop("mandatory", None)
-                proposal[field].append(value)
+        proposal = _proposal_from_manifest(p)
         reconstructed = freeze(proposal, {"requestDigest": p["requestDigest"], "sources": sources},
             workflow_id=p["workflowExecutionId"], task_id=p["taskExecutionId"], revision=p["repositoryRevision"],
             event_id=p["eventId"], platform_constraints=p["platformConstraints"], parent=p["parentIntent"], amendment_reason=p["amendmentReason"])

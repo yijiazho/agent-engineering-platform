@@ -137,3 +137,26 @@ git diff --check
 Interpretation fidelity remains unproven by schema/source checks. Capability
 resolution, scope grants, repair scheduling, candidate verification and production
 promotion remain assigned to AEP-096, AEP-088, AEP-097 and later tasks.
+
+## PR Review Follow-Up
+
+* Recompute frozen analysis assessments after source sorting and identity
+  assignment. Finding locations, ordering and bounded selection now round-trip
+  through contract publication, including uncertain interpretations.
+* Require a source-linked owner of each declared REQUIREMENT and CONSTRAINT
+  role. Mixed-role coverage cannot hide a missing obligation of either role.
+* Require at least one step for a requirement marked PLANNED. UNKNOWN requirements
+  can remain step-less with review routing; global constraints need no step.
+  Steps may inspect an already-satisfied outcome without requiring a mutation.
+
+Review regressions cover reordered requirements/constraints, both missing-owner
+directions, publication/read round-trips and real analysis/planning handler
+evidence. On CPython 3.12, the v2 suite passes all 51 cases; the compatibility run
+below passes 225 cases. Changed-document links and `git diff --check` also pass.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_contracts.py tests/test_intent_planning.py tests/test_planning_evidence_inspection.py tests/test_inspection_cli.py -q --tb=short
+```
+
+Architecture guidance is synchronized; existing curated knowledge source paths already cover these
+files. No Resource configuration or derived knowledge snapshot changes are needed.

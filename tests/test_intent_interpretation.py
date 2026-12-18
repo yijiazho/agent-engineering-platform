@@ -398,3 +398,125 @@ def test_schema_pass_cannot_make_a_failed_analysis_invocation_authoritative(tmp_
     assert not run.results[-1].succeeded
     assert len(run.adapter.requests) == 1
     assert not payloads(run, "OUTCOME_PLAN")
+
+
+def reordered_uncertain_analysis(fields):
+    from aep.intent_contracts import canonical_bytes
+    data = fixture()
+    proposal = data["analysis"]
+    anchors = deepcopy(proposal["requirements"][0]["sources"])
+    for field in fields:
+        original = proposal[field][0]
+        original["ambiguities"] = ["This interpretation needs review."]
+        extra = deepcopy(original)
+        extra["localId"] = "second-" + field
+        extra["sources"] = [deepcopy(anchors[0 if field == "requirements" else 1])]
+        if field == "requirements":
+            extra["targets"] = []
+        proposal[field].append(extra)
+        owner = next(c for c in proposal["sourceCoverage"] if c["sourceId"] == extra["sources"][0]["sourceId"])
+        role = "REQUIREMENT" if field == "requirements" else "CONSTRAINT"
+        if role not in owner["roles"]:
+            owner["roles"].append(role)
+        owner["itemIds"].append(extra["localId"])
+        proposal[field].sort(key=lambda item: canonical_bytes({"sources": item["sources"]}), reverse=True)
+    return data
+
+
+@pytest.mark.parametrize("fields", [("requirements",), ("constraints",), ("requirements", "constraints")])
+def test_uncertain_assessment_round_trips_after_source_sort(fields):
+    from aep.intent_contracts import canonical_bytes
+    data = reordered_uncertain_analysis(fields)
+    intent = frozen(data)
+    service = contracts()
+    saved = service.publish(metadata(intent), intent)
+    assert service.read(artifact_reference(saved, intent)) == intent
+    assert intent["assessment"]["routing"] == "REVIEW_REQUIRED"
+    locations = {item["id"]: f"/{field}/{index}" for field in fields for index, item in enumerate(intent[field])}
+    for f in intent["assessment"]["findings"]:
+        if f["reference"] in locations:
+            assert f["location"] == locations[f["reference"]]
+    ascending = deepcopy(data)
+    for field in fields:
+        ascending["analysis"][field].sort(key=lambda item: canonical_bytes({"sources": item["sources"]}))
+    assert frozen(ascending) == intent
+
+
+def test_reordered_uncertain_analysis_publishes_review_evidence_in_real_handler(tmp_path):
+    from test_intent_planning import step, payloads
+    run = setup(tmp_path, reordered_uncertain_analysis(("requirements", "constraints")))
+    step(run)
+    assert run.results[0].succeeded, run.results[0]
+    assert len(run.adapter.requests) == 1
+    assert payloads(run, "INTENT_CONTRACT")[0]["assessment"]["routing"] == "REVIEW_REQUIRED"
+    assert payloads(run, "EVALUATION_REPORT")[0]["summary"]["routing"] == "REVIEW_REQUIRED"
+
+
+@pytest.mark.parametrize("missing", ["REQUIREMENT", "CONSTRAINT"])
+def test_each_declared_source_role_requires_its_own_owner(missing):
+    data = fixture()
+    proposal = data["analysis"]
+    if missing == "CONSTRAINT":
+        reference = deepcopy(proposal["constraints"][0]["sources"][0])
+        proposal["constraints"] = []
+        proposal["requirements"][0]["sources"].append(reference)
+        coverage = next(c for c in proposal["sourceCoverage"] if c["sourceId"] == reference["sourceId"])
+        coverage.update(roles=["REQUIREMENT", "CONSTRAINT"], itemIds=[proposal["requirements"][0]["localId"]])
+    else:
+        proposal["constraints"][0]["sources"].extend(deepcopy(proposal["requirements"][0]["sources"]))
+        proposal["requirements"] = []
+        proposal["supplementaryChecks"] = []
+        for coverage in proposal["sourceCoverage"]:
+            if "REQUIREMENT" in coverage["roles"]:
+                coverage.update(roles=["REQUIREMENT", "CONSTRAINT"], itemIds=[proposal["constraints"][0]["localId"]])
+    Draft202012Validator(schema("analysisProposal")).validate(proposal)
+    report = analyze(proposal, request_sources(data["event"]))
+    assert not report["proposalValid"]
+    assert "UNOWNED_CRITERION" in codes(report)
+    with pytest.raises(IntentContractError, match="UNOWNED_CRITERION"):
+        frozen(data)
+
+
+@pytest.mark.parametrize("disposition", ["PLANNED", "UNKNOWN"])
+def test_requirement_without_steps_must_retain_unknown_review(disposition):
+    data = fixture()
+    proposal = data["plan"]
+    proposal["steps"] = []
+    for coverage in proposal["coverage"]:
+        coverage["stepIds"] = []
+    proposal["coverage"][0]["disposition"] = disposition
+    report = validate_plan(proposal, frozen(data))
+    if disposition == "PLANNED":
+        assert not report["proposalValid"]
+        assert "UNOWNED_CRITERION" in codes(report)
+    else:
+        assert report["proposalValid"] and report["routing"] == "REVIEW_REQUIRED"
+
+
+def test_global_constraint_does_not_require_an_implementation_step():
+    data = fixture()
+    cid = frozen(data)["constraints"][0]["id"]
+    data["plan"]["steps"][0]["obligationIds"].remove(cid)
+    data["plan"]["coverage"][1]["stepIds"] = []
+    assert validate_plan(data["plan"], frozen(data))["proposalValid"]
+
+
+@pytest.mark.parametrize("disposition", ["PLANNED", "UNKNOWN"])
+def test_step_less_plan_has_correct_handler_evidence(tmp_path, disposition):
+    from test_intent_planning import step, payloads
+    data = fixture()
+    data["plan"]["steps"] = []
+    for coverage in data["plan"]["coverage"]:
+        coverage["stepIds"] = []
+    data["plan"]["coverage"][0]["disposition"] = disposition
+    run = setup(tmp_path, data)
+    step(run)
+    step(run)
+    assert run.results[-1].succeeded == (disposition == "UNKNOWN")
+    report = payloads(run, "EVALUATION_REPORT")[-1]
+    if disposition == "PLANNED":
+        assert not payloads(run, "OUTCOME_PLAN")
+        assert "UNOWNED_CRITERION" in codes(report["summary"])
+    else:
+        assert len(payloads(run, "OUTCOME_PLAN")) == 1
+        assert report["summary"]["routing"] == "REVIEW_REQUIRED"
