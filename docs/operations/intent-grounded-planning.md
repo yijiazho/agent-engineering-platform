@@ -5,6 +5,14 @@ AEP-086 implements AnalyzeIssue and BuildImplementationPlan for
 continues to use the legacy route. There is no production Resource promotion,
 new grant controller, candidate verifier, correction loop or live pilot here.
 
+AEP-095 adds a separate `intent-grounded/v2` interpretation/planning route with
+controller-frozen requirement/constraint IDs, optional supplementary checks,
+structured findings and immutable source/amendment evidence. See
+[v2 interpretation](../architecture/intent-interpretation-v2.md) and its
+[versioned fixture](../../fixtures/intent-interpretation/README.md). The v1
+configuration and semantics below remain unchanged; both versions require
+isolated, consistently versioned two-Task Workflows.
+
 ## Select The Route Explicitly
 
 Use a pinned two-Task Workflow: AnalyzeIssue followed by BuildImplementationPlan.

@@ -287,6 +287,8 @@ class ContextBuilder:
         mandatory.append(("task", _resource_element("task", task_data, task_ref)))
         if "intent-request" in required | optional:
             from aep.intent_grounding import request_sources
+            if task_spec.get("executionContract") == "intent-grounded/v2":
+                from aep.intent_interpretation import request_sources
             mandatory.append(("intent-request", {"type": "repository",
                 "content": {"intentRequest": request_sources(event)},
                 "provenance": _json_copy(base_provenance)}))

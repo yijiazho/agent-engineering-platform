@@ -55,6 +55,11 @@ def _definitions() -> dict[str, Any]:
 
 @cache
 def _validator(contract_type: str, version: str) -> Draft202012Validator:
+    if version == "2.0.0":
+        from aep.intent_interpretation import schema
+        if contract_type not in {"INTENT_CONTRACT", "GROUNDED_CONTEXT", "OUTCOME_PLAN"}:
+            raise IntentContractError("UNSUPPORTED_CONTRACT_VERSION")
+        return Draft202012Validator(schema(contract_type))
     definitions = _definitions()
     if version != SCHEMA_VERSION or contract_type not in definitions["$defs"]:
         raise IntentContractError("UNSUPPORTED_CONTRACT_VERSION")
@@ -93,6 +98,8 @@ class ContractAuthority:
     policy_refs: tuple[Mapping[str, Any], ...] = ()
     supported_verifiers: frozenset[tuple[str, str]] = frozenset()
     followup_limits: Mapping[str, Any] | None = None
+    interpretation_constraints: Mapping[str, Any] | None = None
+    interpretation_sources: tuple[Mapping[str, Any], ...] | None = None
 
 
 class IntentContracts:
@@ -114,6 +121,9 @@ class IntentContracts:
     def read(self, reference: Mapping[str, Any]) -> dict[str, Any]:
         """Read by exact historical type/version/digest, never by latest."""
         schema = {"$defs": _definitions()["$defs"], "$ref": "#/$defs/artifactRef"}
+        if reference.get("schemaVersion") == "2.0.0":
+            from aep.intent_interpretation import schema as interpretation_schema
+            schema = interpretation_schema("artifactRef")
         if not Draft202012Validator(schema).is_valid(dict(reference)):
             raise IntentContractError("SCHEMA_INVALID")
         return self._load(reference, {}, set())
@@ -174,6 +184,11 @@ class IntentContracts:
         kind = p["contractType"]
         if kind in AUTHORITATIVE_TYPES and provenance.get("actor") not in a.issuers.get(kind, ()):
             raise IntentContractError("UNTRUSTED_ISSUER")
+
+        if p["schemaVersion"] == "2.0.0":
+            from aep.intent_interpretation import validate_contract
+            validate_contract(self, p, seen, active)
+            return
 
         loaded = {}
         for name, expected in _REFERENCES.get(kind, {}).items():

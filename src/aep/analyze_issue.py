@@ -87,6 +87,9 @@ class AnalyzeIssueTaskHandler:
         """Coordinate context, reasoning, evaluation, and artifact publication."""
 
         if isinstance(task, Resource) and task.data.get("spec", {}).get("executionContract") and self.execution_contract is None:
+            if task.data["spec"]["executionContract"] == "intent-grounded/v2":
+                from aep.intent_interpretation_runtime import IntentInterpretationTaskHandler
+                return IntentInterpretationTaskHandler(self).execute(task, task_execution)
             from aep.intent_planning import IntentPlanningTaskHandler
             return IntentPlanningTaskHandler(self).execute(task, task_execution)
 
@@ -125,6 +128,7 @@ class AnalyzeIssueTaskHandler:
                 validate_resolved=lambda agent: self._validate_resolved_contract(agent, task_output_schema),
             )
             resolved_record = resolved_agent.as_dict()
+            resolved_record["outputSchema"] = self._invocation_schema(resolved_record["outputSchema"], task_execution, context_package)
             saved_agent = self._runtime_store.create(
                 resolved_record,
                 deterministic_key=f"resolved-agent:{task_execution['id']}",
@@ -276,6 +280,10 @@ class AnalyzeIssueTaskHandler:
     ) -> Any:
         """Return deterministic post-model output; subclasses may narrow it."""
         return output
+
+    def _invocation_schema(self, schema, task_execution, context_package):
+        """Optional controller-owned reference projection, persisted before dispatch."""
+        return schema
 
     def _invocation_output_errors(
         self, task_execution: JsonMapping, context_package: JsonMapping, output: Any

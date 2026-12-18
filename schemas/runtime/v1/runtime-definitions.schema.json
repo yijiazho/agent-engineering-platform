@@ -909,7 +909,112 @@
             "mediaType": { "type": "string", "minLength": 1 },
             "evaluationResultIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "policyDecisionIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
-            "publishedAt": { "$ref": "#/$defs/timestamp" }
+            "publishedAt": { "$ref": "#/$defs/timestamp" },
+            "interpretationSummary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "phase",
+                "proposalValid",
+                "routing",
+                "findings",
+                "satisfaction"
+              ],
+              "properties": {
+                "phase": {
+                  "type": "string",
+                  "enum": [
+                    "ANALYSIS",
+                    "PLANNING"
+                  ]
+                },
+                "proposalValid": {
+                  "type": "boolean"
+                },
+                "routing": {
+                  "type": "string",
+                  "enum": [
+                    "READY_FOR_PLANNING",
+                    "READY_FOR_SCOPE",
+                    "REPAIR_REQUIRED",
+                    "REVIEW_REQUIRED",
+                    "BLOCKED"
+                  ]
+                },
+                "findings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "code",
+                      "location",
+                      "reference",
+                      "explanation",
+                      "disposition"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "INVALID_SCHEMA",
+                          "SOURCE_COVERAGE_MISMATCH",
+                          "SOURCE_BINDING_MISMATCH",
+                          "DUPLICATE_IDENTITY",
+                          "UNKNOWN_CRITERION_ID",
+                          "UNOWNED_CRITERION",
+                          "UNKNOWN_REFERENCE",
+                          "UNSUPPORTED_VERIFICATION",
+                          "AMBIGUOUS_INTENT",
+                          "LITERAL_BINDING_MISMATCH",
+                          "PROVENANCE_DENIED",
+                          "SCOPE_DENIED",
+                          "POLICY_DENIED",
+                          "PROPOSAL_LIMIT_EXCEEDED"
+                        ]
+                      },
+                      "location": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "reference": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "explanation": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      },
+                      "disposition": {
+                        "type": "string",
+                        "enum": [
+                          "REPAIR",
+                          "REVIEW",
+                          "BLOCK"
+                        ]
+                      }
+                    }
+                  },
+                  "minItems": 0,
+                  "maxItems": 128
+                },
+                "satisfaction": {
+                  "type": "string",
+                  "enum": [
+                    "UNKNOWN"
+                  ]
+                }
+              }
+            }
           },
           "additionalProperties": true
         }
