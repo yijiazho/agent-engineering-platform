@@ -100,6 +100,37 @@ def test_resume_reuses_admission_and_exact_limit_blocks_new_work(tmp_path, durab
 
 
 @pytest.mark.parametrize("durable", [False, True])
+def test_projected_schema_is_pinned_atomically_and_recovered_without_reserving_again(tmp_path, durable):
+    path = tmp_path / "runtime.json"
+    store, bundle, workflow, ctx, _ = setup(store=DurableJsonRuntimeObjectStore(path) if durable else None)
+    declared = deepcopy(bundle.get(AGENT_REF).data["spec"].get(
+        "outputSchema", bundle.get(TASK_REF).data["spec"].get("outputs")))
+    projected = {"type": "string", "enum": ["frozen-requirement"]}
+    validated = []
+    def validate(record):
+        assert record["outputSchema"] == declared
+        validated.append(record["id"])
+    def resolve(output):
+        return resolve_agent_with_budget(TASK_REF, AGENT_REF, bundle, correlation=ctx,
+            resolved_at=NOW, store=store, workflow_execution=workflow, input_tokens=10,
+            validate_resolved=validate, invocation_output_schema=output)
+    resolved, budget = resolve(projected)
+    assert store.get(resolved["id"])["outputSchema"] == projected
+    if durable:
+        store = DurableJsonRuntimeObjectStore(path)
+    again, recovered = resolve(projected)
+    assert again.as_dict() == resolved.as_dict()
+    assert len(validated) == 2
+    assert recovered._reservation == budget._reservation
+    before = store.get(workflow["id"])
+    assert before["budgetConsumption"]["workflow"]["reservedModelInvocations"] == 1
+    with pytest.raises(AgentResolutionError, match="different invocation outputSchema"):
+        resolve({"type": "string", "enum": ["different-requirement"]})
+    assert store.get(workflow["id"]) == before
+    assert store.get(resolved["id"]) == resolved.as_dict()
+
+
+@pytest.mark.parametrize("durable", [False, True])
 def test_concurrent_tasks_cannot_both_reserve_last_unit(tmp_path, durable):
     path = tmp_path / "runtime.json"
     store, bundle, workflow, ctx, task = setup(store=DurableJsonRuntimeObjectStore(path) if durable else None)

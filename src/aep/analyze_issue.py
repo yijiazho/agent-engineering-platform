@@ -126,9 +126,9 @@ class AnalyzeIssueTaskHandler:
                 workflow_execution=workflow,
                 input_tokens=context_package.get("tokenCount"),
                 validate_resolved=lambda agent: self._validate_resolved_contract(agent, task_output_schema),
+                invocation_output_schema=self._invocation_schema(task_output_schema, task_execution, context_package),
             )
             resolved_record = resolved_agent.as_dict()
-            resolved_record["outputSchema"] = self._invocation_schema(resolved_record["outputSchema"], task_execution, context_package)
             saved_agent = self._runtime_store.create(
                 resolved_record,
                 deterministic_key=f"resolved-agent:{task_execution['id']}",

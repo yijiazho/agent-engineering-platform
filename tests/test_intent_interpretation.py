@@ -320,6 +320,34 @@ def test_real_two_task_route_freezes_and_consumes_identities_without_grants(tmp_
         r["id"] for field in ("requirements", "constraints") for r in intent[field]}
 
 
+def test_model_selection_planner_persists_projected_schema_before_dispatch(tmp_path):
+    from test_intent_planning import step, payloads
+    def selection(values):
+        model = next(r for r in values if r["kind"] == "Model")
+        policy_ref = {"kind": "ModelSelectionPolicy", "name": "intent-selection", "version": "1.0.0"}
+        values.append({"apiVersion": "aep.dev/v1alpha1", "kind": "ModelSelectionPolicy",
+            "metadata": {"name": policy_ref["name"], "version": policy_ref["version"]},
+            "spec": {"strategy": "DECLARED_ORDER", "candidates": [
+                {"kind": "Model", "name": model["metadata"]["name"], "version": model["metadata"]["version"]}]}})
+        for agent in (r for r in values if r["kind"] == "Agent"):
+            agent["spec"]["modelSelectionRef"] = policy_ref
+    run = setup(tmp_path, mutate_resources=selection, duplicate=True)
+    step(run)
+    intent = payloads(run, "INTENT_CONTRACT")[0]
+    invoke = run.adapter.invoke
+    def verify_before_dispatch(request):
+        planner = next(t for t in run.store.list_by_workflow_execution(run.workflow["id"])
+                       if t.get("kind") == "TaskExecution" and t["taskRef"]["name"] == "build-implementation-plan")
+        saved = run.store.get(planner["modelAdmission"]["resolvedAgentId"])
+        assert saved["outputSchema"] == schema("planProposal", intent)
+        return invoke(request)
+    run.adapter.invoke = verify_before_dispatch
+    step(run)
+    assert all(r.succeeded for r in run.results), run.results
+    assert len(run.adapter.requests) == 2
+    assert len(payloads(run, "OUTCOME_PLAN")) == 1
+
+
 @pytest.mark.parametrize("invalid", ["schema", "unknown", "unowned", "source"])
 def test_failed_proposals_preserve_inspectable_non_authorizing_attempts(tmp_path, invalid):
     from test_intent_planning import step, payloads

@@ -151,8 +151,8 @@ promotion remain assigned to AEP-096, AEP-088, AEP-097 and later tasks.
 
 Review regressions cover reordered requirements/constraints, both missing-owner
 directions, publication/read round-trips and real analysis/planning handler
-evidence. On CPython 3.12, the v2 suite passes all 51 cases; the compatibility run
-below passes 225 cases. Changed-document links and `git diff --check` also pass.
+evidence. On CPython 3.12, that review's v2 run passed all 51 cases; the compatibility
+run below passed 225 cases. Changed-document links and `git diff --check` also passed.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/test_intent_contracts.py tests/test_intent_planning.py tests/test_planning_evidence_inspection.py tests/test_inspection_cli.py -q --tb=short
@@ -160,3 +160,27 @@ below passes 225 cases. Changed-document links and `git diff --check` also pass.
 
 Architecture guidance is synchronized; existing curated knowledge source paths already cover these
 files. No Resource configuration or derived knowledge snapshot changes are needed.
+
+### Model-Selection Admission Follow-Up
+
+The planner's frozen-reference schema is now supplied to admission before its
+ResolvedAgent is persisted, avoiding a conflict when `modelSelectionRef` is
+configured. Declared Agent/Task schema compatibility is checked before binding
+the invocation schema. Recovery checks the same projection and reuses the
+existing reservation without replacing immutable admission evidence.
+
+Regressions inspect the persisted schema before a real v2 planner dispatch,
+exercise duplicate handler execution, and verify in-memory/durable admission
+recovery and rejection of a changed projection. Architecture and budget admission
+guidance are synchronized; curated source paths already cover these changes.
+
+Validation on CPython 3.12:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_interpretation.py tests/test_model_admission.py tests/test_analyze_issue.py -q --tb=short
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_planning.py tests/test_generate_patch.py -q --tb=short
+```
+
+Results: 240 passed in the intent/admission/AnalyzeIssue run; 132 passed and
+1 skipped in legacy planning/patch compatibility. Changed-document links and
+`git diff --check` pass. No production Resource or derived snapshot edits are needed.

@@ -10,6 +10,13 @@ Handler output-schema and Tool contracts are validated inside admission before
 the reservation is committed. A contract failure rolls back the decision and
 allowance together.
 
+Handlers can supply a trusted `invocation_output_schema` to admission. The
+declared Agent schema is validated first; the invocation schema is then bound
+to the ResolvedAgent before the transaction persists it. This supports frozen
+reference projection for v2 intent planning without a second, conflicting write.
+Recovery checks the same projected schema and reuses the existing reservation;
+a changed projection is rejected without rewriting admission evidence.
+
 The in-memory store uses its writer lock with rollback. The durable JSON store
 uses the existing cross-process writer fence and commits one checkpoint.
 Unsupported stores fail closed. Admission never adds a Model consumption scope:

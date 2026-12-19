@@ -83,6 +83,10 @@ contract API, not an implemented clarification dispatch or approval controller.
 The planner receives the frozen intent and revision-bound grounding through
 Context Builder. Controller-projected ResolvedAgent schemas narrow obligation,
 literal and supplementary-check references to the corresponding frozen sets.
+The specialized schema is bound before model-selection admission persists the
+ResolvedAgent, decision and budget reservation. The declared Agent schema is
+still validated against the Task contract first. Admission recovery requires
+the same projected schema and reuses its existing reservation.
 The specialized schema is persisted before model dispatch. Provider projection
 is a generation aid; full server-side schema and reference checks remain active.
 An empty reference set never becomes unrestricted authority.
