@@ -412,7 +412,7 @@ class ContextBuilder:
                 counts = {}
                 for outcome in report.get("outcomes", ()):
                     reason = outcome.get("reason")
-                    if reason not in {"SELECTED", "CANDIDATE_LIMIT", "SOURCE_LIMIT", "BYTE_LIMIT", "TOKEN_LIMIT"}:
+                    if reason not in {"SELECTED", "CANDIDATE_LIMIT", "SOURCE_LIMIT", "BYTE_LIMIT", "TOKEN_LIMIT", "LEXICAL_SOURCE_SIZE_LIMIT"}:
                         reason = "OTHER"
                     counts[reason] = counts.get(reason, 0) + 1
                 summary["outcomeCounts"] = counts

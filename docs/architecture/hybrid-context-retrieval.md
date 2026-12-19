@@ -55,6 +55,11 @@ precede fusion order. Remaining candidates follow fused score and identity.
 The final selection skips candidates exceeding count, per-path, serialized
 metadata byte or token bounds and records the exclusion reason. Candidate
 metadata uses the same conservative byte-based token estimate. Candidate text
+outside index membership is read only within the configured byte ceiling.
+Oversized unindexed lexical files are omitted with LEXICAL_SOURCE_SIZE_LIMIT
+evidence and a ContextPackage omission count; other read/integrity failures still
+block retrieval. This omission does not certify the candidate as irrelevant.
+Candidate text
 is not automatically authorized as planning evidence or an editable target.
 
 Chunk expansion takes at most `maxPerPath` chunks per lexical file, ordered by

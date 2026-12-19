@@ -752,6 +752,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     semantic.add_argument("--root", type=Path)
     semantic.add_argument("--revision")
     semantic.add_argument("--knowledge", help="exact KnowledgeBase name:version")
+    semantic.add_argument("--workflow", help="exact Workflow name:version for snapshot scanner selection")
     semantic.add_argument("--retry-of", help="failed SemanticIndexBuild id to supersede")
     explain = sub.add_parser("explain"); explain.add_argument("id")
     replay = sub.add_parser("replay", help="create a replay derived from a prior execution")
@@ -803,7 +804,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 try:
                     result = build_from_repository(index_file=args.index_file, root=args.root,
                         revision=args.revision, knowledge=args.knowledge,
-                        api_key=os.environ.get("OPENAI_API_KEY", ""), retry_of=args.retry_of)
+                          api_key=os.environ.get("OPENAI_API_KEY", ""), retry_of=args.retry_of,
+                          workflow=args.workflow)
                 except EmbeddingError as error:
                     raise InspectionError(error.code, "semantic build could not start") from None
                 print(json.dumps(result, indent=2, sort_keys=True))

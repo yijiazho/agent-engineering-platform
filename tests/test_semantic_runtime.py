@@ -163,6 +163,68 @@ def test_lexical_tasks_do_not_open_sqlite_or_require_embedding_credentials(setup
     assert not (tmp_path / "unused").exists()
 
 
+def test_oversized_unindexed_lexical_candidate_is_a_recorded_omission(setup, tmp_path):
+    from test_semantic_index import write, commit
+    from aep.repository_knowledge import MvpRepositoryScanner
+    from aep.dogfood_runtime import _pinned_workspace_reader
+    root, resources, _, old_index = setup
+    write(root, ".ai/agents/semantic.yaml", "x" * 38513)
+    revision = commit(root)
+    snapshot = MvpRepositoryScanner().scan(root, revision=revision)
+    data, workflow, execution, provider, knowledge, runtime, _, _ = configured(
+        (root, resources, snapshot, old_index), tmp_path)
+    data["spec"]["hybridRetrieval"]["maxBytes"] = 12000
+    runtime._retrievers[("analyze", "1.0.0")].source_reader = _pinned_workspace_reader(root, revision)
+    report = runtime.retrieve(knowledge=knowledge, task=data, workflow=workflow,
+        execution=execution, event={"issue": {"title": "Improve semantic retrieval", "body": ""}}, terms=("semantic",))
+    assert report["mode"] == "HYBRID" and provider.calls
+    assert {"path": ".ai/agents/semantic.yaml", "startLine": 1,
+            "reason": "LEXICAL_SOURCE_SIZE_LIMIT"} in report["outcomes"]
+    assert all(c["path"] != ".ai/agents/semantic.yaml" for c in report["candidates"])
+
+
+def test_build_scanner_ignores_unrelated_relationship_tasks(setup):
+    from aep.semantic_index import scanner_for_workflow
+    from aep.repository_knowledge import scanner_for_tasks
+    from test_repository_relationships import CONFIG
+    root, resources, snapshot, _ = setup
+    ordinary = Resource(ResourceRef("Task", "ordinary", "1.0.0"), Path("ordinary.json"),
+        {"spec": {"requiredContext": []}}, ())
+    unrelated = Resource(ResourceRef("Task", "unrelated", "1.0.0"), Path("unrelated.json"),
+        {"spec": {"requiredContext": ["repository-relationships"], "relationshipRetrieval": CONFIG}}, ())
+    workflow = Resource(ResourceRef("Workflow", "target", "1.0.0"), Path("workflow.json"),
+        {"spec": {"tasks": [{"taskRef": {"kind": "Task", "name": "ordinary", "version": "1.0.0"}}]}}, ())
+    resources = replace(resources, resources=resources.resources + (ordinary, unrelated, workflow))
+    actual = scanner_for_workflow(resources, "target:1.0.0").scan(root, revision=snapshot.repository_revision)
+    assert actual.snapshot_version == snapshot.snapshot_version
+    assert scanner_for_tasks((ordinary, unrelated)).scan(root, revision=snapshot.repository_revision).snapshot_version != actual.snapshot_version
+    assert scanner_for_workflow(resources).scan(root, revision=snapshot.repository_revision).snapshot_version == actual.snapshot_version
+    second = replace(workflow, ref=ResourceRef("Workflow", "other", "1.0.0"))
+    multiple = replace(resources, resources=resources.resources + (second,))
+    with pytest.raises(EmbeddingError, match="WORKFLOW_REQUIRED"):
+        scanner_for_workflow(multiple)
+
+
+def test_non_size_source_errors_remain_failures(setup, tmp_path):
+    from aep.planning_evidence import PlanningEvidenceInspectionError
+    from test_semantic_index import write, commit
+    from aep.repository_knowledge import MvpRepositoryScanner
+    root, resources, _, old_index = setup
+    write(root, ".ai/semantic.txt", "small unindexed file")
+    revision = commit(root)
+    snapshot = MvpRepositoryScanner().scan(root, revision=revision)
+    data, workflow, execution, provider, knowledge, runtime, _, _ = configured(
+        (root, resources, snapshot, old_index), tmp_path)
+    class Reader:
+        def inspect(self, path, *args, **kwargs):
+            raise PlanningEvidenceInspectionError("REVISION_MISMATCH", path=path)
+    runtime._retrievers[("analyze", "1.0.0")].source_reader = Reader()
+    with pytest.raises(EmbeddingError, match="QUERY_FAILURE"):
+        runtime.retrieve(knowledge=knowledge, task=data, workflow=workflow,
+            execution=execution, event={}, terms=("semantic",))
+    assert not provider.calls
+
+
 def test_scheduled_analysis_and_planning_share_budget_with_semantic_query(tmp_path):
     from test_intent_interpretation import setup as workflow_setup
     from test_intent_planning import step, payloads

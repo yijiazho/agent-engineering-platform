@@ -555,7 +555,8 @@ class LocalSemanticIndex:
 
 
 def build_from_repository(*, index_file: Path, root: Path, revision: str,
-                          knowledge: str, api_key: str, retry_of: str | None = None) -> dict:
+                          knowledge: str, api_key: str, retry_of: str | None = None,
+                          workflow: str | None = None) -> dict:
     """Explicit single-worker operator entry point; no background indexing."""
     from aep.embedding_provider import OpenAIEmbeddingProvider
     from aep.execution_checkout import RepositoryIdentity
@@ -568,8 +569,9 @@ def build_from_repository(*, index_file: Path, root: Path, revision: str,
         config, model, _, _, _ = index._resolve(resources, reference)
         binding = resources.workspace.data["spec"]["repository"]
         repository = RepositoryIdentity(binding["provider"], binding["owner"], binding["name"]).canonical
-        from aep.repository_knowledge import scanner_for_tasks
-        snapshot = scanner_for_tasks(resources.by_kind("Task")).scan(root, revision=revision)
+        snapshot = scanner_for_workflow(resources, workflow).scan(root, revision=revision)
+    except EmbeddingError:
+        raise
     except Exception:
         raise EmbeddingError("INVALID_CONFIGURATION") from None
     if model["spec"]["provider"] != "openai":
@@ -593,3 +595,24 @@ def build_from_repository(*, index_file: Path, root: Path, revision: str,
     return index.build(root=root, repository=repository, snapshot=snapshot, resources=resources,
         knowledge_ref=reference, provider=OpenAIEmbeddingProvider(api_key), coordinator=coordinator,
         retry_of=retry_of)
+
+
+def scanner_for_workflow(resources, workflow=None):
+    """Use the same exact Workflow Task set as the execution worker."""
+    from aep.repository_knowledge import scanner_for_tasks
+    workflows = resources.by_kind("Workflow")
+    if workflow is not None:
+        name, version = workflow.split(":")
+        selected = resources.get(ResourceRef("Workflow", name, version))
+        if selected is None:
+            raise EmbeddingError("INVALID_CONFIGURATION")
+    elif len(workflows) == 1:
+        selected = workflows[0]
+    elif workflows:
+        raise EmbeddingError("WORKFLOW_REQUIRED")
+    else:
+        return scanner_for_tasks(())
+    tasks = [resources.get(ResourceRef.from_mapping(node["taskRef"])) for node in selected.data["spec"]["tasks"]]
+    if any(task is None for task in tasks):
+        raise EmbeddingError("INVALID_CONFIGURATION")
+    return scanner_for_tasks(tasks)

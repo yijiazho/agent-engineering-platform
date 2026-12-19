@@ -131,12 +131,15 @@ and its existing secret mounts, run this operator command in a one-off worker
 container, substituting the exact intended execution revision:
 
 ```sh
-python -m aep.inspection_cli semantic --index-file /var/lib/aep/semantic/repository.sqlite build --root /srv/aep/resources --revision <execution-commit> --knowledge aep-semantic-repository:1.0.0
+python -m aep.inspection_cli semantic --index-file /var/lib/aep/semantic/repository.sqlite build --root /srv/aep/resources --revision <execution-commit> --knowledge aep-semantic-repository:1.0.0 --workflow issue-to-pr:1.43.0
 ```
 
 The Resource checkout must contain the commit's Git objects. The build uses the
-same Task-selected knowledge scanner as workflow execution, including optional
-relationship indexing. Inspect a successful build before restarting the worker.
+same exact Workflow Task set as execution, including optional relationship
+indexing. Unrelated Tasks do not change the snapshot. A collection with one
+Workflow can infer that target; multiple Workflows require explicit --workflow
+name:version. Standalone indexing without a Workflow uses the default scanner.
+Inspect a successful build before restarting the worker.
 The query policy selects an existing generation matching the exact revision,
 snapshot and configuration; it never builds one or substitutes another revision.
 The production Task has no lexical fallback configured. A missing matching

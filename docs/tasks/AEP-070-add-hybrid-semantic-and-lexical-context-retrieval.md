@@ -211,6 +211,20 @@ Validation on Windows with CPython 3.12.1:
 
 ### Earlier Retrieval Review
 
+PR #159 follow-up: oversized unindexed lexical candidates now produce bounded
+LEXICAL_SOURCE_SIZE_LIMIT omission evidence instead of aborting the query.
+Other source errors remain failures. Explicit builds resolve scanner settings
+from --workflow name:version (or the sole Workflow), matching the runner's exact
+Task references and ignoring unrelated relationship-enabled Tasks. Multiple
+Workflows require a target; standalone indexing uses the default scanner.
+Regressions cover a committed oversized .ai candidate and a committed repository
+whose unrelated relationship Task would otherwise change snapshot identity.
+
+Review validation on CPython 3.12.1: the semantic-runtime suite passes 14 tests.
+The combined runtime, hybrid retrieval, semantic index, inspection CLI and Context
+Builder run passes 197 tests. Five changed-document links, 97 task statuses,
+schema-copy parity and `git diff --check` pass. No live build or deployment ran.
+
 Semantic retrieval now receives the Task's path-prefix and suffix scope before
 the index applies count and candidate-byte limits. A shared path-boundary
 predicate serves lexical and semantic retrieval, so `src` and `src/` include

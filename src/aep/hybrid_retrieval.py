@@ -218,7 +218,8 @@ class HybridRetriever:
         self._save(record)
         if problem and problem not in p["fallbackErrors"]:
             raise EmbeddingError(problem)
-        lexical = self._lexical(knowledge, {**record, "policy": p}, terms, generation if not problem else {})
+        excluded = []
+        lexical = self._lexical(knowledge, {**record, "policy": p}, terms, generation if not problem else {}, excluded)
         semantic = []
         if not problem:
             permission = p["disclosure"]
@@ -299,14 +300,14 @@ class HybridRetriever:
                 raise EmbeddingError("INDEX_MISMATCH")
         selected, outcomes = fuse(lexical, [h for h in semantic if self._allowed(h, p)], p)
         return {"mode": "LEXICAL_ONLY" if problem else "HYBRID", "degradedReason": problem,
-                "candidates": selected, "outcomes": outcomes}
+                "candidates": selected, "outcomes": excluded + outcomes}
 
     @staticmethod
     def _allowed(hit, policy):
         from aep.repository_knowledge import _matches_path_filters
         return _matches_path_filters(hit["path"], policy["pathPrefixes"], policy["suffixes"])
 
-    def _lexical(self, knowledge, record, terms, generation):
+    def _lexical(self, knowledge, record, terms, generation, excluded=None):
         from aep.repository_knowledge import CandidateFileQuery
         p = record["policy"]
         results = knowledge.search_candidate_files(CandidateFileQuery(terms=terms, limit=p["lexicalLimit"],
@@ -328,8 +329,16 @@ class HybridRetriever:
                 if self.source_reader is None:
                     raise EmbeddingError("SOURCE_UNAVAILABLE")
                 from hashlib import sha256
-                observed = self.source_reader.inspect(path, record["revision"], max_bytes=p["maxBytes"],
-                    strategy="COMPLETE_BLOB_SCAN", status_scan_bytes=p["maxBytes"])
+                from aep.planning_evidence import PlanningEvidenceInspectionError
+                try:
+                    observed = self.source_reader.inspect(path, record["revision"], max_bytes=p["maxBytes"],
+                        strategy="COMPLETE_BLOB_SCAN", status_scan_bytes=p["maxBytes"])
+                except PlanningEvidenceInspectionError as error:
+                    if error.reason != "SIZE_LIMIT_EXCEEDED":
+                        raise
+                    if excluded is not None:
+                        excluded.append({"path": path, "startLine": 1, "reason": "LEXICAL_SOURCE_SIZE_LIMIT"})
+                    continue
                 raw = observed.content.encode("utf-8")
                 actual = sha256(raw).hexdigest()
                 if len(raw) != observed.blob_size or len(raw) != observed.inspected_bytes or actual != observed.blob_sha256:
