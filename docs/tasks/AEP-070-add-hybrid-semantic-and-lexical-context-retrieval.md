@@ -5,8 +5,10 @@
 Implementation is in progress. The opt-in API, Task policy schema, query
 evidence, fusion and Context Builder integration are implemented; see
 [hybrid context retrieval](../architecture/hybrid-context-retrieval.md).
-Production composition, expanded regression coverage and interrupted budget
-reservation recovery remain to be verified before completion.
+Production composition is implemented, including versioned self-hosted opt-in
+Resources and exact revision/snapshot generation selection. Expanded exact
+identifier acceptance coverage and interrupted budget reservation recovery remain
+open before completion. Live index builds and deployment remain operator actions.
 
 ## Context
 
@@ -158,6 +160,56 @@ The implementation must:
   when hybrid retrieval is used in the issue-to-PR context pipeline.
 
 ## PR Review Follow-Up
+
+### Self-Hosted Semantic Wiring
+
+The self-hosted runner composes `LocalSemanticIndex`, the repository-knowledge
+provider and execution-budgeted `HybridRetriever` under the existing durable
+state mount. Opted-in Tasks declare exactly one semantic KnowledgeBase. The
+OpenAI adapter supplies endpoint-scoped embedding credentials and the existing
+Model admission coordinator; legacy lexical Tasks require no semantic runtime.
+
+`hybridRetrieval` policy version 2 uses EXECUTION_REVISION selection instead of
+embedding a generation ID in the Task. It selects exactly one completed matching
+revision/snapshot/configuration and records the selected ID in query evidence.
+There is no newest-generation fallback or automatic build. Version 1 retains
+its direct generation ID semantics. Missing/ambiguous matches block dispatch.
+
+The bundle opts in `analyze-issue:1.17.0` through `issue-to-pr:1.43.0`, with a
+separate `aep-semantic-repository:1.0.0` and `repository-embedding:1.0.0`. Task and
+Workflow invocation ceilings include one query embedding. The explicit build CLI
+supports the self-hosted secret-file configuration and Task-selected scanner.
+The Python standard library supplies SQLite; local persistence/reopen checks
+pass and the service image verifies SQLite during its build. No server install
+or vector database is needed. The local empty store is under `.aep/semantic/`.
+
+Repository-specific egress permissions, budgets, exclusions and Model pricing
+are versioned Resources. Curated knowledge paths already cover the changed
+source/docs and schema material; no derived snapshot is hand-edited.
+Explicit builds and deployment are still operator actions. This follow-up does
+not close interrupted reservation recovery or the remaining exact-identifier
+acceptance audit, so AEP-070 remains In Progress.
+
+Validation on Windows with CPython 3.12.1:
+
+* `.\.venv\Scripts\python.exe -m pytest -q --tb=short`: 2,256 passed, 4 skipped.
+* `.\.venv\Scripts\python.exe -m pytest tests/test_semantic_runtime.py -q --tb=short`:
+  11 passed, including real scheduled analysis/planning with query/cognitive
+  budget sharing, duplicate execution, secret-file explicit builds, generation
+  mismatch/ambiguity rejection and classified context failures.
+* Supporting hybrid, model invocation, Resource, self-hosting and deployment run:
+  128 passed, 1 skipped (the opt-in service-image test).
+* SQLite persistence/reopen and empty durable-index initialization pass locally.
+  No live embedding request or deployment was performed.
+* The source service image builds successfully, including its SQLite probe.
+  A network-disabled, read-only container imports the semantic runtime and creates
+  and reopens the index successfully with SQLite 3.46.1. This is a local image
+  check, not publication or live deployment evidence.
+* 196 changed-document relative links, all 97 task statuses, source/packaged
+  schema parity and `git diff --check` pass. Stage 4 is corrected to In Progress;
+  completing AEP-095 did not close its AEP-071/AEP-072 prerequisites.
+
+### Earlier Retrieval Review
 
 Semantic retrieval now receives the Task's path-prefix and suffix scope before
 the index applies count and candidate-byte limits. A shared path-boundary

@@ -70,9 +70,10 @@ Provider errors never advance to a different Model.
 
 ## Bounded Issue-To-PR Example
 
-The repository workflow `issue-to-pr:1.41.0` permits at most eight provider
+The repository workflow `issue-to-pr:1.43.0` permits at most nine provider
 attempts, 400,000 aggregate input tokens, 256,000 aggregate output tokens, and
-USD 5. Each cognitive Task narrows this to two attempts, 120,000 input tokens,
+USD 5. AnalyzeIssue permits three attempts including its query embedding; other
+cognitive Tasks permit two attempts. Task ceilings remain 120,000 input tokens,
 64,000 output tokens, and USD 2. `inputContextTokenBudget` independently bounds
 ContextPackage construction.
 

@@ -1,0 +1,91 @@
+{
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "KnowledgeBase",
+  "metadata": {
+    "name": "aep-semantic-repository",
+    "version": "1.0.0"
+  },
+  "spec": {
+    "sources": [
+      {
+        "type": "docs",
+        "path": "README.md",
+        "limit": 1
+      },
+      {
+        "type": "docs",
+        "path": "docs/architecture/",
+        "limit": 4
+      },
+      {
+        "type": "adr",
+        "path": "docs/adr/",
+        "limit": 4
+      },
+      {
+        "type": "docs",
+        "path": "docs/tasks/",
+        "limit": 4
+      },
+      {
+        "type": "repository",
+        "path": "schemas/",
+        "limit": 4
+      },
+      {
+        "type": "repository",
+        "path": "src/",
+        "limit": 8
+      },
+      {
+        "type": "repository",
+        "path": "tests/",
+        "limit": 8
+      }
+    ],
+    "indexing": {
+      "strategy": "hybrid",
+      "semantic": {
+        "modelRef": {
+          "kind": "Model",
+          "name": "repository-embedding",
+          "version": "1.0.0"
+        },
+        "dimensions": 1536,
+        "metric": "cosine",
+        "normalization": "l2",
+        "maxFileBytes": 1048576,
+        "maxChunkBytes": 8192,
+        "batchSize": 16,
+        "excludePaths": [
+          "**/private/**"
+        ],
+        "policyRefs": [],
+        "budgets": {
+          "maxFiles": 2000,
+          "maxChunks": 10000,
+          "maxInvocations": 1000,
+          "maxInputTokens": 20000000,
+          "maxDurationMs": 1200000,
+          "maxCostUsd": 1
+        },
+        "egress": {
+          "repository": "github:yijiazho/agent-engineering-platform",
+          "contentClasses": [
+            "source",
+            "documentation",
+            "configuration"
+          ],
+          "modelRef": {
+            "kind": "Model",
+            "name": "repository-embedding",
+            "version": "1.0.0"
+          },
+          "provider": "openai"
+        }
+      }
+    },
+    "refreshPolicy": "manual",
+    "visibility": "workspace"
+  }
+}

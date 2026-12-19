@@ -46,6 +46,10 @@ the Resource checkout and state directory non-overlapping. The image is pulled
 by digest, runs with a read-only root filesystem, and mounts the pinned Resource
 checkout read-only. Durable ingress, checkout ownership, source cache,
 worktrees, evidence, and credential leases live under `AEP_STATE_DIRECTORY`.
+The semantic-enabled AnalyzeIssue Task also uses a persistent SQLite index under
+`semantic/repository.sqlite`. Build a matching index explicitly before dispatching
+an issue at a new revision; see [semantic opt-in operations](semantic-repository-index.md#self-hosted-opt-in).
+The worker does not start index builds. Keep it stopped during the explicit build.
 Startup verifies the checkout is detached and completely clean before loading
 `.ai/`; a modified or untracked file fails every service. The deployment also
 passes `AEP_STATE_DIRECTORY` as the host-visible Docker state root so nested

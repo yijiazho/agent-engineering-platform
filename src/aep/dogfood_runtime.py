@@ -754,13 +754,24 @@ class DogfoodWorkflowRunner:
                 raise DogfoodReconciliationError("WorkflowExecution identity drifted")
         if execution.get("status") in {"SUCCEEDED", "FAILED", "CANCELLED"}:
             return execution_id
+        from aep.semantic_runtime import compose_semantic_context
+        source_reader = _pinned_workspace_reader(checkout.workspace_path, revision)
+        from aep.embedding_provider import EmbeddingError
+        try:
+            knowledge, hybrid = compose_semantic_context(
+                resources=self._resources,
+                tasks=[self._resources.get(ResourceRef.from_mapping(node["taskRef"]))
+                       for node in workflow.data["spec"]["tasks"]],
+                snapshot=snapshot, knowledge=knowledge, runtime_store=self._store,
+                state_root=self._state_root, models=self._model, source_reader=source_reader)
+        except EmbeddingError as error:
+            raise DogfoodReconciliationError("HYBRID_" + error.code) from None
         context_builder = ContextBuilder(
             repository_knowledge=knowledge,
             artifact_store=self._artifacts,
             runtime_store=self._store,
-            repository_file_reader=_pinned_workspace_reader(
-                checkout.workspace_path, revision
-            ),
+            repository_file_reader=source_reader,
+            hybrid_retriever=hybrid,
             reused_contexts=request.get("reusedContexts"),
             expected_context_identities=request.get("expectedContextIdentities"),
             require_reused_context=bool(request.get("requireReusedContext")),

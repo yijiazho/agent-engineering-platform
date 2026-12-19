@@ -5,7 +5,6 @@
   "additionalProperties": false,
   "required": [
     "version",
-    "generationId",
     "maxCandidates",
     "lexicalLimit",
     "semanticLimit",
@@ -26,12 +25,13 @@
   ],
   "properties": {
     "version": {
-      "const": "1"
+      "enum": ["1", "2"]
     },
     "generationId": {
       "type": "string",
       "minLength": 1
     },
+    "generationSelection": {"const": "EXECUTION_REVISION"},
     "maxCandidates": {
       "type": "integer",
       "minimum": 1,
@@ -163,5 +163,10 @@
         }
       }
     }
-  }
+  },
+  "allOf": [{
+    "if": {"properties": {"version": {"const": "1"}}},
+    "then": {"required": ["generationId"], "not": {"required": ["generationSelection"]}},
+    "else": {"required": ["generationSelection"], "not": {"required": ["generationId"]}}
+  }]
 }

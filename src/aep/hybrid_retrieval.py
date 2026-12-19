@@ -202,14 +202,16 @@ class HybridRetriever:
         p["pathPrefixes"] = sorted(set(scope.path_prefixes))
         p["suffixes"] = sorted(set(scope.suffixes))
         config, model, _, embedding, configuration = self.index._resolve(self.resources, self.knowledge_ref)
-        with self.index._db() as db:
-            row = db.execute("SELECT body,valid FROM generations WHERE id=?", (p["generationId"],)).fetchone()
-        problem = "GENERATION_UNAVAILABLE" if not row or not row[1] else None
-        generation = json.loads(row[0]) if row else {}
         expected = {"repository": config["egress"]["repository"], "revision": record["revision"], "snapshot": record["snapshot"],
                     "embeddingDigest": embedding, "configurationDigest": configuration,
                     "modelRef": config["modelRef"], "dimensions": config["dimensions"],
                     "metric": config["metric"], "normalization": config["normalization"]}
+        if p["version"] == "2":
+            p["generationId"] = self.index.matching_generation(expected)
+        with self.index._db() as db:
+            row = db.execute("SELECT body,valid FROM generations WHERE id=?", (p["generationId"],)).fetchone()
+        problem = "GENERATION_UNAVAILABLE" if not row or not row[1] else None
+        generation = json.loads(row[0]) if row else {}
         if not problem and any(generation.get(k) != v for k, v in expected.items()):
             problem = "INDEX_MISMATCH"
         record["indexBinding"] = {**expected, "generationId": p["generationId"]}

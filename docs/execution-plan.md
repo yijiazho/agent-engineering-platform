@@ -273,8 +273,12 @@ constraints, equivalent valid implementations and false-rejection measurements.
 AEP-072 reuses AEP-085/AEP-086 contracts for changed-path verification and feeds
 AEP-090; AEP-071 durability is required before AEP-091 follow-up orchestration.
 Existing scope/preimage checks remain active until explicit versioned migration.
-AEP-069/AEP-070 are optional retrieval enhancements, not prerequisites. The legacy
-completed tasks retain their status; the new phase does not imply a completed live
+AEP-069/AEP-070 are optional retrieval enhancements, not prerequisites. The
+semantic index and self-hosted hybrid wiring are implemented. The new versioned
+AnalyzeIssue opt-in selects existing exact-revision generations from durable
+SQLite; builds remain explicit. AEP-070 remains In Progress for its remaining
+acceptance work, including interrupted query-budget reservation recovery.
+Legacy completed tasks retain their status; the new phase does not imply a completed live
 pilot or change current publication authority.
 
 # Dependency Tracker
@@ -427,7 +431,7 @@ AEP-071 durability work or the later bounded-correction controllers complete.
 | 1 | Shared workflow resume prerequisite | [AEP-058](tasks/AEP-058-implement-workflow-execution-resume.md) | Completed |
 | 2 | Evidence contracts | [AEP-085](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Completed |
 | 3 | Grounded analysis/planning and bounded relationship context | [AEP-086](tasks/AEP-086-ground-intent-and-outcome-based-plans.md), [AEP-087](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
-| 4 | Durable attempts, changed-path evidence and intent separation | [AEP-071](tasks/AEP-071-harden-durable-runtime-checkpoint-and-audit-events.md), [AEP-072](tasks/AEP-072-bind-documentation-scope-constraints.md), [AEP-095](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | Completed |
+| 4 | Durable attempts, changed-path evidence and intent separation | [AEP-071](tasks/AEP-071-harden-durable-runtime-checkpoint-and-audit-events.md), [AEP-072](tasks/AEP-072-bind-documentation-scope-constraints.md), [AEP-095](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | In Progress |
 | 5 | Scope grants and verification capability routing | [AEP-088](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md), [AEP-096](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Not Started |
 | 6 | General scoped edits and bounded proposal repair | [AEP-089](tasks/AEP-089-support-general-edits-within-verified-scope.md), [AEP-097](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Not Started |
 | 7 | Candidate outcome verification and uncertainty | [AEP-090](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |

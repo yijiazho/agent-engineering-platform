@@ -168,6 +168,18 @@ class LocalSemanticIndex:
             if db.execute("UPDATE generations SET valid=0 WHERE id=?", (generation_id,)).rowcount != 1:
                 raise EmbeddingError("GENERATION_UNAVAILABLE")
 
+    def matching_generation(self, binding: dict) -> str | None:
+        """Select one complete exact binding, never the newest generation."""
+        with self._db() as db:
+            matches = []
+            for body, in db.execute("SELECT body FROM generations WHERE valid=1 ORDER BY id"):
+                generation = json.loads(body)
+                if all(generation.get(k) == v for k, v in binding.items()):
+                    matches.append(generation["id"])
+        if len(matches) > 1:
+            raise EmbeddingError("INDEX_AMBIGUOUS")
+        return matches[0] if matches else None
+
     def _resolve(self, resources: ResourceCollection, knowledge_ref: ResourceRef):
         knowledge = resources.get(knowledge_ref)
         if knowledge is None or knowledge.kind != "KnowledgeBase":
@@ -547,7 +559,6 @@ def build_from_repository(*, index_file: Path, root: Path, revision: str,
     """Explicit single-worker operator entry point; no background indexing."""
     from aep.embedding_provider import OpenAIEmbeddingProvider
     from aep.execution_checkout import RepositoryIdentity
-    from aep.repository_knowledge import MvpRepositoryScanner
     from aep.resource_loader import ResourceLoader
     try:
         name, version = knowledge.split(":")
@@ -557,10 +568,23 @@ def build_from_repository(*, index_file: Path, root: Path, revision: str,
         config, model, _, _, _ = index._resolve(resources, reference)
         binding = resources.workspace.data["spec"]["repository"]
         repository = RepositoryIdentity(binding["provider"], binding["owner"], binding["name"]).canonical
-        snapshot = MvpRepositoryScanner().scan(root, revision=revision)
+        from aep.repository_knowledge import scanner_for_tasks
+        snapshot = scanner_for_tasks(resources.by_kind("Task")).scan(root, revision=revision)
     except Exception:
         raise EmbeddingError("INVALID_CONFIGURATION") from None
-    if model["spec"]["provider"] != "openai" or not api_key.strip():
+    if model["spec"]["provider"] != "openai":
+        raise EmbeddingError("INVALID_CONFIGURATION")
+    if not api_key.strip() and os.environ.get("AEP_OPENAI_API_KEY_FILE"):
+        from aep.model_providers import ModelAdapterRegistry
+        from aep.openai_model_provider import openai_model_adapter_from_environment
+        try:
+            adapter = openai_model_adapter_from_environment("openai")
+            provider, coordinator = ModelAdapterRegistry({"openai": adapter}).embedding_runtime(model)
+        except ValueError:
+            raise EmbeddingError("INVALID_CONFIGURATION") from None
+        return index.build(root=root, repository=repository, snapshot=snapshot, resources=resources,
+            knowledge_ref=reference, provider=provider, coordinator=coordinator, retry_of=retry_of)
+    if not api_key.strip():
         raise EmbeddingError("INVALID_CONFIGURATION")
     rate = model["spec"]["rateLimitPolicy"]
     coordinator = ProcessLocalModelAdmissionCoordinator(
