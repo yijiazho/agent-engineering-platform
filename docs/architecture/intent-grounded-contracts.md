@@ -7,6 +7,13 @@ available to opt-in callers. AEP-086 adds an isolated
 contracts and separate pre-candidate assessment schemas. The production Resource
 bundle still selects existing insertion contracts for all six Tasks.
 
+AEP-095 adds explicit `2.0.0` versions of INTENT_CONTRACT, GROUNDED_CONTEXT and
+OUTCOME_PLAN for an opt-in v2 interpretation boundary. See
+[v2 interpretation and findings](intent-interpretation-v2.md) for its separate
+collections, frozen identities, source authority and amendment/replay rules.
+Existing v1 payload interpretation below is unchanged; v2 grants, candidate
+verification and publication decisions are not implemented by this extension.
+
 ## Payloads And Ownership
 
 The schemas under `schemas/runtime/intent-grounded/v1/` describe JSON payloads

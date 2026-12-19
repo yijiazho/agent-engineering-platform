@@ -1,6 +1,6 @@
 # AEP-095: Separate Intent, Constraints And Supplementary Checks
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -71,3 +71,116 @@ legacy validators. Update schemas, fixtures, architecture and inspection docs.
 * [ADR-009](../adr/ADR-009-intent-grounded-execution.md)
 * [Intent-grounded execution](../architecture/intent-grounded-execution.md)
 * [Execution plan](../execution-plan.md)
+
+## Implementation
+
+`Task.spec.executionContract: intent-grounded/v2` selects a separate isolated
+two-Task analysis/planning route. The production `.ai/` bundle and v1 payloads
+retain their original interpretation. New `2.0.0` intent/grounding/plan contracts
+and proposal/assessment schemas live under `schemas/runtime/intent-planning/v2/`.
+The fixture uses new immutable Workflow/Task/Agent/Prompt/Evaluation versions.
+
+The controller supplies exact title/body source units with digest and character
+spans. It validates structural/source/coverage integrity, then freezes separate
+requirement, proposed-constraint and optional-check identities. Descriptive prose
+and proposed implementation targets do not determine identity. Interpretation
+is not certified by source attribution, and all satisfaction remains UNKNOWN.
+The complete source manifest, model interpretations and ambiguity remain evidence.
+
+Planning receives the frozen manifest and controller-projected reference choices.
+Server-side checks enforce complete requirement/constraint coverage, many-to-many
+step bindings and exact literal preservation. Optional checks cannot become user
+obligations or grant authority. Unknown verification and ambiguity retain review
+routing; malformed proposals retain bounded findings and their original JSON as
+non-authorizing EVALUATION_REPORT attempt evidence. Existing preflight/Policy
+failures keep their classification. There is no new retry loop.
+
+Typed artifact summaries expose findings/routing through safe inspection without
+source or raw-proposal bodies. Amendments require an exact parent and a reason;
+parent sources remain immutable. Rebuilt replay retains frozen IDs while normalizing
+known v2 runtime ownership. AEP-088/096/097 and later tasks still own grants,
+capability resolution, repair orchestration, verifiers and production promotion.
+
+See [architecture and operating rules](../architecture/intent-interpretation-v2.md),
+[fixtures](../../fixtures/intent-interpretation/README.md), and
+[regressions](../../tests/test_intent_interpretation.py).
+
+Existing curated KnowledgeBase sources already cover the updated README,
+architecture/task material, schemas, source and tests. No production Resource or
+KnowledgeBase configuration changes or derived snapshot edits are needed.
+
+## Validation
+
+Validation used the repository CPython 3.12 environment on Windows:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q --tb=short
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_interpretation.py -q --tb=short
+git diff --check
+```
+
+* Full local suite: 2,229 passed, 4 skipped.
+* Latest v2 regression run after final integrity refinements: 40 passed.
+* Supporting v1/v2 contract, handler, context, inspection, Resource loader,
+  provider-schema and self-hosting bundle run: 329 passed.
+* Regressions cover the synthetic issue #153 unknown `diffcheck` reference,
+  unowned constraint, optional checks, equivalent plans/decompositions, exact
+  literals/examples, fabricated origins, request amendments, frozen identities,
+  bounded proposals, persisted failure evidence and exact replay. Real scheduled
+  analysis/planning uses no live provider or Tool side effects and issues no grant.
+* Failed analysis invocation evidence cannot become authoritative merely because
+  its declared JSON Schema Evaluation passed. Reader checks bind accepted raw
+  proposals, invocation status, frozen manifests and producer evidence.
+* Changed-document links, schema/fixture JSON, unchanged production Resources,
+  task status totals and `git diff --check` are verified with this change.
+
+Interpretation fidelity remains unproven by schema/source checks. Capability
+resolution, scope grants, repair scheduling, candidate verification and production
+promotion remain assigned to AEP-096, AEP-088, AEP-097 and later tasks.
+
+## PR Review Follow-Up
+
+* Recompute frozen analysis assessments after source sorting and identity
+  assignment. Finding locations, ordering and bounded selection now round-trip
+  through contract publication, including uncertain interpretations.
+* Require a source-linked owner of each declared REQUIREMENT and CONSTRAINT
+  role. Mixed-role coverage cannot hide a missing obligation of either role.
+* Require at least one step for a requirement marked PLANNED. UNKNOWN requirements
+  can remain step-less with review routing; global constraints need no step.
+  Steps may inspect an already-satisfied outcome without requiring a mutation.
+
+Review regressions cover reordered requirements/constraints, both missing-owner
+directions, publication/read round-trips and real analysis/planning handler
+evidence. On CPython 3.12, that review's v2 run passed all 51 cases; the compatibility
+run below passed 225 cases. Changed-document links and `git diff --check` also passed.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_contracts.py tests/test_intent_planning.py tests/test_planning_evidence_inspection.py tests/test_inspection_cli.py -q --tb=short
+```
+
+Architecture guidance is synchronized; existing curated knowledge source paths already cover these
+files. No Resource configuration or derived knowledge snapshot changes are needed.
+
+### Model-Selection Admission Follow-Up
+
+The planner's frozen-reference schema is now supplied to admission before its
+ResolvedAgent is persisted, avoiding a conflict when `modelSelectionRef` is
+configured. Declared Agent/Task schema compatibility is checked before binding
+the invocation schema. Recovery checks the same projection and reuses the
+existing reservation without replacing immutable admission evidence.
+
+Regressions inspect the persisted schema before a real v2 planner dispatch,
+exercise duplicate handler execution, and verify in-memory/durable admission
+recovery and rejection of a changed projection. Architecture and budget admission
+guidance are synchronized; curated source paths already cover these changes.
+
+Validation on CPython 3.12:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_interpretation.py tests/test_model_admission.py tests/test_analyze_issue.py -q --tb=short
+.\.venv\Scripts\python.exe -m pytest tests/test_intent_planning.py tests/test_generate_patch.py -q --tb=short
+```
+
+Results: 240 passed in the intent/admission/AnalyzeIssue run; 132 passed and
+1 skipped in legacy planning/patch compatibility. Changed-document links and
+`git diff --check` pass. No production Resource or derived snapshot edits are needed.
