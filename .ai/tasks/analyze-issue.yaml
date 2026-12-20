@@ -1,316 +1,419 @@
 {
-    "apiVersion":  "aep.dev/v1alpha1",
-    "kind":  "Task",
-    "metadata":  {
-                     "name":  "analyze-issue",
-                     "version":  "1.17.0"
-                 },
-    "spec":  {
-    "budget": {"maxModelInvocations": 3, "maxInputTokens": 120000, "maxOutputTokens": 64000, "maxCostUsd": 2},
-
-                 "hybridRetrieval": {
-                     "version": "2", "generationSelection": "EXECUTION_REVISION",
-                     "maxCandidates": 12, "lexicalLimit": 24, "semanticLimit": 24,
-                     "maxPerPath": 2, "maxBytes": 12000, "maxTokens": 12000,
-                     "maxQueryBytes": 16000, "maxQueryTokens": 16000,
-                     "rankConstant": 60, "lexicalWeight": 1, "semanticWeight": 1,
-                     "exactSlots": 2, "semanticThreshold": -1,
-                     "pathPrefixes": [], "suffixes": [], "fallbackErrors": [],
-                     "disclosure": {
-                         "repository": "github:yijiazho/agent-engineering-platform",
-                         "provider": "openai",
-                         "modelRef": {"kind": "Model", "name": "repository-embedding", "version": "1.0.0"}
-                     }
-                 },
-                 "objective":  "Analyze the normalized issue and identify a bounded, testable repository change.",
-                 "agentRef":  {
-                                  "kind":  "Agent",
-                                  "name":  "issue-analyzer",
-                                   "version":  "1.13.0"
-                              },
-                 "outputs":  {
-                                 "type":  "object",
-                                 "additionalProperties":  false,
-                                 "required":  [
-                                                  "requestedChange",
-                                                  "acceptanceCriteria",
-                                                  "acceptanceCriterionInsertions",
-                                                  "evaluatorRequirements",
-                                                  "risks",
-                                                  "likelyRepositoryAreas",
-                                                  "planningPredicates"
-                                              ],
-                                 "properties":  {
-                                                    "requestedChange":  {
-                                                                            "type":  "string",
-                                                                            "minLength":  1
-                                                                        },
-                                                    "acceptanceCriteria":  {
-                                                                               "type":  "array",
-                                                                               "minItems":  0,
-                                                                                    "items":  {"type": "object", "additionalProperties": false, "required": ["id", "text"], "properties": {"id": {"type": "string", "minLength": 1}, "text": {"type": "string", "minLength": 1}}}
-                                                                           },
-                                                    "acceptanceCriterionInsertions":  {
-                                                                                          "type":  "array",
-                                                                                          "minItems":  1,
-                                                                                          "uniqueItems":  true,
-                                                                                          "items":  {
-                                                                                                        "type":  "object",
-                                                                                                        "additionalProperties":  false,
-                                                                                                        "required":  [
-                                                                                                                              "criterionId",
-                                                                                                                         "requiredInsertions"
-                                                                                                                     ],
-                                                                                                        "properties":  {
-                                                                                                                                "criterionId":  {
-                                                                                                                                             "type":  "string",
-                                                                                                                                             "minLength":  1
-                                                                                                                                         },
-                                                                                                                           "requiredInsertions":  {
-                                                                                                                                                      "type":  "array",
-                                                                                                                                                      "uniqueItems":  true,
-                                                                                                                                                      "items":  {
-                                                                                                                                                                    "type":  "object",
-                                                                                                                                                                    "additionalProperties":  false,
-                                                                                                                                                                    "required":  [
-                                                                                                                                                                                     "path",
-                                                                                                                                                                                     "value"
-                                                                                                                                                                                 ],
-                                                                                                                                                                    "properties":  {
-                                                                                                                                                                                       "path":  {
-                                                                                                                                                                                                    "type":  "string",
-                                                                                                                                                                                                    "minLength":  1
-                                                                                                                                                                                                },
-                                                                                                                                                                                       "value":  {
-                                                                                                                                                                                                     "type":  "string",
-                                                                                                                                                                                                     "minLength":  1
-                                                                                                                                                                                                 }
-                                                                                                                                                                                   }
-                                                                                                                                                                }
-                                                                                                                                                  }
-                                                                                                                       }
-                                                                                                    }
-                                                                                      },
-                                                    "evaluatorRequirements":  {
-                                                                                  "type":  "array",
-                                                                                  "items":  {
-                                                                                                "type":  "object",
-                                                                                                "additionalProperties":  false,
-                                                                                                "required":  [
-                                                                                                                      "criterionId",
-                                                                                                                 "path",
-                                                                                                                 "owner",
-                                                                                                                 "requirementId",
-                                                                                                                 "selectionReason"
-                                                                                                             ],
-                                                                                                "properties":  {
-                                                                                                                        "criterionId":  {
-                                                                                                                                     "type":  "string",
-                                                                                                                                     "minLength":  1
-                                                                                                                                 },
-                                                                                                                   "path":  {
-                                                                                                                                "type":  "string",
-                                                                                                                                "minLength":  1
-                                                                                                                            },
-                                                                                                                   "owner":  {
-                                                                                                                                 "type":  "string",
-                                                                                                                                 "enum":  [
-                                                                                                                                              "PATCH_EVALUATION"
-                                                                                                                                          ]
-                                                                                                                             },
-                                                                                                                   "requirementId":  {
-                                                                                                                                         "type":  "string",
-                                                                                                                                         "enum":  [
-                                                                                                                                                      "DIFF_CHECK_PASSES"
-                                                                                                                                                  ]
-                                                                                                                                     },
-                                                                                                                   "selectionReason":  {
-                                                                                                                                           "type":  "string",
-                                                                                                                                           "minLength":  1
-                                                                                                                                       }
-                                                                                                               }
-                                                                                            }
-                                                                              },
-                                                    "risks":  {
-                                                                  "type":  "array",
-                                                                  "items":  {
-                                                                                "type":  "string",
-                                                                                "minLength":  1
-                                                                            }
-                                                              },
-                                                    "likelyRepositoryAreas":  {
-                                                                                  "type":  "array",
-                                                                                  "minItems":  1,
-                                                                                  "items":  {
-                                                                                                "type":  "string",
-                                                                                                "minLength":  1
-                                                                                            }
-                                                                              },
-                                                    "planningPredicates":  {
-                                                                               "type":  "array",
-                                                                               "minItems":  1,
-                                                                               "maxItems":  20,
-                                                                               "items":  {
-                                                                                             "type":  "object",
-                                                                                             "additionalProperties":  false,
-                                                                                             "required":  [
-                                                                                                                   "criterionId",
-                                                                                                                   "scopeType",
-                                                                                                              "path",
-                                                                                                              "predicate",
-                                                                                                              "postcondition",
-                                                                                                              "region",
-                                                                                                              "selectionReason",
-                                                                                                              "maxBytes",
-                                                                                                              "maxPaths"
-                                                                                                          ],
-                                                                                             "properties":  {
-                                                                                                                     "criterionId": {"type": "string", "minLength": 1},
-                                                                                                                     "scopeType":  {
-                                                                                                                                  "enum":  [
-                                                                                                                                               "EXACT",
-                                                                                                                                               "PREFIX"
-                                                                                                                                           ]
-                                                                                                                              },
-                                                                                                                "path":  {
-                                                                                                                             "type":  "string",
-                                                                                                                             "minLength":  1
-                                                                                                                         },
-                                                                                                                "predicate":  {
-                                                                                                                                  "type":  "object",
-                                                                                                                                  "additionalProperties":  false,
-                                                                                                                                  "required":  [
-                                                                                                                                                   "kind",
-                                                                                                                                                   "value"
-                                                                                                                                               ],
-                                                                                                                                  "properties":  {
-                                                                                                                                                     "kind":  {
-                                                                                                                                                                  "enum":  [
-                                                                                                                                                                               "STATUS_EQUALS",
-                                                                                                                                                                               "TEXT_PRESENT",
-                                                                                                                                                                               "TEXT_ABSENT",
-                                                                                                                                                                               "UNSUPPORTED_SEMANTIC"
-                                                                                                                                                                           ]
-                                                                                                                                                              },
-                                                                                                                                                     "value":  {
-                                                                                                                                                                   "type":  "string",
-                                                                                                                                                                   "minLength":  1
-                                                                                                                                                               }
-                                                                                                                                                 }
-                                                                                                                              },
-                                                                                                                "postcondition":  {
-                                                                                                                                      "type":  "object",
-                                                                                                                                      "additionalProperties":  false,
-                                                                                                                                      "required":  [
-                                                                                                                                                       "kind",
-                                                                                                                                                       "value"
-                                                                                                                                                   ],
-                                                                                                                                      "properties":  {
-                                                                                                                                                         "kind":  {
-                                                                                                                                                                      "enum":  [
-                                                                                                                                                                                   "STATUS_EQUALS",
-                                                                                                                                                                                   "TEXT_PRESENT",
-                                                                                                                                                                                   "TEXT_ABSENT",
-                                                                                                                                                                                   "UNSUPPORTED_SEMANTIC"
-                                                                                                                                                                               ]
-                                                                                                                                                                  },
-                                                                                                                                                         "value":  {
-                                                                                                                                                                       "type":  "string",
-                                                                                                                                                                       "minLength":  1
-                                                                                                                                                                   }
-                                                                                                                                                     }
-                                                                                                                                  },
-                                                                                                                "region":  {
-                                                                                                                               "anyOf":  [
-                                                                                                                                             {
-                                                                                                                                                 "type":  "object",
-                                                                                                                                                 "additionalProperties":  false,
-                                                                                                                                                 "required":  [
-                                                                                                                                                                  "kind",
-                                                                                                                                                                  "name"
-                                                                                                                                                              ],
-                                                                                                                                                 "properties":  {
-                                                                                                                                                                    "kind":  {
-                                                                                                                                                                                 "enum":  [
-                                                                                                                                                                                              "MARKDOWN_SECTION",
-                                                                                                                                                                                              "MARKDOWN_FENCE"
-                                                                                                                                                                                          ]
-                                                                                                                                                                             },
-                                                                                                                                                                    "name":  {
-                                                                                                                                                                                 "type":  "string",
-                                                                                                                                                                                 "minLength":  1
-                                                                                                                                                                             }
-                                                                                                                                                                }
-                                                                                                                                             },
-                                                                                                                                             {
-                                                                                                                                                 "type":  "object",
-                                                                                                                                                 "additionalProperties":  false,
-                                                                                                                                                 "required":  [
-                                                                                                                                                                  "kind",
-                                                                                                                                                                  "name"
-                                                                                                                                                              ],
-                                                                                                                                                 "properties":  {
-                                                                                                                                                                    "kind":  {
-                                                                                                                                                                                 "enum":  [
-                                                                                                                                                                                              "WHOLE_FILE"
-                                                                                                                                                                                          ]
-                                                                                                                                                                             },
-                                                                                                                                                                    "name":  {
-                                                                                                                                                                                 "enum":  [
-                                                                                                                                                                                              "WHOLE_FILE"
-                                                                                                                                                                                          ]
-                                                                                                                                                                             }
-                                                                                                                                                                }
-                                                                                                                                             },
-                                                                                                                                             {
-                                                                                                                                                 "type":  "null"
-                                                                                                                                             }
-                                                                                                                                         ]
-                                                                                                                           },
-                                                                                                                "selectionReason":  {
-                                                                                                                                        "type":  "string",
-                                                                                                                                        "minLength":  1
-                                                                                                                                    },
-                                                                                                                "maxBytes":  {
-                                                                                                                                 "type":  "integer",
-                                                                                                                                 "minimum":  1,
-                                                                                                                                 "maximum":  262144
-                                                                                                                             },
-                                                                                                                "maxPaths":  {
-                                                                                                                                 "type":  "integer",
-                                                                                                                                 "minimum":  1,
-                                                                                                                                 "maximum":  200
-                                                                                                                             }
-                                                                                                            }
-                                                                                         }
-                                                                           }
-                                                }
-                             },
-                 "requiredContext":  [
-                                         "event",
-                                         "issue",
-                                         "candidate-files"
-                                     ],
-                 "optionalContext":  [
-                                         "repository-inventory",
-                                         "documentation",
-                                         "knowledge"
-                                     ],
-                 "inputContextTokenBudget":  32000,
-                 "knowledgeBases":  [
-                                        {
-                                            "kind":  "KnowledgeBase",
-                                            "name":  "aep-repository",
-                                            "version":  "1.1.0"
-                                          },
-                                          {"kind": "KnowledgeBase", "name": "aep-semantic-repository", "version": "1.0.0"}
-                                    ],
-                 "evaluations":  [
-                                     {
-                                         "kind":  "Evaluation",
-                                         "name":  "issue-analysis-schema",
-                                   "version":  "1.6.0"
-                                     }
-                                 ]
-             }
+  "apiVersion": "aep.dev/v1alpha1",
+  "kind": "Task",
+  "metadata": {
+    "name": "analyze-issue",
+    "version": "1.18.0"
+  },
+  "spec": {
+    "budget": {
+      "maxModelInvocations": 3,
+      "maxInputTokens": 120000,
+      "maxOutputTokens": 64000,
+      "maxCostUsd": 2
+    },
+    "objective": "Analyze the normalized issue and identify a bounded, testable repository change.",
+    "agentRef": {
+      "kind": "Agent",
+      "name": "issue-analyzer",
+      "version": "1.14.0"
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestedChange",
+        "acceptanceCriteria",
+        "acceptanceCriterionInsertions",
+        "evaluatorRequirements",
+        "risks",
+        "likelyRepositoryAreas",
+        "planningPredicates",
+        "ownershipVersion",
+        "unsupportedCriteria"
+      ],
+      "properties": {
+        "requestedChange": {
+          "type": "string",
+          "minLength": 1
+        },
+        "acceptanceCriteria": {
+          "type": "array",
+          "minItems": 0,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "text"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "acceptanceCriterionInsertions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterionId",
+              "requiredInsertions"
+            ],
+            "properties": {
+              "criterionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requiredInsertions": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "path",
+                    "value"
+                  ],
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "evaluatorRequirements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterionId",
+              "path",
+              "owner",
+              "requirementId",
+              "selectionReason",
+              "source"
+            ],
+            "properties": {
+              "criterionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "owner": {
+                "type": "string",
+                "enum": [
+                  "PATCH_EVALUATION"
+                ]
+              },
+              "requirementId": {
+                "type": "string",
+                "enum": [
+                  "DIFF_CHECK_PASSES",
+                  "CHANGED_PATHS_WITHIN_SCOPE"
+                ]
+              },
+              "selectionReason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "field",
+                  "line",
+                  "quote"
+                ],
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "enum": [
+                      "title",
+                      "body"
+                    ]
+                  },
+                  "line": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "quote": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              }
+            }
+          }
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "likelyRepositoryAreas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "planningPredicates": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterionId",
+              "scopeType",
+              "path",
+              "predicate",
+              "postcondition",
+              "region",
+              "selectionReason",
+              "maxBytes",
+              "maxPaths"
+            ],
+            "properties": {
+              "criterionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "scopeType": {
+                "enum": [
+                  "EXACT",
+                  "PREFIX"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "predicate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "STATUS_EQUALS",
+                      "TEXT_PRESENT",
+                      "TEXT_ABSENT",
+                      "UNSUPPORTED_SEMANTIC"
+                    ]
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "postcondition": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "STATUS_EQUALS",
+                      "TEXT_PRESENT",
+                      "TEXT_ABSENT",
+                      "UNSUPPORTED_SEMANTIC"
+                    ]
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "region": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "name"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "MARKDOWN_SECTION",
+                          "MARKDOWN_FENCE"
+                        ]
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind",
+                      "name"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "WHOLE_FILE"
+                        ]
+                      },
+                      "name": {
+                        "enum": [
+                          "WHOLE_FILE"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "selectionReason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxBytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 262144
+              },
+              "maxPaths": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
+            }
+          }
+        },
+        "ownershipVersion": {
+          "type": "string",
+          "enum": [
+            "documentation-scope/v1"
+          ]
+        },
+        "unsupportedCriteria": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "criterionId",
+              "reason"
+            ],
+            "properties": {
+              "criterionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              }
+            }
+          }
+        }
+      }
+    },
+    "requiredContext": [
+      "event",
+      "issue",
+      "candidate-files"
+    ],
+    "optionalContext": [
+      "repository-inventory",
+      "documentation",
+      "knowledge"
+    ],
+    "inputContextTokenBudget": 32000,
+    "knowledgeBases": [
+      {
+        "kind": "KnowledgeBase",
+        "name": "aep-repository",
+        "version": "1.1.0"
+      },
+      {
+        "kind": "KnowledgeBase",
+        "name": "aep-semantic-repository",
+        "version": "1.0.0"
+      }
+    ],
+    "evaluations": [
+      {
+        "kind": "Evaluation",
+        "name": "issue-analysis-schema",
+        "version": "1.7.0"
+      }
+    ],
+    "hybridRetrieval": {
+      "version": "2",
+      "generationSelection": "EXECUTION_REVISION",
+      "maxCandidates": 12,
+      "lexicalLimit": 24,
+      "semanticLimit": 24,
+      "maxPerPath": 2,
+      "maxBytes": 12000,
+      "maxTokens": 12000,
+      "maxQueryBytes": 16000,
+      "maxQueryTokens": 16000,
+      "rankConstant": 60,
+      "lexicalWeight": 1,
+      "semanticWeight": 1,
+      "exactSlots": 2,
+      "semanticThreshold": -1,
+      "pathPrefixes": [],
+      "suffixes": [],
+      "fallbackErrors": [],
+      "disclosure": {
+        "repository": "github:yijiazho/agent-engineering-platform",
+        "provider": "openai",
+        "modelRef": {
+          "kind": "Model",
+          "name": "repository-embedding",
+          "version": "1.0.0"
+        }
+      }
+    }
+  }
 }

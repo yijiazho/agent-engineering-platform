@@ -19,6 +19,14 @@ def production_schema():
     return json.loads((ROOT / ".ai/agents/issue-analyzer.yaml").read_text(encoding="utf-8"))["spec"]["outputSchema"]
 
 
+def legacy_schema():
+    return json.loads((ROOT / "fixtures/documentation-scope/legacy-analysis.schema.json").read_text())
+
+
+def legacy_examples():
+    return json.loads((ROOT / "fixtures/documentation-scope/legacy-ownership-examples.json").read_text())
+
+
 def examples():
     prompt = json.loads((ROOT / ".ai/prompts/issue-analysis.yaml").read_text(encoding="utf-8"))
     formatting = prompt["spec"]["formatting"]
@@ -31,7 +39,7 @@ def complete(partial):
             "risks": [], "likelyRepositoryAreas": ["README.md"]}
 
 
-@pytest.mark.parametrize("name", ["documentOnly", "documentAndExplicitDiffCheck", "documentAndUnsupportedOutcomes"])
+@pytest.mark.parametrize("name", ["documentOnly", "documentAndExplicitDiffCheck", "documentAndUnsupportedOutcomes", "documentAndScopeRestriction"])
 def test_prompt_examples_match_production_schema_and_semantic_ownership(name):
     output = complete(examples()[name])
     original = deepcopy(output)
@@ -48,10 +56,10 @@ def test_prompt_examples_match_production_schema_and_semantic_ownership(name):
 def test_observed_mixed_ownership_fails_before_artifact_publication():
     partial = json.loads((ROOT / "fixtures/planning-evidence/invalid-content-evaluator-ownership.json").read_text(encoding="utf-8"))
     output = complete(partial)
-    Draft202012Validator(production_schema()).validate(output)
+    Draft202012Validator(legacy_schema()).validate(output)
     store, handler, task, adapter = setup_handler(
         ModelResponse(output=output, usage=ModelUsage(10, 10), latency_ms=1),
-        resource_set=resource_collection(production_schema()),
+        resource_set=resource_collection(legacy_schema()),
     )
     result = handler.execute(task, store.get(TASK_EXECUTION_ID))
     assert not result.succeeded
@@ -61,7 +69,7 @@ def test_observed_mixed_ownership_fails_before_artifact_publication():
 
 
 def test_removing_insertions_does_not_turn_content_into_a_diff_check():
-    output = deepcopy(examples()["documentOnly"])
+    output = deepcopy(legacy_examples()["documentOnly"])
     output["acceptanceCriterionInsertions"][0]["requiredInsertions"] = []
     output["evaluatorRequirements"] = [{
         "criterionId": "count", "owner": "PATCH_EVALUATION",
@@ -73,7 +81,7 @@ def test_removing_insertions_does_not_turn_content_into_a_diff_check():
 
 
 def test_unowned_criteria_cannot_be_silently_omitted():
-    output = deepcopy(examples()["documentOnly"])
+    output = deepcopy(legacy_examples()["documentOnly"])
     output["acceptanceCriteria"].append({"id": "tests", "text": "Repository validation passes."})
     output["acceptanceCriterionInsertions"].append({"criterionId": "tests", "requiredInsertions": []})
     with pytest.raises(AnalyzeIssueContractError, match="every acceptance criterion"):

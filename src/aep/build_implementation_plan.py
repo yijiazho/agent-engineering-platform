@@ -67,6 +67,14 @@ class BuildImplementationPlanTaskHandler(AnalyzeIssueTaskHandler):
         required_context = selection.get("requiredContext", ()) if isinstance(selection, Mapping) else ()
         evidence_required = "planning-evidence" in required_context
         if not evidence and evidence_required:
+            unsupported_only = any(item.get("type") == "planning-evidence"
+                and isinstance(item.get("content"), Mapping) and item["content"].get("unsupportedCriteria")
+                for item in context_package.get("elements", ()))
+            if unsupported_only and not intended:
+                return {**output, **{field: [] for field in (
+                    "authorizedPaths", "requiredChangePaths", "verifiedNoChangePaths",
+                    "unsupportedPaths", "pathEvidence", "evaluatorEvidence", "noChangeFiles",
+                    "deletionAuthorizedFiles", "requiredInsertions")}}
             raise BuildImplementationPlanContractError(
                 "authoritative plan requires trusted planning evidence"
             )
@@ -107,7 +115,9 @@ class BuildImplementationPlanTaskHandler(AnalyzeIssueTaskHandler):
                 no_change.append(path)
             else:
                 unsupported.append(path)
-            selected.extend(records)
+            # Keep historical plan serialization intact. New scope bindings
+            # have their own evidence list and cannot become editable evidence.
+            selected.extend(editable if any("scopeBinding" in item for item in evaluator_evidence) else records)
         canonical = dict(output)
         canonical.update({
             "authorizedPaths": authorized,
@@ -305,6 +315,11 @@ class BuildImplementationPlanTaskHandler(AnalyzeIssueTaskHandler):
                 "unsupportedAcceptanceCriteria must contain unique criteria"
             )
         unsupported = set(unsupported_values)
+        from aep.criterion_ownership import VERSION
+        if analysis.get("ownershipVersion") == VERSION:
+            declared = {item["criterionId"] for item in analysis["unsupportedCriteria"]}
+            if not declared.issubset(unsupported):
+                raise BuildImplementationPlanContractError("explicit unsupported criteria must survive planning")
         classified_unsupported = {
             _classification_criterion_id(item, criteria_by_id)
             for item in classifications

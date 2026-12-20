@@ -436,10 +436,18 @@ class ContextBuilder:
                 raise RequiredContextError("planning-evidence requires a revision-bound repository reader")
             from aep.planning_evidence import evaluate_path_predicates, finalize_planning_evidence
             declarations = self._planning_predicate_declarations(
-                task_spec, prior_task_execution_ids
+                task_spec, prior_task_execution_ids, event=event, repository_revision=repository_revision
             )
             if isinstance(declarations, (str, bytes)) or not isinstance(declarations, Sequence) or not declarations:
                 raise RequiredContextError("planning-evidence requires Task.spec.planningPredicates")
+            unsupported = [item["_unsupportedCriteria"] for item in declarations if "_unsupportedCriteria" in item]
+            declarations = [item for item in declarations if "_unsupportedCriteria" not in item]
+            if unsupported:
+                target = mandatory if "planning-evidence" in required else optional_candidates
+                target.append(("planning-evidence", {"type": "planning-evidence",
+                    "content": {"unsupportedCriteria": unsupported[0], "repositoryRevision": repository_revision},
+                    "provenance": {"actor": "context-builder", "repositoryRevision": repository_revision,
+                                   "knowledgeGraphVersion": knowledge_graph_version, "resourceRefs": [task_ref]}}))
             candidates_by_id: dict[str, KnowledgeResult] = {}
             absent_exact_paths: set[str] = set()
             for declaration in declarations:
@@ -604,6 +612,8 @@ class ContextBuilder:
                         "criterionId": criterion_id,
                         "criterion": criterion,
                     }
+                    if "scopeBinding" in requirement:
+                        record["scopeBinding"] = dict(requirement["scopeBinding"])
                     record = finalize_planning_evidence(
                         record,
                         postconditions=[{
@@ -800,7 +810,7 @@ class ContextBuilder:
                     }))
                 seen_paths.add(path)
                 matched += 1
-            if matched == 0:
+            if matched == 0 and not unsupported:
                 raise RequiredContextError("planning-evidence matched no bounded candidate paths")
 
         for knowledge_base in sorted(knowledge_data, key=_resource_sort_key):
@@ -1175,7 +1185,8 @@ class ContextBuilder:
         return producer
 
     def _planning_predicate_declarations(
-        self, task_spec: JsonMapping, prior_task_execution_ids: Sequence[str]
+        self, task_spec: JsonMapping, prior_task_execution_ids: Sequence[str],
+        *, event=None, repository_revision=None,
     ) -> Sequence[JsonMapping]:
         configured = task_spec.get("planningPredicates", ())
         if configured:
@@ -1213,6 +1224,12 @@ class ContextBuilder:
                             )
                         normalized.append(record)
                     requirements = content.get("evaluatorRequirements", ())
+                    from aep.criterion_ownership import VERSION, validate_ownership
+                    bindings = {}
+                    if content.get("ownershipVersion") == VERSION:
+                        if event is None:
+                            raise RequiredContextError("scope evidence requires the original Event")
+                        bindings = validate_ownership(content, event=event, revision=repository_revision)
                     if not isinstance(requirements, Sequence) or isinstance(requirements, (str, bytes)):
                         raise RequiredContextError("prior ISSUE_ANALYSIS evaluatorRequirements must be an array")
                     for requirement in requirements:
@@ -1227,9 +1244,12 @@ class ContextBuilder:
                         if not isinstance(criterion_id, str) or not isinstance(criteria.get(criterion_id), str):
                             raise RequiredContextError("prior ISSUE_ANALYSIS evaluator requirement has invalid criterionId")
                         normalized.append({
-                            "path": requirement.get("path"),
-                            "_evaluatorRequirement": {**dict(requirement), "criterion": criteria[criterion_id]},
+                            "path": bindings[criterion_id]["allowedPaths"][0] if criterion_id in bindings else requirement.get("path"),
+                            "_evaluatorRequirement": {**dict(requirement), "criterion": criteria[criterion_id],
+                                **({"scopeBinding": bindings[criterion_id]} if criterion_id in bindings else {})},
                         })
+                    if content.get("ownershipVersion") == VERSION and content["unsupportedCriteria"]:
+                        normalized.append({"_unsupportedCriteria": content["unsupportedCriteria"]})
                     return normalized
         raise RequiredContextError(
             "planning-evidence requires predicate declarations from prior ISSUE_ANALYSIS"

@@ -1,0 +1,21 @@
+{
+  "id": "event-analyze0001",
+  "source": "github",
+  "type": "github.issue.created",
+  "repository": {
+    "id": 123,
+    "full_name": "octo/repo"
+  },
+  "issue": {
+    "id": 456,
+    "number": 29,
+    "title": "Add AnalyzeIssue handling",
+    "body": "Only modify `README.md`."
+  },
+  "sender": {
+    "id": 789,
+    "login": "octocat"
+  },
+  "receivedAt": "2026-08-06T12:00:00Z",
+  "deduplicationKey": "github:delivery:analyze-0001"
+}

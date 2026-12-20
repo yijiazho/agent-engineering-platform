@@ -288,13 +288,18 @@ class AnalyzeIssueTaskHandler:
     def _invocation_output_errors(
         self, task_execution: JsonMapping, context_package: JsonMapping, output: Any
     ) -> list[str]:
-        del task_execution, context_package
         if self.task_name != "analyze-issue":
             return []
         try:
             _validate_acceptance_criterion_insertions(output)
             _validate_evaluator_owned_requirements(output)
-        except AnalyzeIssueContractError as error:
+            from aep.criterion_ownership import VERSION, validate_ownership
+            if isinstance(output, Mapping) and output.get("ownershipVersion") == VERSION:
+                events = [item["content"] for item in context_package.get("elements", ()) if item.get("type") == "event"]
+                if len(events) != 1:
+                    raise AnalyzeIssueContractError("scope ownership requires one immutable Event")
+                validate_ownership(output, event=events[0], revision=context_package["repositoryRevision"])
+        except (AnalyzeIssueContractError, ValueError) as error:
             return [str(error)]
         return []
 
@@ -503,6 +508,21 @@ def _validate_acceptance_criterion_insertions(output: Any) -> None:
 def _validate_evaluator_owned_requirements(output: Any) -> None:
     """Reject untyped null-scope criteria before planning evidence is built."""
     if not isinstance(output, Mapping):
+        return
+    from aep.criterion_ownership import VERSION, CriterionOwnershipError, validate_ownership
+    if output.get("ownershipVersion") == VERSION:
+        try:
+            validate_ownership(output)
+        except CriterionOwnershipError as error:
+            raise AnalyzeIssueContractError(str(error)) from error
+        document_ids = {item["criterionId"] for item in output["planningPredicates"]}
+        # Preserve the legacy document-predicate checks (e.g. STATUS_EQUALS),
+        # without forcing non-document outcomes into fake document regions.
+        _validate_evaluator_owned_requirements({
+            "acceptanceCriteria": [item for item in output["acceptanceCriteria"] if item["id"] in document_ids],
+            "acceptanceCriterionInsertions": [item for item in output["acceptanceCriterionInsertions"] if item["criterionId"] in document_ids],
+            "planningPredicates": output["planningPredicates"], "evaluatorRequirements": [],
+        })
         return
     declarations = output.get("planningPredicates", ())
     if not isinstance(declarations, Sequence) or isinstance(declarations, (str, bytes)):

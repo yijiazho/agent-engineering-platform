@@ -1,0 +1,36 @@
+{
+  "ownershipVersion": "documentation-scope/v1",
+  "requestedChange": "Add a README example without changing other files.",
+  "acceptanceCriteria": [
+    {
+      "id": "scope",
+      "text": "Only README.md may change."
+    }
+  ],
+  "acceptanceCriterionInsertions": [
+    {
+      "criterionId": "scope",
+      "requiredInsertions": []
+    }
+  ],
+  "planningPredicates": [],
+  "evaluatorRequirements": [
+    {
+      "criterionId": "scope",
+      "owner": "PATCH_EVALUATION",
+      "requirementId": "CHANGED_PATHS_WITHIN_SCOPE",
+      "path": "README.md",
+      "selectionReason": "Explicit file restriction",
+      "source": {
+        "field": "body",
+        "line": 1,
+        "quote": "Only modify `README.md`."
+      }
+    }
+  ],
+  "unsupportedCriteria": [],
+  "risks": [],
+  "likelyRepositoryAreas": [
+    "README.md"
+  ]
+}

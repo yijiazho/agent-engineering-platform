@@ -25,8 +25,8 @@ or `Blocked` as implementation state changes.
 | Status | Count |
 | ------ | ----: |
 | Completed | 74 |
-| In Progress | 3 |
-| Not Started | 20 |
+| In Progress | 4 |
+| Not Started | 19 |
 | Blocked | 0 |
 | Total | 97 |
 
@@ -236,7 +236,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 82 | [AEP-084: Expose Model Selection Decisions In Execution Inspection](tasks/AEP-084-expose-model-selection-decisions-in-inspection.md) | Completed |
 | 83 | [AEP-085: Define Intent-Grounded Execution Contracts](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Completed |
 | 84 | [AEP-086: Ground Intent And Outcome-Based Plans](tasks/AEP-086-ground-intent-and-outcome-based-plans.md) | Completed |
-| 85 | [AEP-072: Bind Documentation Scope Constraints to Patch Evidence](tasks/AEP-072-bind-documentation-scope-constraints.md) | Not Started |
+| 85 | [AEP-072: Bind Documentation Scope Constraints to Patch Evidence](tasks/AEP-072-bind-documentation-scope-constraints.md) | In Progress |
 | 86 | [AEP-043: Deploy Self-Hosting Dogfood Pilot](tasks/AEP-043-deploy-self-hosting-dogfood-pilot.md) | In Progress |
 | 87 | [AEP-087: Add Bounded Repository Relationship Context](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
 | 88 | [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | Completed |
@@ -356,7 +356,7 @@ pilot or change current publication authority.
 | AEP-069 | AEP-003, AEP-004, AEP-015, AEP-016, AEP-017, AEP-018, AEP-039, AEP-045, AEP-046, AEP-062 | Completed |
 | AEP-070 | AEP-016, AEP-017, AEP-029, AEP-045, AEP-053, AEP-054, AEP-069, AEP-046, AEP-062 | In Progress |
 | AEP-071 | AEP-002, AEP-004, AEP-008, AEP-010, AEP-011, AEP-018, AEP-036, AEP-040, AEP-056, AEP-058 | In Progress |
-| AEP-072 | AEP-025, AEP-027, AEP-029, AEP-030, AEP-040, AEP-052, AEP-055, AEP-056, AEP-066, AEP-068, AEP-057, AEP-085, AEP-086 | Not Started |
+| AEP-072 | AEP-025, AEP-027, AEP-029, AEP-030, AEP-040, AEP-052, AEP-055, AEP-056, AEP-066, AEP-068, AEP-057, AEP-085, AEP-086 | In Progress |
 | AEP-073 | AEP-004 | Not Started |
 | AEP-074 | AEP-018, AEP-073 | Not Started |
 | AEP-075 | AEP-010, AEP-011, AEP-039, AEP-073 | Not Started |

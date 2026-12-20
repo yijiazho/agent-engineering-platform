@@ -76,6 +76,12 @@ checks. The versioned Prompt includes worked ownership examples; see
 [criterion ownership](docs/operations/issue-analysis-criterion-ownership.md) for
 semantic validation failures and unsupported requirements.
 
+The versioned legacy documentation workflow supports source-bound exact-path
+restrictions and explicit unsupported criteria. Changed-path verification checks
+the actual patch independently of edit authority; see
+[documentation scope](docs/operations/documentation-scope.md) for supported
+request forms, evidence, compatibility and the pending live validation gate.
+
 Intent-grounded execution has opt-in versioned evidence contracts for intent,
 grounding, scope grants, candidates, requirement results and bounded follow-up
 proposals. Opt-in analysis/planning now supports these contracts through an

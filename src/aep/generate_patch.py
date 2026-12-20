@@ -543,6 +543,8 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 evaluator_requirements=tuple({
                     "selectionId": item["selectionId"], "criterion": item["criterion"],
                     "owner": item["owningEvaluator"], "requirementId": item["requirementId"],
+                    **({"criterionId": item["criterionId"]} if "criterionId" in item else {}),
+                    **({"scopeBinding": item["scopeBinding"]} if "scopeBinding" in item else {}),
                 } for item in plan.get("_trustedEvaluatorEvidence", ())),
                 working_branch=self._working_branch,
                 correlation=_correlation(task_execution),
