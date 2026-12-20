@@ -125,6 +125,14 @@ def test_policy_cannot_be_bypassed_by_an_agent_proposal(effect):
     with pytest.raises(IntentContractError,match='POLICY_DENIED'):binding(r,i,p)
 
 
+@pytest.mark.parametrize('effect',['deny','require-approval'])
+@pytest.mark.parametrize('conditions',[{'required':'phase'},{'type':'not-a-type'},{'properties':[]}])
+def test_malformed_policy_condition_is_rejected_before_matching(effect,conditions):
+    r,i,p=configured(policy={'effect':effect,'capabilities':['verify:fixture-verifier:1.0.0'],
+        'conditions':conditions})
+    with pytest.raises(IntentContractError,match='CAPABILITY_POLICY_INVALID'):binding(r,i,p)
+
+
 def test_pre_candidate_binding_cannot_be_reused_as_proof():
     r,i,p=configured();i=replace(i,candidate_digest=None,environment_digest=None);b=binding(r,i,p)
     assert r.check_evidence(b,evidence(b),identity=i)=={'status':'UNKNOWN','reason':'PRE_CANDIDATE'}

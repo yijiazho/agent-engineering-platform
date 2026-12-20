@@ -29,6 +29,12 @@ IDs are not members of the frozen obligation set.
 Unsupported families remain UNKNOWN during evidence checking even when the
 proposed verifier name is configured. They cannot claim a resolved capability.
 
+Evaluations listed in `verification.evaluationRefs` describe verifier capabilities
+and are excluded when selecting the Task's proposal-output schema Evaluation.
+Declare a separate output validator; exactly one is still required. Capability
+Policy conditions are validated as JSON Schema before matching; malformed
+conditions block authorization rather than skipping a deny or approval rule.
+
 Bindings pin intent, assertion, capability configuration, Task, candidate and
 environment identities. Candidate/environment are null during planning; these
 pre-candidate bindings cannot be used as acceptance proof. Actual evidence must
@@ -105,6 +111,10 @@ source coverage proves arbitrary semantic equivalence between paraphrases.
 An EXACT_BYTES value that mistypes its valid source quote can be corrected to
 the cited bytes. The correction must retain the exact-byte mode and original
 source citation; it cannot drop or move the literal obligation.
+
+Repair preservation uses validated `sourceId`, `start`, `end`, and `quote` fields
+against the immutable request. Extra properties on malformed source references
+can be removed without losing an obligation or freezing invalid JSON fields.
 
 Uncertainty routes to REVIEW_REQUIRED and does not consume semantic repairs.
 Source forgery and Policy/scope denial block correction. A `proposal-repair`

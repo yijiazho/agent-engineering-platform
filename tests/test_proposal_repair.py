@@ -137,6 +137,73 @@ def test_repair_denied_by_versioned_policy_never_dispatches_child_model(tmp_path
     assert tasks(run)[-1]['status']=='FAILED'
 
 
+@pytest.mark.parametrize('effect', ['deny','require-approval'])
+def test_malformed_policy_condition_cannot_enable_a_repair(tmp_path,effect):
+    data=fixture();bad=deepcopy(data['analysis']);bad['sourceCoverage'].pop()
+    def config(values):
+        configure(values)
+        policy={'apiVersion':'aep.dev/v1alpha1','kind':'Policy','metadata':{'name':'invalid-repair-policy','version':'1.0.0'},
+            'spec':{'type':'pre-execution-capability','rules':[{'effect':effect,'capabilities':['proposal-repair'],
+                'conditions':{'required':'phase'}}]}}
+        values.append(policy)
+        for t in values:
+            if t['kind']=='Task':t['spec'].setdefault('policies',[]).append({'kind':'Policy',**policy['metadata']})
+    run=setup(tmp_path,mutate_resources=config);sequence(run,[bad,data['analysis']])
+    step(run);step(run)
+    assert len(run.adapter.requests)==1
+    assert tasks(run)[-1]['status']=='FAILED'
+    assert 'CAPABILITY_POLICY_INVALID' in tasks(run)[-1]['failure']['message']
+
+
+@pytest.mark.parametrize('stage', ['analyze-issue','build-implementation-plan'])
+def test_schema_verifier_is_separate_from_proposal_output_evaluation(tmp_path,stage):
+    from aep.verification_capabilities import FAMILIES
+    def config(values):
+        configure(values)
+        verifier={'apiVersion':'aep.dev/v1alpha1','kind':'Evaluation',
+            'metadata':{'name':'schema-verifier','version':'1.0.0'},
+            'spec':{'type':'schema','inputSchema':{'type':'boolean'},'verification':{
+                'name':'schema-verifier','version':'1.0.0','implementationDigest':'sha256:'+'1'*64,
+                'assertionFamilies':sorted(FAMILIES),'inputSchema':{'type':'object'},
+                'evidenceSchema':{'type':'boolean'},'evidenceMode':'DETERMINISTIC',
+                'limitations':['Descriptor only; candidate verification is a separate boundary.']}}}
+        values.append(verifier)
+        task=next(t for t in values if t['kind']=='Task' and t['metadata']['name']==stage)
+        ref={'kind':'Evaluation',**verifier['metadata']}
+        task['spec']['evaluations'].append(ref)
+        task['spec']['verification']={'evaluationRefs':[ref]}
+    run=setup(tmp_path,mutate_resources=config)
+    step(run);step(run)
+    assert [t['status'] for t in tasks(run)]==['SUCCEEDED','SUCCEEDED']
+    assert len(run.adapter.requests)==2
+    assert payloads(run,'INTENT_CONTRACT') and payloads(run,'OUTCOME_PLAN')
+
+
+@pytest.mark.parametrize('field', ['requirements','constraints','literal'])
+def test_extra_source_properties_can_be_removed_during_repair(tmp_path,field):
+    from test_intent_interpretation import exact_fixture
+    data=exact_fixture() if field=='literal' else fixture()
+    bad=deepcopy(data['analysis'])
+    ref=bad['requirements'][0]['literal']['source'] if field=='literal' else bad[field][0]['sources'][0]
+    ref['modelAnnotation']='Invalid extra property'
+    run=setup(tmp_path,data=data,mutate_resources=configure)
+    sequence(run,[bad,data['analysis']])
+    step(run);step(run)
+    assert [t['status'] for t in tasks(run)]==['FAILED','SUCCEEDED']
+    assert 'INVALID_SCHEMA' in {f['code'] for f in payloads(run,'EVALUATION_REPORT')[0]['summary']['findings']}
+    assert payloads(run,'INTENT_CONTRACT')
+
+
+def test_normalized_source_anchors_still_preserve_valid_obligations():
+    from aep.intent_interpretation import request_sources
+    from aep.proposal_repair import preserve_obligations
+    data=fixture();prior=deepcopy(data['analysis'])
+    prior['requirements'][0]['sources'][0]['extra']='Invalid extra property'
+    assert preserve_obligations(prior,data['analysis'],request_sources(data['event']))
+    removed=deepcopy(data['analysis']);removed['requirements'][0]['sources'].pop(0)
+    assert not preserve_obligations(prior,removed,request_sources(data['event']))
+
+
 def test_unknown_capability_completes_planning_with_unknown_review(tmp_path):
     def config(values):
         configure(values)

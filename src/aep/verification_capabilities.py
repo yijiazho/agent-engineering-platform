@@ -103,7 +103,9 @@ class VerificationCapabilities:
                 if capability not in rule.get("capabilities", []):
                     continue
                 try:
-                    match = Draft202012Validator(rule.get("conditions", {})).is_valid(envelope)
+                    conditions = rule.get("conditions", {})
+                    Draft202012Validator.check_schema(conditions)
+                    match = Draft202012Validator(conditions).is_valid(envelope)
                 except Exception:
                     raise IntentContractError("CAPABILITY_POLICY_INVALID") from None
                 if match and rule["effect"] != "allow":

@@ -316,7 +316,7 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
                     report = summary(self.phase, [*report["findings"], finding("UNSUPPORTED_VERIFICATION", "/coverage", disposition="REVIEW")])
             return report
         report = analyze(proposal, self.request)
-        if report["proposalValid"] and any(not proposal_repair.preserve_obligations(prior, proposal) for prior in self.repair_obligations):
+        if report["proposalValid"] and any(not proposal_repair.preserve_obligations(prior, proposal, self.request) for prior in self.repair_obligations):
             return summary(self.phase, [finding("UNOWNED_CRITERION", "/sourceCoverage")])
         if report["proposalValid"]:
             targets = {content_digest(t) for r in proposal["requirements"] for t in r["targets"]}

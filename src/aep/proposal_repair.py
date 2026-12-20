@@ -40,7 +40,7 @@ def allowance(config, records, execution):
     return None
 
 
-def preserve_obligations(previous, current):
+def preserve_obligations(previous, current, request=None):
     """Keep prior source-role obligations without hardcoding requirement wording.
 
     Broken JSON cannot establish obligations. Valid prior source-role records
@@ -50,6 +50,27 @@ def preserve_obligations(previous, current):
         return False
     if not isinstance(previous, dict):
         return True
+    sources = {s["id"]: s for s in request["sources"]} if request is not None else None
+    def anchor(value):
+        if not isinstance(value, dict):
+            return None
+        fields = ("sourceId", "start", "end", "quote")
+        if not all(k in value for k in fields):
+            return None
+        ref = {k: value[k] for k in fields}
+        if (not isinstance(ref["sourceId"], str) or not isinstance(ref["quote"], str)
+                or type(ref["start"]) is not int or type(ref["end"]) is not int
+                or not 0 <= ref["start"] < ref["end"]
+                or ref["end"] - ref["start"] != len(ref["quote"])):
+            return None
+        if sources is not None:
+            source = sources.get(ref["sourceId"])
+            if (source is None or ref["end"] > len(source["quote"])
+                    or source["quote"][ref["start"]:ref["end"]] != ref["quote"]):
+                return None
+        return ref
+    def anchors(refs):
+        return {content_digest(ref) for value in refs if (ref := anchor(value)) is not None}
     def strings(value):
         return {x for x in value if isinstance(x, str)} if isinstance(value, list) else set()
     if not strings(previous.get("ambiguities")).issubset(strings(current.get("ambiguities"))):
@@ -63,8 +84,7 @@ def preserve_obligations(previous, current):
         def retains(item, candidate):
             if not isinstance(candidate, dict) or not isinstance(candidate.get("sources"), list):
                 return False
-            anchors = {content_digest(s) for s in item["sources"] if isinstance(s, dict)}
-            if not anchors.issubset({content_digest(s) for s in candidate["sources"] if isinstance(s, dict)}):
+            if not anchors(item["sources"]).issubset(anchors(candidate["sources"])):
                 return False
             if not strings(item.get("ambiguities")).issubset(strings(candidate.get("ambiguities"))):
                 return False
@@ -78,9 +98,10 @@ def preserve_obligations(previous, current):
                     and isinstance(literal.get("value"), str) and isinstance(literal.get("source"), dict)):
                 # Preserve the cited bytes, including when the previous value
                 # mistyped them. Full source validation still gates acceptance.
-                quote = literal["source"].get("quote")
-                expected = {**literal, "value": quote} if isinstance(quote, str) else literal
-                return candidate.get("literal") == expected
+                source = anchor(literal["source"])
+                if source is not None:
+                    expected = {"mode": "EXACT_BYTES", "source": source, "value": source["quote"]}
+                    return candidate.get("literal") == expected
             return True
 
         def assign(index, seen):
@@ -95,8 +116,7 @@ def preserve_obligations(previous, current):
         for index, item in enumerate(old):
             if not isinstance(item, dict) or not isinstance(item.get("sources"), list):
                 continue
-            anchors = {content_digest(s) for s in item["sources"] if isinstance(s, dict)}
-            if anchors and not assign(index, set()):
+            if anchors(item["sources"]) and not assign(index, set()):
                 return False
     old_coverage = previous.get("sourceCoverage", [])
     new_coverage = current.get("sourceCoverage", [])
