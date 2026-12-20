@@ -366,6 +366,7 @@ class BoundedResponsesAdapter(ModelAdapter):
         wall_time: Callable[[], float] = time.time,
     ) -> None:
         self._config = config
+        self._provided_transport = transport
         self._transport = transport or UrllibProviderTransport()
         self._monotonic = monotonic_clock
         self._sleep = sleeper
@@ -412,17 +413,8 @@ class BoundedResponsesAdapter(ModelAdapter):
     @abstractmethod
     def _http_failure(self, response: ProviderHttpResponse) -> ModelInvocationError | None: ...
 
-    def invoke(self, request: ModelRequest) -> ModelResponse:
-        configuration = request.configuration
-        preparation_started = self._monotonic()
-        encoded = self._encode_request(request)
-        timeout_ms = configuration.timeout_ms
-        if timeout_ms is None:
-            raise ValueError("adapter preflight must require timeoutMs")
-        deadline = preparation_started + timeout_ms / 1000
-        attempts: list[dict[str, Any]] = []
-        started = self._monotonic()
-        estimated_input_tokens = max(1, (len(encoded) + 3) // 4)
+    def admission_coordinator(self, configuration):
+        """Share one quota owner with platform-owned embedding requests."""
         requests_per_minute = int(
             configuration.rate_limit_policy["requestsPerMinute"]
         )
@@ -453,6 +445,20 @@ class BoundedResponsesAdapter(ModelAdapter):
                         wall_clock=self._wall_time,
                     ),
                 )
+        return coordinator
+
+    def invoke(self, request: ModelRequest) -> ModelResponse:
+        configuration = request.configuration
+        preparation_started = self._monotonic()
+        encoded = self._encode_request(request)
+        timeout_ms = configuration.timeout_ms
+        if timeout_ms is None:
+            raise ValueError("adapter preflight must require timeoutMs")
+        deadline = preparation_started + timeout_ms / 1000
+        attempts: list[dict[str, Any]] = []
+        started = self._monotonic()
+        estimated_input_tokens = max(1, (len(encoded) + 3) // 4)
+        coordinator = self.admission_coordinator(configuration)
 
         for attempt in range(1, configuration.max_attempts + 1):
             admitted_at = self._monotonic()

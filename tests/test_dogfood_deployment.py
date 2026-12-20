@@ -79,7 +79,7 @@ def test_dogfood_environment_binds_pinned_release_resources_and_providers(
     assert result == {
         "emergencyDisabled": False,
         "imageDigest": "sha256:" + "a" * 64,
-        "modelProvider": "openrouter",
+        "modelProvider": "mixed",
         "repository": "github:yijiazho/agent-engineering-platform",
         "resourceRevision": environment["AEP_RESOURCE_REVISION"],
         "status": "READY",

@@ -64,6 +64,7 @@ class OpenAIEmbeddingProvider:
 
     api_key: str = field(repr=False)
     transport: ProviderHttpTransport | None = field(default=None, repr=False)
+    api_url: str = "https://api.openai.com/v1"
 
     def embed(self, *, model: dict, inputs: tuple[str, ...], dimensions: int,
               timeout_ms: int) -> EmbeddingResponse:
@@ -72,6 +73,11 @@ class OpenAIEmbeddingProvider:
             raise EmbeddingError("INVALID_CONFIGURATION")
         if type(dimensions) is not int or not 1 <= dimensions <= 65536 or not 1 <= len(inputs) <= 256:
             raise EmbeddingError("INVALID_CONFIGURATION")
+        from aep.openai_model_provider import OpenAIProviderConfig
+        try:
+            OpenAIProviderConfig(self.api_key, self.api_url)
+        except ValueError:
+            raise EmbeddingError("INVALID_CONFIGURATION") from None
         try:
             # Bound JSON float components, row metadata, and envelope separately.
             # The Responses adapter keeps its existing default 2 MiB ceiling.
@@ -79,7 +85,7 @@ class OpenAIEmbeddingProvider:
             transport = self.transport if self.transport is not None else UrllibProviderTransport(
                 max_response_bytes=allowance)
             response = transport.request(
-                url="https://api.openai.com/v1/embeddings",
+                url=self.api_url.rstrip("/") + "/embeddings",
                 headers={"Authorization": "Bearer " + self.api_key, "Content-Type": "application/json"},
                 body=json.dumps({"model": spec["model"], "input": inputs,
                                  "dimensions": dimensions, "encoding_format": "float"}).encode(),

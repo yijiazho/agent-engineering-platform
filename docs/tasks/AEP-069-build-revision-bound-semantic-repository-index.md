@@ -261,9 +261,9 @@ configuration, commands, supported formats, bounded detector coverage, storage,
 replay, and failure classifications. Query-text embedding, execution-scoped
 `SemanticQuery`, and hybrid Context Builder materialization remain AEP-070 work.
 The controlled vocabulary-mismatch fixture proves selection with fixed vectors;
-live provider quality is not claimed. No production KnowledgeBase version change
-or derived snapshot regeneration is needed because the production bundle does
-not enable this opt-in feature.
+live provider quality is not claimed. AEP-069 initially left production Resources
+unchanged. The AEP-070 follow-up now adds a separate semantic KnowledgeBase and
+versioned AnalyzeIssue opt-in; builds remain explicit operator actions.
 
 ## Validation
 

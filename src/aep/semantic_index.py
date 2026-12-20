@@ -168,6 +168,18 @@ class LocalSemanticIndex:
             if db.execute("UPDATE generations SET valid=0 WHERE id=?", (generation_id,)).rowcount != 1:
                 raise EmbeddingError("GENERATION_UNAVAILABLE")
 
+    def matching_generation(self, binding: dict) -> str | None:
+        """Select one complete exact binding, never the newest generation."""
+        with self._db() as db:
+            matches = []
+            for body, in db.execute("SELECT body FROM generations WHERE valid=1 ORDER BY id"):
+                generation = json.loads(body)
+                if all(generation.get(k) == v for k, v in binding.items()):
+                    matches.append(generation["id"])
+        if len(matches) > 1:
+            raise EmbeddingError("INDEX_AMBIGUOUS")
+        return matches[0] if matches else None
+
     def _resolve(self, resources: ResourceCollection, knowledge_ref: ResourceRef):
         knowledge = resources.get(knowledge_ref)
         if knowledge is None or knowledge.kind != "KnowledgeBase":
@@ -543,11 +555,11 @@ class LocalSemanticIndex:
 
 
 def build_from_repository(*, index_file: Path, root: Path, revision: str,
-                          knowledge: str, api_key: str, retry_of: str | None = None) -> dict:
+                          knowledge: str, api_key: str, retry_of: str | None = None,
+                          workflow: str | None = None) -> dict:
     """Explicit single-worker operator entry point; no background indexing."""
     from aep.embedding_provider import OpenAIEmbeddingProvider
     from aep.execution_checkout import RepositoryIdentity
-    from aep.repository_knowledge import MvpRepositoryScanner
     from aep.resource_loader import ResourceLoader
     try:
         name, version = knowledge.split(":")
@@ -557,10 +569,24 @@ def build_from_repository(*, index_file: Path, root: Path, revision: str,
         config, model, _, _, _ = index._resolve(resources, reference)
         binding = resources.workspace.data["spec"]["repository"]
         repository = RepositoryIdentity(binding["provider"], binding["owner"], binding["name"]).canonical
-        snapshot = MvpRepositoryScanner().scan(root, revision=revision)
+        snapshot = scanner_for_workflow(resources, workflow).scan(root, revision=revision)
+    except EmbeddingError:
+        raise
     except Exception:
         raise EmbeddingError("INVALID_CONFIGURATION") from None
-    if model["spec"]["provider"] != "openai" or not api_key.strip():
+    if model["spec"]["provider"] != "openai":
+        raise EmbeddingError("INVALID_CONFIGURATION")
+    if not api_key.strip() and os.environ.get("AEP_OPENAI_API_KEY_FILE"):
+        from aep.model_providers import ModelAdapterRegistry
+        from aep.openai_model_provider import openai_model_adapter_from_environment
+        try:
+            adapter = openai_model_adapter_from_environment("openai")
+            provider, coordinator = ModelAdapterRegistry({"openai": adapter}).embedding_runtime(model)
+        except ValueError:
+            raise EmbeddingError("INVALID_CONFIGURATION") from None
+        return index.build(root=root, repository=repository, snapshot=snapshot, resources=resources,
+            knowledge_ref=reference, provider=provider, coordinator=coordinator, retry_of=retry_of)
+    if not api_key.strip():
         raise EmbeddingError("INVALID_CONFIGURATION")
     rate = model["spec"]["rateLimitPolicy"]
     coordinator = ProcessLocalModelAdmissionCoordinator(
@@ -569,3 +595,24 @@ def build_from_repository(*, index_file: Path, root: Path, revision: str,
     return index.build(root=root, repository=repository, snapshot=snapshot, resources=resources,
         knowledge_ref=reference, provider=OpenAIEmbeddingProvider(api_key), coordinator=coordinator,
         retry_of=retry_of)
+
+
+def scanner_for_workflow(resources, workflow=None):
+    """Use the same exact Workflow Task set as the execution worker."""
+    from aep.repository_knowledge import scanner_for_tasks
+    workflows = resources.by_kind("Workflow")
+    if workflow is not None:
+        name, version = workflow.split(":")
+        selected = resources.get(ResourceRef("Workflow", name, version))
+        if selected is None:
+            raise EmbeddingError("INVALID_CONFIGURATION")
+    elif len(workflows) == 1:
+        selected = workflows[0]
+    elif workflows:
+        raise EmbeddingError("WORKFLOW_REQUIRED")
+    else:
+        return scanner_for_tasks(())
+    tasks = [resources.get(ResourceRef.from_mapping(node["taskRef"])) for node in selected.data["spec"]["tasks"]]
+    if any(task is None for task in tasks):
+        raise EmbeddingError("INVALID_CONFIGURATION")
+    return scanner_for_tasks(tasks)

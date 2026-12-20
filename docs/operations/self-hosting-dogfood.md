@@ -46,6 +46,10 @@ the Resource checkout and state directory non-overlapping. The image is pulled
 by digest, runs with a read-only root filesystem, and mounts the pinned Resource
 checkout read-only. Durable ingress, checkout ownership, source cache,
 worktrees, evidence, and credential leases live under `AEP_STATE_DIRECTORY`.
+The semantic-enabled AnalyzeIssue Task also uses a persistent SQLite index under
+`semantic/repository.sqlite`. Build a matching index explicitly before dispatching
+an issue at a new revision; see [semantic opt-in operations](semantic-repository-index.md#self-hosted-opt-in).
+The worker does not start index builds. Keep it stopped during the explicit build.
 Startup verifies the checkout is detached and completely clean before loading
 `.ai/`; a modified or untracked file fails every service. The deployment also
 passes `AEP_STATE_DIRECTORY` as the host-visible Docker state root so nested
@@ -929,7 +933,7 @@ evidence retention copy, and then remove the dedicated Resource checkout and
 state directory under the organization's retention policy. Do not use
 `down --volumes`; the deployment uses explicit host directories so deletion
 must be an intentional, separately reviewed operation.
-* `analyze-issue:1.16.0` derives bounded exact or prefix document predicates and
+* `analyze-issue:1.18.0` derives bounded exact or prefix document predicates and
   separate typed evaluatorRequirements from the request; evaluator ownership
   and stable criterion IDs are persisted without granting mutation authority.
   An evaluator-only analysis has a valid empty document-predicate partition;

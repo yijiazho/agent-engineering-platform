@@ -1,6 +1,7 @@
 """Atomic candidate selection and admission into the existing execution ledger."""
 
 from collections.abc import Callable, Mapping
+from copy import deepcopy
 from dataclasses import asdict
 from typing import Any
 
@@ -18,24 +19,42 @@ def resolve_agent_with_budget(
     correlation: Mapping[str, Any], resolved_at: str, store: RuntimeObjectStore,
     workflow_execution: Mapping[str, Any], input_tokens: int | None = None,
     validate_resolved: Callable[[Mapping[str, Any]], None] | None = None,
+    invocation_output_schema: Mapping[str, Any] | None = None,
 ) -> tuple[ResolvedAgent, TaskBudget | None]:
     """Return a pinned Agent and its already admitted budget, without dispatching.
 
     Candidate plans use the same immutable ledger snapshot. Only the winning
     plan is written. Decisions, reservations, and the recovery link share one
     store transaction and, for durable stores, one checkpoint.
+    A trusted invocation schema is bound before persistence, after validation of
+    the declared Agent contract. Recovery requires the same bound schema.
     """
     task = resources.get(task_ref)
     agent = resources.get(agent_ref)
     task_id = correlation["taskExecutionId"]
     workflow_id = workflow_execution["id"]
     estimated = max(1, input_tokens or 0)
+
+    def bind_schema(resolved, *, existing=False):
+        record = resolved.as_dict()
+        declared = record
+        if existing and invocation_output_schema is not None:
+            declared = {**record, "outputSchema": deepcopy(agent.data["spec"].get(
+                "outputSchema", task.data["spec"].get("outputs")))}
+        if validate_resolved is not None:
+            validate_resolved(declared)
+        if invocation_output_schema is not None:
+            projected = deepcopy(dict(invocation_output_schema))
+            if existing and record["outputSchema"] != projected:
+                raise AgentResolutionError("TaskExecution already has a different invocation outputSchema")
+            record["outputSchema"] = projected
+        return ResolvedAgent.from_mapping(record)
+
     if "modelSelectionRef" not in agent.data["spec"]:
         resolved = resolve_agent(task_ref, agent_ref, resources, correlation=correlation,
             resolved_at=resolved_at, store=store, workflow_execution=workflow_execution,
             input_tokens=input_tokens)
-        if validate_resolved is not None:
-            validate_resolved(resolved.as_dict())
+        resolved = bind_schema(resolved)
         model = resources.get(ResourceRef.from_mapping(dict(resolved["modelRef"])))
         budget = TaskBudgetManager(store, resources, lambda: resolved_at).prepare(
             workflow_execution=workflow_execution, task_execution=store.get(task_id),
@@ -53,8 +72,7 @@ def resolve_agent_with_budget(
             if "blockedDecision" in prior:
                 return ExecutionBudgetExceeded(prior["blockedDecision"])
             resolved = ResolvedAgent.from_mapping(view.get(prior["resolvedAgentId"]))
-            if validate_resolved is not None:
-                validate_resolved(resolved.as_dict())
+            resolved = bind_schema(resolved, existing=True)
             # Recheck pinned inputs without reserving again or changing evidence.
             decision = view.get(prior["modelSelectionDecisionId"])
             select_model(resources, task=task, agent=agent,
@@ -125,8 +143,7 @@ def resolve_agent_with_budget(
                 changes={"budgetDecision": blocked, "modelAdmission": {"blockedDecision": blocked}})
             return ExecutionBudgetExceeded(blocked)
 
-        if validate_resolved is not None:
-            validate_resolved(resolved.as_dict())
+        resolved = bind_schema(resolved)
         budget = winning["budget"]
         admission = {"resolvedAgentId": resolved["id"],
                      "modelSelectionDecisionId": resolved["modelSelectionDecisionId"]}

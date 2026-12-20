@@ -51,6 +51,12 @@ class OpenAIModelAdapter(BoundedResponsesAdapter):
 
     provider = "openai"
 
+    def embedding_provider(self):
+        """Use the same credential and endpoint scope without exposing secrets."""
+        from aep.embedding_provider import OpenAIEmbeddingProvider
+        return OpenAIEmbeddingProvider(self._config.api_key, transport=self._provided_transport,
+                                       api_url=self._config.api_url)
+
     def _coordinator_state_key(self, key: tuple[Any, ...]) -> str:
         # Keep durable OpenAI quota state compatible across this extraction.
         return f"{key[2]}:{key[-2]}:{key[-1]}"

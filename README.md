@@ -29,7 +29,7 @@ Versioned Tasks can also opt into `repository-relationships` for bounded static
 Python imports/references and advisory test/document neighbors. See
 [bounded relationship context](docs/architecture/repository-relationships.md)
 for configuration, conservative resolution, omissions, fallback and replay.
-The production Resource bundle retains its existing retrieval behavior.
+Tasks without a hybrid retrieval policy retain lexical candidate selection.
 
 Opt-in KnowledgeBases can build a persistent revision-bound semantic repository
 index with `aep semantic --index-file <sqlite-file> build`. The knowledge API
@@ -37,9 +37,14 @@ returns bounded advisory candidates; Agents do not query it directly. See
 [semantic index operations](docs/operations/semantic-repository-index.md) for
 versioned configuration, disclosure permission, inspection, and explicit retry.
 Opt-in Task policies can request query-text embeddings and hybrid candidate
-selection through an injected platform retriever; see
+selection through the platform retriever; see
 [hybrid context retrieval](docs/architecture/hybrid-context-retrieval.md).
-AEP-070 remains in progress pending complete acceptance verification.
+The self-hosted AnalyzeIssue Task now opts in. Build an index explicitly before
+dispatching issues at a new revision; the worker selects an exact matching
+completed generation from its durable SQLite store and never starts a build.
+Python's bundled `sqlite3` provides the database engine; no database service or
+separate SQLite installation is required. AEP-070 remains in progress pending
+complete acceptance verification, including interrupted reservation recovery.
 
 * Declarative Resources define desired AI behavior.
 * Runtime objects capture observed execution state.
@@ -85,10 +90,12 @@ isolated two-Task route; production Resources retain the insertion route. See
 payload schemas, authority checks, canonical identities and historical replay.
 The [planning operations guide](docs/operations/intent-grounded-planning.md)
 describes route selection, grounding, requests and pre-candidate uncertainty.
-Planned [agent adaptation tasks](docs/execution-plan.md#intent-grounded-execution-remediation)
-separate user requirements from scope constraints and supplementary checks, add
-versioned verification capabilities, and repair malformed proposals within shared
-budgets. These tasks do not change the current production route.
+Opt-in [v2 interpretation](docs/architecture/intent-interpretation-v2.md) separates
+source-backed requirements, proposed constraints and optional checks, freezes
+controller-owned identities, and preserves structured findings/UNKNOWN review.
+The remaining [agent adaptation tasks](docs/execution-plan.md#intent-grounded-execution-remediation)
+add versioned verification capabilities and bounded proposal repair. The
+production Resource route remains unchanged.
 
 Workflow resume can continue eligible incomplete work with `aep resume <id>` or
 supersede a bounded downstream frontier with `aep resume <id> --from <task>`.
@@ -880,7 +887,7 @@ for bounded issue-to-PR and evaluation-suite examples.
 ## Current Status
 
 This repository is in active MVP implementation. The declarative and runtime
-contracts are established, and 73 of the 97 implementation tasks are complete.
+contracts are established, and 74 of the 97 implementation tasks are complete.
 
 The accepted [intent-grounded execution design](docs/architecture/intent-grounded-execution.md)
 separates intent, context, edit authority and candidate verification. AEP-085's
@@ -889,7 +896,7 @@ AEP-087's opt-in bounded relationship context is also complete. AEP-088 through
 AEP-094 remain Not Started; their target design retains hard safety boundaries
 while adding scope, editing, verification
 and correction/publication control. See [ADR-009](docs/adr/ADR-009-intent-grounded-execution.md).
-Current production behavior and historical evidence remain unchanged. Existing
+The production intent contract and historical evidence remain unchanged. Existing
 curated KnowledgeBase paths cover these README, architecture, ADR and task sources;
 no source configuration change or manual derived-knowledge edit is required.
 

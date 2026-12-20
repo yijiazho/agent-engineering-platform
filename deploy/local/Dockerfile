@@ -10,6 +10,7 @@ COPY pyproject.toml ./
 COPY src/ src/
 COPY schemas/ schemas/
 RUN python -m pip install --no-cache-dir .
+RUN python -c "import sqlite3; db = sqlite3.connect(':memory:'); db.execute('CREATE TABLE probe(value INTEGER)'); db.close()"
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/opt/aep/src

@@ -3,11 +3,11 @@
   "kind": "Task",
   "metadata": {
     "name": "analyze-issue",
-    "version": "1.16.0"
+    "version": "1.18.0"
   },
   "spec": {
     "budget": {
-      "maxModelInvocations": 2,
+      "maxModelInvocations": 3,
       "maxInputTokens": 120000,
       "maxOutputTokens": 64000,
       "maxCostUsd": 2
@@ -372,6 +372,11 @@
         "kind": "KnowledgeBase",
         "name": "aep-repository",
         "version": "1.1.0"
+      },
+      {
+        "kind": "KnowledgeBase",
+        "name": "aep-semantic-repository",
+        "version": "1.0.0"
       }
     ],
     "evaluations": [
@@ -380,6 +385,35 @@
         "name": "issue-analysis-schema",
         "version": "1.7.0"
       }
-    ]
+    ],
+    "hybridRetrieval": {
+      "version": "2",
+      "generationSelection": "EXECUTION_REVISION",
+      "maxCandidates": 12,
+      "lexicalLimit": 24,
+      "semanticLimit": 24,
+      "maxPerPath": 2,
+      "maxBytes": 12000,
+      "maxTokens": 12000,
+      "maxQueryBytes": 16000,
+      "maxQueryTokens": 16000,
+      "rankConstant": 60,
+      "lexicalWeight": 1,
+      "semanticWeight": 1,
+      "exactSlots": 2,
+      "semanticThreshold": -1,
+      "pathPrefixes": [],
+      "suffixes": [],
+      "fallbackErrors": [],
+      "disclosure": {
+        "repository": "github:yijiazho/agent-engineering-platform",
+        "provider": "openai",
+        "modelRef": {
+          "kind": "Model",
+          "name": "repository-embedding",
+          "version": "1.0.0"
+        }
+      }
+    }
   }
 }

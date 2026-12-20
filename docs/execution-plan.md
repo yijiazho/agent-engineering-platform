@@ -24,9 +24,9 @@ or `Blocked` as implementation state changes.
 
 | Status | Count |
 | ------ | ----: |
-| Completed | 73 |
+| Completed | 74 |
 | In Progress | 4 |
-| Not Started | 20 |
+| Not Started | 19 |
 | Blocked | 0 |
 | Total | 97 |
 
@@ -239,7 +239,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 85 | [AEP-072: Bind Documentation Scope Constraints to Patch Evidence](tasks/AEP-072-bind-documentation-scope-constraints.md) | In Progress |
 | 86 | [AEP-043: Deploy Self-Hosting Dogfood Pilot](tasks/AEP-043-deploy-self-hosting-dogfood-pilot.md) | In Progress |
 | 87 | [AEP-087: Add Bounded Repository Relationship Context](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
-| 88 | [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | Not Started |
+| 88 | [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | Completed |
 | 89 | [AEP-096: Resolve Versioned Verification Capabilities](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Not Started |
 | 90 | [AEP-097: Add Bounded Analysis And Planning Proposal Repair](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Not Started |
 | 91 | [AEP-088: Implement Context Negotiation And Scope Grants](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md) | Not Started |
@@ -263,8 +263,9 @@ publication, then the new production generation. AEP-085 contracts, AEP-086
 opt-in analysis/planning and AEP-087 bounded relationships are Completed.
 AEP-088 through AEP-094 remain Not Started.
 AEP-095 through AEP-097 add the issue #153 interpretation/adaptation prerequisites.
-Implement AEP-095 intent/constraint separation, AEP-096 capability resolution,
-and AEP-097 bounded proposal repair before completing scope/candidate orchestration.
+AEP-095 adds opt-in v2 intent/constraint/check separation and frozen identities.
+Implement AEP-096 capability resolution and AEP-097 bounded proposal repair before
+completing scope/candidate orchestration.
 AEP-090 owns verifier implementations; AEP-091 composes all follow-up kinds;
 AEP-093 owns uncertainty/publication routing; AEP-094 owns production promotion.
 The prerequisites and promotion gates explicitly cover invented criteria, scope
@@ -272,8 +273,12 @@ constraints, equivalent valid implementations and false-rejection measurements.
 AEP-072 reuses AEP-085/AEP-086 contracts for changed-path verification and feeds
 AEP-090; AEP-071 durability is required before AEP-091 follow-up orchestration.
 Existing scope/preimage checks remain active until explicit versioned migration.
-AEP-069/AEP-070 are optional retrieval enhancements, not prerequisites. The legacy
-completed tasks retain their status; the new phase does not imply a completed live
+AEP-069/AEP-070 are optional retrieval enhancements, not prerequisites. The
+semantic index and self-hosted hybrid wiring are implemented. The new versioned
+AnalyzeIssue opt-in selects existing exact-revision generations from durable
+SQLite; builds remain explicit. AEP-070 remains In Progress for its remaining
+acceptance work, including interrupted query-budget reservation recovery.
+Legacy completed tasks retain their status; the new phase does not imply a completed live
 pilot or change current publication authority.
 
 # Dependency Tracker
@@ -374,7 +379,7 @@ pilot or change current publication authority.
 | AEP-092 | AEP-095, AEP-096, AEP-085, AEP-086, AEP-087, AEP-089, AEP-090, AEP-091 | Not Started |
 | AEP-093 | AEP-085, AEP-090, AEP-091, AEP-092, AEP-028, AEP-056, AEP-059, AEP-084 | Not Started |
 | AEP-094 | AEP-095, AEP-096, AEP-097, AEP-086, AEP-087, AEP-088, AEP-089, AEP-090, AEP-091, AEP-092, AEP-093, AEP-037, AEP-047 | Not Started |
-| AEP-095 | AEP-085, AEP-086 | Not Started |
+| AEP-095 | AEP-085, AEP-086 | Completed |
 | AEP-096 | AEP-095, AEP-025, AEP-026 | Not Started |
 | AEP-097 | AEP-095, AEP-096, AEP-010, AEP-011, AEP-057, AEP-058, AEP-062, AEP-071, AEP-083 | Not Started |
 

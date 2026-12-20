@@ -50,8 +50,9 @@ silently removing the insertion would hide the inconsistency.
 The previous generation, `issue-analysis:1.10.0`, added document-only, explicit diff-check, and unsupported
 outcome examples plus a per-criterion ownership audit. It is pinned through
 `issue-analyzer:1.13.0`, `analyze-issue:1.15.0`, and `issue-to-pr:1.41.0`.
-That change did not alter runtime semantics. Regression tests validated the worked examples
-against its schema and semantic validators and preserve rejection of
+The current `analyze-issue:1.18.0` and `issue-to-pr:1.44.0` combine
+the new documentation-scope ownership contract with hybrid candidate retrieval.
+Regression tests validate the worked examples and preserve rejection of
 the observed mixed-ownership output before artifact publication.
 
 The initial live synthetic probe still omitted unsupported ownership. After

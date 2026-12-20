@@ -3,9 +3,19 @@
 Tasks may opt into `spec.hybridRetrieval` when requesting `candidate-files`.
 The complete policy example is
 [`fixtures/semantic-index/hybrid-policy.json`](../../fixtures/semantic-index/hybrid-policy.json).
-Every field is explicit; changing a bound, filter, disclosure grant, generation,
-or fusion parameter requires a new Task version. Existing Tasks keep lexical
-retrieval. Production Resources have not been opted in.
+Every field is explicit; changing a bound, filter, disclosure grant, generation
+selection rule or fusion parameter requires a new Task version. Tasks without
+this policy keep lexical retrieval. The self-hosted `analyze-issue:1.17.0`
+Task opts in through `issue-to-pr:1.43.0`.
+
+Policy version `1` pins `generationId` directly. Policy version `2` instead
+requires `generationSelection: EXECUTION_REVISION`. It selects exactly one
+completed, valid generation matching repository, execution revision, knowledge
+snapshot, embedding/configuration digests, Model, dimensions, metric and
+normalization. It never selects the newest generation or builds one. No match
+is GENERATION_UNAVAILABLE; multiple matches are INDEX_AMBIGUOUS. The selected
+identity is retained in SemanticQuery.indexBinding and ContextPackage provenance.
+These modes are mutually exclusive; historical version-1 policies are unchanged.
 
 Compose `HybridRetriever.for_execution` with the semantic index, exact resource
 collection and KnowledgeBase reference, embedding provider, the shared model
@@ -13,6 +23,15 @@ admission coordinator, runtime store, and revision-bound source reader. Inject
 it as `ContextBuilder(hybrid_retriever=...)`. Knowledge providers continue to
 own lexical and vector queries. Agents receive advisory candidate metadata
 through ContextPackage and cannot access either provider directly.
+
+The self-hosted runner composes this boundary for opted-in Tasks using
+`AEP_STATE_ROOT/semantic/repository.sqlite`. Each Task must declare exactly one
+semantic-enabled KnowledgeBase. Embedding credentials, endpoint and admission
+coordinators come from the existing OpenAI adapter registry. Embedding calls use
+their own response-size bound and the requesting Workflow/Task budget ledger.
+Lexical Tasks neither open this database nor require embedding credentials.
+Context construction retains stable HYBRID_* failures instead of leaking provider
+exceptions. Operators build matching indexes explicitly before starting work.
 
 The query projection `issue-task/1` contains issue title, issue body and Task
 objective. It normalizes NFC and line endings, serializes sorted canonical JSON,
@@ -36,6 +55,11 @@ precede fusion order. Remaining candidates follow fused score and identity.
 The final selection skips candidates exceeding count, per-path, serialized
 metadata byte or token bounds and records the exclusion reason. Candidate
 metadata uses the same conservative byte-based token estimate. Candidate text
+outside index membership is read only within the configured byte ceiling.
+Oversized unindexed lexical files are omitted with LEXICAL_SOURCE_SIZE_LIMIT
+evidence and a ContextPackage omission count; other read/integrity failures still
+block retrieval. This omission does not certify the candidate as irrelevant.
+Candidate text
 is not automatically authorized as planning evidence or an editable target.
 
 Chunk expansion takes at most `maxPerPath` chunks per lexical file, ordered by
@@ -94,6 +118,6 @@ Query runtime IDs, timestamps, budget usage and execution ownership remain in
 the durable SemanticQuery record. Rebuild identity therefore compares retrieval
 inputs and results across executions without depending on call timing or cost.
 
-Implementation coverage is tracked in AEP-070. Production runtime composition,
-expanded exact identifier fixtures, and interrupted reservation recovery still
-require acceptance verification before the task can be marked complete.
+Implementation coverage is tracked in AEP-070. Production runtime composition is
+implemented. Expanded exact-identifier acceptance coverage and interrupted
+reservation recovery remain open before the task can be marked complete.
