@@ -108,8 +108,8 @@ class ContextBuilder:
         runtime_store: RuntimeObjectStore | None = None,
         lifecycle_logger: StructuredLifecycleLogger | None = None,
         repository_file_reader: RepositoryPlanningEvidenceReader | None = None,
-        reused_contexts: Mapping[tuple[str, str, str], JsonMapping] | None = None,
-        expected_context_identities: Mapping[tuple[str, str, str], str] | None = None,
+        reused_contexts: Mapping[tuple[str, ...], JsonMapping] | None = None,
+        expected_context_identities: Mapping[tuple[str, ...], str] | None = None,
         require_reused_context: bool = False,
         require_expected_context_identity: bool = False,
         hybrid_retriever=None,
@@ -147,6 +147,8 @@ class ContextBuilder:
         prior_task_execution_ids: Sequence[str] = (),
         editable_targets: Sequence[JsonMapping] = (),
         intent_target_requests: Sequence[JsonMapping] = (),
+        proposal_feedback: JsonMapping | None = None,
+        verification_capabilities: JsonMapping | None = None,
         optional_context: Sequence[str] | None = None,
         token_budget: int | None = None,
         created_at: str,
@@ -239,6 +241,10 @@ class ContextBuilder:
         task_key = (
             str(task_ref["kind"]), str(task_ref["name"]), str(task_ref["version"]),
         )
+        if "proposalRepair" in task_spec:
+            # A repaired stage has several distinct immutable inputs. Exact
+            # replay must not overwrite them with its latest attempt's context.
+            task_key = (*task_key, str(task_execution["attempt"]))
         reused = self._reused_contexts.get(task_key)
         if reused is not None:
             historical_package = _json_copy(reused)
@@ -285,6 +291,17 @@ class ContextBuilder:
         mandatory: list[tuple[str, dict[str, Any]]] = []
         optional_candidates: list[tuple[str, dict[str, Any]]] = []
         mandatory.append(("task", _resource_element("task", task_data, task_ref)))
+        if proposal_feedback is not None:
+            if (not task_spec.get("proposalRepair") or task_spec.get("executionContract") != "intent-grounded/v2"
+                    or task_execution.get("provenance", {}).get("parentId") != proposal_feedback.get("parentTaskExecutionId")):
+                raise ContextInputValidationError("proposal repair feedback requires its pinned child attempt")
+            mandatory.append(("task", {"type": "repository", "content": {"proposalRepair": _json_copy(proposal_feedback)},
+                "provenance": _json_copy(base_provenance)}))
+        if verification_capabilities is not None:
+            if "verification" not in task_spec:
+                raise ContextInputValidationError("verification capabilities require versioned Task configuration")
+            mandatory.append(("task", {"type": "repository", "content": {"verificationCapabilities": _json_copy(verification_capabilities)},
+                "provenance": _json_copy(base_provenance)}))
         if "intent-request" in required | optional:
             from aep.intent_grounding import request_sources
             if task_spec.get("executionContract") == "intent-grounded/v2":

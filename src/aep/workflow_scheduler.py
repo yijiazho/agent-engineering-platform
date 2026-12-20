@@ -22,6 +22,7 @@ _FAILURE_DETAIL_FIELDS = frozenset({
     "reason", "path", "declaredMaxBytesHint", "blobSize",
     "appliedTrustedCeiling", "predicateType", "inspectionStrategy",
     "evaluationComplete", "operation", "phase", "category", "errno",
+    "code", "assessmentId", "configurationDigest",
 })
 
 
@@ -37,11 +38,14 @@ def _validate_failure_details(details: Mapping[str, Any]) -> None:
             not isinstance(value, str) or not value or len(value) > 4096
         ):
             raise ValueError(f"failure details {field} must be bounded text or null")
-    for field in ("operation", "phase", "category"):
+    for field in ("operation", "phase", "category", "code"):
         if field in details:
             value = details[field]
             if not isinstance(value, str) or not value or len(value) > 128:
                 raise ValueError(f"failure details {field} must be bounded text")
+    for field in ("assessmentId", "configurationDigest"):
+        if field in details and (not isinstance(details[field], str) or not details[field] or len(details[field]) > 256):
+            raise ValueError(f"failure details {field} must be bounded text")
     for field in ("declaredMaxBytesHint", "blobSize", "appliedTrustedCeiling"):
         value = details.get(field)
         if value is not None and (
@@ -268,7 +272,7 @@ class WorkflowScheduler:
                 and latest.get("dispatchState") == "PENDING"
             ):
                 ready.append((node, latest, dependency_ids))
-            elif _retry_is_ready(latest, self._max_attempts, timestamp):
+            elif _retry_is_ready(latest, self._attempt_limit(node, latest), timestamp):
                 ready.append((node, latest, dependency_ids))
 
         scheduled: list[RuntimeObject] = []
@@ -478,6 +482,15 @@ class WorkflowScheduler:
                 attempt for attempt in persisted if attempt is not None
             )
         )
+
+    def _attempt_limit(self, node, latest):
+        from aep.proposal_repair import is_repair, repair_count
+        if is_repair(latest):
+            config = node.task.data["spec"].get("proposalRepair")
+            records = self._store.list_by_workflow_execution(latest["workflowExecutionId"])
+            remaining = max(0, config["maxRepairs"] - repair_count(records, latest["taskRef"])) if config else 0
+            return int(latest["attempt"]) + remaining
+        return self._max_attempts
 
     def _recover_approved_task_wakeups(self, workflow_id: str, timestamp: str) -> None:
         """Repair approval commits whose task wake-up was interrupted."""

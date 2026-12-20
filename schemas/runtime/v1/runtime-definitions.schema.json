@@ -309,7 +309,21 @@
             "operation": {"type": "string", "minLength": 1, "maxLength": 128},
             "phase": {"type": "string", "minLength": 1, "maxLength": 128},
             "category": {"type": "string", "minLength": 1, "maxLength": 128},
-            "errno": {"type": ["integer", "null"], "minimum": 0}
+            "errno": {"type": ["integer", "null"], "minimum": 0},
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "assessmentId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "configurationDigest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
           }
         }
       }
@@ -455,6 +469,7 @@
             "budgetDecision": { "$ref": "#/$defs/jsonObject" },
             "modelAdmission": { "$ref": "#/$defs/jsonObject" },
             "modelAdmissionRejection": { "$ref": "#/$defs/jsonObject" },
+            "proposalRepairResult": { "$ref": "#/$defs/jsonObject" },
             "agentInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "toolInvocationIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "generatedArtifactIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
@@ -910,6 +925,7 @@
             "evaluationResultIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "policyDecisionIds": { "type": "array", "items": { "$ref": "#/$defs/runtimeId" }, "uniqueItems": true },
             "publishedAt": { "$ref": "#/$defs/timestamp" },
+            "verificationSummary": { "$ref": "#/$defs/jsonObject" },
             "interpretationSummary": {
               "type": "object",
               "additionalProperties": false,

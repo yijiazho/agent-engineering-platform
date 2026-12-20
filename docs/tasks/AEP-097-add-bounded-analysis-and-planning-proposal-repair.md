@@ -1,6 +1,6 @@
 # AEP-097: Add Bounded Analysis And Planning Proposal Repair
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -66,6 +66,21 @@ concurrent claims, resume and exact replay. Prove finite attempts and exactly-on
 accounting/publication boundaries without live provider calls.
 
 ## Scope And Compatibility
+
+Implemented explicit same-Task repair templates with stage/Workflow ceilings,
+bounded feedback, immutable assessment/attempt lineage, and the existing shared
+execution budgets and scheduler dispatch claims. V2 handlers revalidate corrected
+proposals and retain source-role obligations, exact literals and restrictions.
+Replay keys repair contexts by attempt; resume retains counts and budgets.
+Uncertainty stays UNKNOWN/review and denials remain blocking. See
+[operations](../operations/proposal-repair.md) and the
+[fixture](../../fixtures/proposal-repair/README.md).
+
+Validation: the CPython 3.12 repository suite passed with 2,321 tests and four
+skips. Additional focused recovery regressions cover pre-dispatch failures,
+cancelled undispatched children, immutable parent feedback and shared limits.
+The production six-Task Resource route is unchanged; promotion remains AEP-094
+work.
 
 This task repairs analysis/planning proposals only. AEP-091 composes the same
 controller/ledger interfaces with candidate correction and context/scope follow-ups;

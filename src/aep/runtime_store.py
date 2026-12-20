@@ -32,7 +32,7 @@ KIND_IDENTITY_FIELDS: Final = {
 KIND_WRITE_ONCE_FIELDS: Final = {
     "TaskExecution": frozenset({
         "contextPackageId", "resolvedAgentId", "terminalEvidence",
-        "dispatchState", "dispatchOwnerId", "executionBudget", "modelAdmission", "modelAdmissionRejection",
+        "dispatchState", "dispatchOwnerId", "executionBudget", "modelAdmission", "modelAdmissionRejection", "proposalRepairResult",
     }),
     "WorkflowExecution": frozenset({"resolvedTaskPlan", "executionBudget", "modelSelectionConstraints", "activeResumeId", "resumeIds"}),
 }

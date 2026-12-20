@@ -1,6 +1,6 @@
 # AEP-096: Resolve Versioned Verification Capabilities
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -60,6 +60,18 @@ model opinions without proof, and distinct versions of a capability. Assert
 deterministic bindings, explicit UNKNOWN and immutable replay configuration.
 
 ## Scope And Compatibility
+
+Implemented the trusted Evaluation descriptor registry, typed assertion bindings,
+pre-execution Policy restrictions, pinned candidate/environment/configuration
+identities, and distinct UNKNOWN/evidence/error outcomes. Opt-in v2 planning
+persists pre-candidate resolution and exposes permitted capabilities through
+Context Builder. Fixture implementations test the boundary without claiming live
+candidate verification. See [operations](../operations/proposal-repair.md).
+
+Validation: the CPython 3.12 repository suite passed with 2,321 tests and four
+skips. Focused capability and repair regressions cover version/configuration
+bindings, explicit UNKNOWN, Policy denial, safe inspection and replay. Candidate
+verifier execution and publication remain AEP-090/AEP-093 work.
 
 This task does not implement all verifiers, run arbitrary Agent-supplied code,
 make semantic assessment infallible, or authorize effects. AEP-090 owns actual

@@ -4,8 +4,10 @@
 AnalyzeIssue -> BuildImplementationPlan route. Both Tasks must select v2; mixed
 versions, legacy consumers and downstream edit/publication Tasks are rejected by
 DAG resolution. The production `.ai/` Resources and v1 contracts are unchanged.
-This implements interpretation/proposal contracts, not a verifier registry,
-repair scheduler, scope grant controller or production promotion.
+This implements interpretation/proposal contracts. Opt-in capability resolution
+and bounded proposal repair extend this route; see
+[proposal repair operations](../operations/proposal-repair.md). Scope grants,
+candidate verifier implementations and production promotion remain separate.
 
 ## Separate Expression From Authority
 
@@ -138,7 +140,11 @@ or plan. An `EVALUATION_REPORT` with payload type INTERPRETATION_ASSESSMENT
 retains its original JSON, invocation ID, request digest and structured findings.
 Valid uncertain interpretations may complete analysis/planning with review
 routing; this does not claim that requirements passed or authorize effects.
-No semantic retry loop is introduced. AEP-097 will consume the repair findings.
+Without `proposalRepair`, failures retain the original terminal behavior.
+Explicit versioned Task/Workflow settings can schedule finite child attempts
+for REPAIR findings through the existing scheduler and execution budget ledger.
+REVIEW uncertainty never becomes a semantic retry, and BLOCK findings cannot
+be repaired into authority. Each attempt and response remains immutable.
 
 An optional typed `GeneratedArtifact.interpretationSummary` exposes phase,
 protocol validity, UNKNOWN satisfaction, routing and findings through
@@ -155,9 +161,9 @@ known v2 execution ownership while retaining source/manifest/proposal meaning;
 historical evidence and sources remain immutable. Unknown versions fail closed.
 
 AEP-088 owns trusted constraint resolution and grants. AEP-072/AEP-090 own actual
-changed-path and candidate verification. AEP-096 owns versioned capability
-resolution; a strategy string here does not certify capability availability.
-AEP-097/AEP-091 own bounded repair/follow-up orchestration, and AEP-094 owns
+changed-path and candidate verification. AEP-096 adds opt-in versioned capability
+resolution; a strategy string alone does not certify capability availability.
+AEP-097 adds bounded proposal repair, AEP-091 owns the other follow-up kinds, and AEP-094 owns
 production promotion. There is no live pilot or verifier execution in AEP-095.
 
 The [v2 schema directory](../../schemas/runtime/intent-planning/v2/definitions.schema.json),

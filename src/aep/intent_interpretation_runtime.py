@@ -6,14 +6,17 @@ import json
 
 from aep.analyze_issue import AnalyzeIssueTaskHandler, AnalyzeIssueContractError
 from aep.context_builder import ContextBuilderError, _json_copy
-from aep.intent_contracts import AUTHORITATIVE_TYPES, ContractAuthority, IntentContracts, content_digest, validate_payload
+from aep.intent_contracts import AUTHORITATIVE_TYPES, ContractAuthority, IntentContracts, IntentContractError, content_digest, validate_payload
 from aep.intent_interpretation import MODE, VERSION, analyze, freeze, request_sources, schema, summary, finding, validate_plan
 from aep.intent_planning import _StagedArtifacts, artifact_reference
 from aep.resource_loader import ResourceRef
 from aep.task_dag import resolve_task_dag
 from aep.task_execution import FailureClass
 from aep.workflow_scheduler import TaskExecutionResult
+from aep import proposal_repair
+from aep.verification_capabilities import VerificationCapabilities, VerificationIdentity, resolution_summary
 from jsonschema import Draft202012Validator
+from aep.agent_resolver import AgentToolDeniedError
 
 
 class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
@@ -35,6 +38,13 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
             self.workflow, self.event = self._validate_inputs(task, task_execution)
             self.request = request_sources(self.event)
             self.config = _json_copy(task.data["spec"]["intentPlanning"])
+            workflow_resource = self._resources.get(ResourceRef.from_mapping(dict(self.workflow["workflowRef"])))
+            self.repair_config = proposal_repair.configuration(task, workflow_resource)
+            self.capabilities = VerificationCapabilities(self._resources, task, workflow_resource)
+            self.repair_parent = None
+            self.repair_obligations = []
+            self.repair_model_ref = None
+            self.repair_feedback = None
             self.contracts = IntentContracts(self._artifact_store, ContractAuthority(
                 workflow_execution_id=self.workflow["id"], repository_revision=self.workflow["repositoryRevision"],
                 event_id=self.workflow["eventId"], request_digest=self.request["requestDigest"],
@@ -45,8 +55,10 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
             if existing:
                 report = self._read_assessment(existing, task_execution)
                 self._attach(task_execution["id"], {"generatedArtifactIds": [m["id"] for m in self._artifact_store.list_by_task_execution(task_execution["id"])]})
-                return TaskExecutionResult.success() if report["summary"]["proposalValid"] else TaskExecutionResult.failure(
-                    FailureClass.EVALUATION, report["summary"]["routing"])
+                if self.repair_config is None and "verification" not in task.data["spec"]:
+                    return TaskExecutionResult.success() if report["summary"]["proposalValid"] else TaskExecutionResult.failure(
+                        FailureClass.EVALUATION, report["summary"]["routing"])
+                return self._proposal_result(report["summary"], task_execution, existing["id"])
         except ContextBuilderError as error:
             return TaskExecutionResult.failure(FailureClass.CONFIGURATION, str(error), details=getattr(error, "metadata", None))
         except (ValueError, KeyError, TypeError) as error:
@@ -65,8 +77,94 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
                         report = self._diagnose(proposal)
                     except (ValueError, KeyError, TypeError):
                         report = summary(self.phase, [finding("PROVENANCE_DENIED", "/", disposition="BLOCK")])
-                    self._save_assessment(self._metadata(execution), proposal, report, invocation["id"])
+                    saved = self._save_assessment(self._metadata(execution), proposal, report, invocation["id"])
+                    if self.repair_config is None and "verification" not in task.data["spec"]:
+                        return result
+                    return self._proposal_result(report, execution, saved["id"])
         return result
+
+    def _proposal_result(self, report, execution, assessment_id):
+        if report["proposalValid"]:
+            return TaskExecutionResult.success()
+        if report["routing"] != "REPAIR_REQUIRED":
+            return TaskExecutionResult.failure(FailureClass.POLICY if report["routing"] == "BLOCKED"
+                else FailureClass.EVALUATION, report["routing"])
+        records = self._runtime_store.list_by_workflow_execution(self.workflow["id"])
+        reason = proposal_repair.allowance(self.repair_config, records, execution)
+        if reason:
+            return TaskExecutionResult.failure(FailureClass.EVALUATION, reason, details={"code": reason, "assessmentId": assessment_id})
+        return TaskExecutionResult.failure(FailureClass.RECOVERABLE, "Proposal requires bounded correction.",
+            details={"code": proposal_repair.CODE, "assessmentId": assessment_id,
+                     "configurationDigest": self.repair_config["digest"]})
+
+    def _repair_arguments(self, execution):
+        arguments = {}
+        if "verification" in self.task.data["spec"]:
+            arguments["verification_capabilities"] = self.capabilities.describe()
+        parent_id = execution.get("provenance", {}).get("parentId")
+        parent = self._runtime_store.get(parent_id) if parent_id else None
+        repair_parents = []
+        ancestor, seen = parent, {execution["id"]}
+        if self.repair_config is not None:
+            while ancestor and ancestor.get("kind") == "TaskExecution":
+                if (ancestor["id"] in seen or ancestor["taskRef"] != execution["taskRef"]
+                        or ancestor["workflowExecutionId"] != execution["workflowExecutionId"]):
+                    raise AnalyzeIssueContractError("REPAIR_LINEAGE_INVALID")
+                seen.add(ancestor["id"])
+                if ancestor.get("status") not in {"FAILED", "CANCELLED"}:
+                    break
+                if ancestor.get("status") == "FAILED" and ancestor.get("failure", {}).get("class") != "RECOVERABLE":
+                    raise AnalyzeIssueContractError("REPAIR_PARENT_DENIED")
+                if proposal_repair.is_repair(ancestor):
+                    repair_parents.append(ancestor)
+                previous_id = ancestor.get("provenance", {}).get("parentId")
+                ancestor = self._runtime_store.get(previous_id) if previous_id else None
+        elif parent and proposal_repair.is_repair(parent):
+            raise AnalyzeIssueContractError("REPAIR_DISABLED")
+        if repair_parents:
+            parent = repair_parents[0]
+            if self.repair_config is None:
+                raise AnalyzeIssueContractError("REPAIR_DISABLED")
+            records = self._runtime_store.list_by_workflow_execution(self.workflow["id"])
+            if (proposal_repair.repair_count(records, execution["taskRef"]) > self.repair_config["stage"]["maxRepairs"]
+                    or proposal_repair.repair_count(records) > self.repair_config["aggregate"]["maxRepairs"]):
+                raise AnalyzeIssueContractError("REPAIRS_EXHAUSTED")
+            metadata = self._artifact_store.get(parent["failure"]["details"]["assessmentId"])
+            if metadata is None:
+                raise AnalyzeIssueContractError("REPAIR_ASSESSMENT_MISSING")
+            report = self._read_assessment(metadata, parent)
+            if report["summary"]["routing"] != "REPAIR_REQUIRED":
+                raise AnalyzeIssueContractError("REPAIR_DISPOSITION_DENIED")
+            self.repair_parent = report["rawProposal"]
+            if len(repair_parents) > self.repair_config["stage"]["maxRepairs"]:
+                raise AnalyzeIssueContractError("REPAIR_LINEAGE_INVALID")
+            for ancestor in repair_parents:
+                details = ancestor["failure"]["details"]
+                if (ancestor["taskRef"] != execution["taskRef"]
+                        or ancestor["workflowExecutionId"] != execution["workflowExecutionId"]
+                        or details.get("configurationDigest") != self.repair_config["digest"]):
+                    raise AnalyzeIssueContractError("REPAIR_LINEAGE_INVALID")
+                assessment = self._artifact_store.get(details["assessmentId"])
+                if assessment is None:
+                    raise AnalyzeIssueContractError("REPAIR_ASSESSMENT_MISSING")
+                historical = self._read_assessment(assessment, ancestor)
+                if historical["summary"]["routing"] != "REPAIR_REQUIRED":
+                    raise AnalyzeIssueContractError("REPAIR_DISPOSITION_DENIED")
+                self.repair_obligations.append(historical["rawProposal"])
+            resolved = self._runtime_store.get(parent.get("resolvedAgentId"))
+            if not resolved:
+                raise AnalyzeIssueContractError("REPAIR_RESOLVED_AGENT_MISSING")
+            self.repair_model_ref = resolved["modelRef"]
+            try:
+                self.capabilities.authorize("proposal-repair", {"phase": self.phase, "requestDigest": self.request["requestDigest"]})
+            except IntentContractError as error:
+                raise AgentToolDeniedError(error.code) from None
+            arguments["proposal_feedback"] = proposal_repair.feedback(report=report, metadata=metadata,
+                parent=parent, execution=execution, configuration_digest=self.repair_config["digest"],
+                max_bytes=self.repair_config["stage"]["maxFeedbackBytes"], capabilities=self.capabilities.describe(),
+                prior_proposals=self.repair_obligations)
+            self.repair_feedback = arguments["proposal_feedback"]
+        return arguments
 
     @property
     def phase(self):
@@ -117,6 +215,13 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
                 or report["taskExecutionId"] != producer["id"] or report["repositoryRevision"] != self.workflow["repositoryRevision"]
                 or metadata.get("interpretationSummary") != report["summary"] or report["invocationId"] not in producer.get("agentInvocationIds", ())):
             raise AnalyzeIssueContractError("interpretation assessment binding mismatch")
+        if "verificationResolution" in report:
+            if metadata.get("verificationSummary") != resolution_summary(report["verificationResolution"]):
+                raise AnalyzeIssueContractError("CAPABILITY_CONFIGURATION_MISMATCH")
+            if report.get("plan"):
+                intent = self.contracts.read(report["intent"])
+                if report["verificationResolution"] != self._resolve_verification(report["rawProposal"], intent):
+                    raise AnalyzeIssueContractError("CAPABILITY_CONFIGURATION_MISMATCH")
         expected_phase = "ANALYSIS" if producer.get("taskRef", {}).get("name") == "analyze-issue" else "PLANNING"
         if report["summary"]["phase"] != expected_phase:
             raise AnalyzeIssueContractError("interpretation assessment phase mismatch")
@@ -166,7 +271,7 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
 
     def _context_arguments(self, execution, workflow):
         if self.phase == "ANALYSIS":
-            return {}
+            return self._repair_arguments(execution)
         deps = execution.get("dependencyTaskExecutionIds", ())
         if len(deps) != 1:
             raise AnalyzeIssueContractError("intent v2 planner requires one analysis dependency")
@@ -187,20 +292,51 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
             raise AnalyzeIssueContractError("intent v2 planner requires a valid frozen identity manifest")
         self.intent = self.contracts.read(self.prior["intent"])
         targets = [t for r in self.intent["requirements"] for t in r["targets"]]
-        return {"prior_task_execution_ids": tuple(deps), "intent_target_requests": targets}
+        return {"prior_task_execution_ids": tuple(deps), "intent_target_requests": targets,
+                **self._repair_arguments(execution)}
 
     def _invocation_schema(self, base, execution, package):
         return schema("planProposal", self.intent) if self.phase == "PLANNING" else base
 
+    def _validate_resolved_contract(self, agent, output_schema):
+        super()._validate_resolved_contract(agent, output_schema)
+        if self.repair_model_ref is not None and agent["modelRef"] != self.repair_model_ref:
+            raise AnalyzeIssueContractError("REPAIR_MODEL_IDENTITY_MISMATCH")
+
     def _diagnose(self, proposal):
         if self.phase != "ANALYSIS":
-            return validate_plan(proposal, self.intent)
+            report = validate_plan(proposal, self.intent)
+            if report["proposalValid"] and "verification" in self.task.data["spec"]:
+                try:
+                    resolution = self._resolve_verification(proposal, self.intent)
+                except IntentContractError as error:
+                    return summary(self.phase, [finding("POLICY_DENIED" if error.code == "POLICY_DENIED"
+                        else "INVALID_SCHEMA" if error.code == "ASSERTION_SCHEMA_INVALID" else "PROVENANCE_DENIED", "/coverage")])
+                if any(b["reason"] != "CAPABILITY_RESOLVED" for b in resolution["bindings"]):
+                    report = summary(self.phase, [*report["findings"], finding("UNSUPPORTED_VERIFICATION", "/coverage", disposition="REVIEW")])
+            return report
         report = analyze(proposal, self.request)
+        if report["proposalValid"] and any(not proposal_repair.preserve_obligations(prior, proposal) for prior in self.repair_obligations):
+            return summary(self.phase, [finding("UNOWNED_CRITERION", "/sourceCoverage")])
         if report["proposalValid"]:
             targets = {content_digest(t) for r in proposal["requirements"] for t in r["targets"]}
             if len(targets) > self.config["maxTargets"]:
                 return summary(self.phase, [*report["findings"], finding("PROPOSAL_LIMIT_EXCEEDED", "/requirements/targets")])
         return report
+
+    def _resolve_verification(self, proposal, intent):
+        obligations = {item["id"]: item for field in ("requirements", "constraints") for item in intent[field]}
+        identity = VerificationIdentity(content_digest(intent), None, None)
+        bindings = []
+        for record in proposal["coverage"]:
+            item = obligations[record["obligationId"]]
+            family = {"PATH_SET": "CHANGED_PATHS", "OPERATIONS": "CHANGED_OPERATIONS"}.get(item.get("kind"),
+                "TEXT_PRESENT" if item.get("literal", {}).get("mode") == "EXACT_BYTES" else "SEMANTIC_ASSESSMENT")
+            bindings.append(self.capabilities.resolve(obligations=obligations,
+                proposal={"obligationId": record["obligationId"], "family": family,
+                          "verifier": record["verificationStrategy"] if record["verificationStrategy"] in self.capabilities.entries else None,
+                          "assertion": item}, identity=identity))
+        return {"phase": "PRE_CANDIDATE", "configurationDigest": self.capabilities.configuration_digest, "bindings": bindings}
 
     def _invocation_output_errors(self, execution, package, proposal):
         report = self._diagnose(proposal)
@@ -214,12 +350,25 @@ class IntentInterpretationTaskHandler(AnalyzeIssueTaskHandler):
         payload = {**self._base("INTERPRETATION_ASSESSMENT", {"id": metadata["taskExecutionId"]}),
             "requestDigest": self.request["requestDigest"], "summary": report, "rawProposal": proposal,
             "intent": intent, "context": context, "plan": plan, "invocationId": invocation_id}
+        if self.phase == "PLANNING" and report["proposalValid"] and "verification" in self.task.data["spec"]:
+            payload["verificationResolution"] = self._resolve_verification(proposal, self.intent)
         Draft202012Validator(schema("assessment")).validate(payload)
         meta = {**metadata, "id": self._id("assessment", {"id": metadata["taskExecutionId"]}),
                 "artifactType": "EVALUATION_REPORT", "interpretationSummary": report}
+        if "verificationResolution" in payload:
+            meta["verificationSummary"] = resolution_summary(payload["verificationResolution"])
         saved = (stage or self._artifact_store).publish(meta, payload)
         if stage is None:
             self._attach(metadata["taskExecutionId"], {"generatedArtifactIds": [saved["id"]]})
+        if self.repair_feedback is not None:
+            self._attach(metadata["taskExecutionId"], {"proposalRepairResult": {
+                "parentTaskExecutionId": self.repair_feedback["parentTaskExecutionId"],
+                "parentAssessmentId": self.repair_feedback["assessmentId"],
+                "configurationDigest": self.repair_config["digest"],
+                "priorFindingCodes": sorted({f["code"] for f in self.repair_feedback["findings"]}),
+                "findingCodes": sorted({f["code"] for f in report["findings"]}),
+                "coverageChanges": proposal_repair.coverage_changes(self.repair_parent, proposal, {s["id"] for s in self.request["sources"]}),
+                "routing": report["routing"]}})
         return saved
 
     def _publish_output(self, metadata, proposal):

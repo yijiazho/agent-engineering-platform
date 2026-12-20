@@ -94,8 +94,12 @@ Opt-in [v2 interpretation](docs/architecture/intent-interpretation-v2.md) separa
 source-backed requirements, proposed constraints and optional checks, freezes
 controller-owned identities, and preserves structured findings/UNKNOWN review.
 The remaining [agent adaptation tasks](docs/execution-plan.md#intent-grounded-execution-remediation)
-add versioned verification capabilities and bounded proposal repair. The
-production Resource route remains unchanged.
+add candidate verification and governed execution. Opt-in v2 Tasks can now
+resolve versioned verification capabilities and repair schema/reference/coverage
+errors through bounded child attempts sharing the existing execution budgets.
+Unavailable verification stays UNKNOWN/review. See
+[proposal repair operations](docs/operations/proposal-repair.md) for configuration,
+inspection and compatibility. The production Resource route remains unchanged.
 
 Workflow resume can continue eligible incomplete work with `aep resume <id>` or
 supersede a bounded downstream frontier with `aep resume <id> --from <task>`.

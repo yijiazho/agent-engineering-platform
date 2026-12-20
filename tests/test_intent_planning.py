@@ -51,7 +51,7 @@ def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, re
     root = tmp_path / "repo"
     root.mkdir(exist_ok=True)
     for item in definitions:
-        directory = {"ModelSelectionPolicy": "model-selection", "KnowledgeBase": "knowledge"}.get(
+        directory = {"ModelSelectionPolicy": "model-selection", "KnowledgeBase": "knowledge", "Policy": "policies"}.get(
             item["kind"], item["kind"].lower() + "s")
         dest = root / ".ai" / ("workspace.yaml" if item["kind"] == "Workspace" else directory + "/" + item["metadata"]["name"] + ".json")
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -78,7 +78,9 @@ def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, re
         reader = reader_mutation(reader)
     builder = ContextBuilder(repository_knowledge=provider, artifact_store=artifacts,
         runtime_store=store, repository_file_reader=reader,
-        expected_context_identities={tuple(p["taskRef"][k] for k in ("kind", "name", "version")): context_identity(p)
+        expected_context_identities={tuple(p["taskRef"][k] for k in ("kind", "name", "version")) +
+            ((str(store.get(p["taskExecutionId"])["attempt"]),) if any(e.get("type")=="task" and
+                e.get("content",{}).get("spec",{}).get("proposalRepair") is not None for e in p["elements"]) else ()): context_identity(p)
             for p in store.list_by_workflow_execution(replay_from.workflow["id"]) if p.get("kind") == "ContextPackage"}
             if replay_from else None,
         require_expected_context_identity=bool(replay_from))

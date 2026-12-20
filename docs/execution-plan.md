@@ -24,9 +24,9 @@ or `Blocked` as implementation state changes.
 
 | Status | Count |
 | ------ | ----: |
-| Completed | 74 |
+| Completed | 76 |
 | In Progress | 4 |
-| Not Started | 19 |
+| Not Started | 17 |
 | Blocked | 0 |
 | Total | 97 |
 
@@ -240,8 +240,8 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 86 | [AEP-043: Deploy Self-Hosting Dogfood Pilot](tasks/AEP-043-deploy-self-hosting-dogfood-pilot.md) | In Progress |
 | 87 | [AEP-087: Add Bounded Repository Relationship Context](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
 | 88 | [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | Completed |
-| 89 | [AEP-096: Resolve Versioned Verification Capabilities](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Not Started |
-| 90 | [AEP-097: Add Bounded Analysis And Planning Proposal Repair](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Not Started |
+| 89 | [AEP-096: Resolve Versioned Verification Capabilities](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Completed |
+| 90 | [AEP-097: Add Bounded Analysis And Planning Proposal Repair](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Completed |
 | 91 | [AEP-088: Implement Context Negotiation And Scope Grants](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md) | Not Started |
 | 92 | [AEP-089: Support General Edits Within Verified Scope](tasks/AEP-089-support-general-edits-within-verified-scope.md) | Not Started |
 | 93 | [AEP-090: Verify Candidate Outcomes And Uncertainty](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |
@@ -264,8 +264,10 @@ opt-in analysis/planning and AEP-087 bounded relationships are Completed.
 AEP-088 through AEP-094 remain Not Started.
 AEP-095 through AEP-097 add the issue #153 interpretation/adaptation prerequisites.
 AEP-095 adds opt-in v2 intent/constraint/check separation and frozen identities.
-Implement AEP-096 capability resolution and AEP-097 bounded proposal repair before
-completing scope/candidate orchestration.
+AEP-096 capability resolution and AEP-097 bounded proposal repair are Completed
+for opt-in v2 Tasks. See [proposal repair operations](operations/proposal-repair.md)
+for immutable configuration, bounded child attempts, UNKNOWN/review routing,
+inspection and recovery. Scope/candidate orchestration remains a later gate.
 AEP-090 owns verifier implementations; AEP-091 composes all follow-up kinds;
 AEP-093 owns uncertainty/publication routing; AEP-094 owns production promotion.
 The prerequisites and promotion gates explicitly cover invented criteria, scope
@@ -432,8 +434,8 @@ AEP-071 durability work or the later bounded-correction controllers complete.
 | 2 | Evidence contracts | [AEP-085](tasks/AEP-085-define-intent-grounded-execution-contracts.md) | Completed |
 | 3 | Grounded analysis/planning and bounded relationship context | [AEP-086](tasks/AEP-086-ground-intent-and-outcome-based-plans.md), [AEP-087](tasks/AEP-087-add-bounded-repository-relationship-context.md) | Completed |
 | 4 | Durable attempts, changed-path evidence and intent separation | [AEP-071](tasks/AEP-071-harden-durable-runtime-checkpoint-and-audit-events.md), [AEP-072](tasks/AEP-072-bind-documentation-scope-constraints.md), [AEP-095](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | In Progress |
-| 5 | Scope grants and verification capability routing | [AEP-088](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md), [AEP-096](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Not Started |
-| 6 | General scoped edits and bounded proposal repair | [AEP-089](tasks/AEP-089-support-general-edits-within-verified-scope.md), [AEP-097](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Not Started |
+| 5 | Scope grants and verification capability routing | [AEP-088](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md), [AEP-096](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | In Progress |
+| 6 | General scoped edits and bounded proposal repair | [AEP-089](tasks/AEP-089-support-general-edits-within-verified-scope.md), [AEP-097](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | In Progress |
 | 7 | Candidate outcome verification and uncertainty | [AEP-090](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |
 | 8 | Unified candidate/context/scope correction orchestration | [AEP-091](tasks/AEP-091-orchestrate-bounded-correction-and-context-followups.md) | Not Started |
 | 9 | Intent, constraint and evidence drift audit | [AEP-092](tasks/AEP-092-audit-intent-and-context-drift-across-agents.md) | Not Started |
