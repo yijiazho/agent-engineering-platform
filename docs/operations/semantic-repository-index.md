@@ -3,15 +3,17 @@
 AEP-069 provides an opt-in, platform-owned SQLite index and OpenAI embedding
 adapter. It requires no vector-database service. Agents do not query the index;
 the knowledge API returns bounded advisory metadata. Issue-query embedding and
-hybrid Context Builder selection belong to AEP-070.
+hybrid Context Builder selection belong to AEP-070. Python's standard-library
+`sqlite3` includes the database engine; no database server, pip package or SQLite
+CLI installation is necessary. The CLI is optional for operator diagnostics.
 
 ## Configuration And Authorization
 
 See the complete [KnowledgeBase example](../../fixtures/semantic-index/knowledgebase.json)
 and [Model example](../../fixtures/semantic-index/model.json). Install versioned
 Resources under the target repository's `.ai/knowledge/` and `.ai/models/`,
-adapting identity, dimensions, limits, and pricing. These examples do not enable
-the production bundle. Example pricing is an operator-pinned estimate, not a
+adapting identity, dimensions, limits, and pricing. These illustrative examples
+are distinct from the self-hosted opt-in Resources. Example pricing is an operator-pinned estimate, not a
 live price lookup.
 
 `KnowledgeBase.spec.indexing.semantic` owns the exact Model reference, dimensions,
@@ -50,7 +52,8 @@ under AEP-070.
 
 ## Build, Inspect, And Retry
 
-Use a pinned Resource checkout and supply `OPENAI_API_KEY` through the environment.
+Use a pinned Resource checkout and supply `OPENAI_API_KEY` through the environment,
+or use the self-hosted `AEP_OPENAI_API_KEY_FILE` secret mount with `AEP_STATE_ROOT`.
 The credential is never stored in evidence.
 An installed deployment can supply `AEP_RESOURCE_SCHEMA_ROOT` to select its
 shipped Resource schemas, as in the self-hosting profile. Semantic runtime/config
@@ -109,6 +112,44 @@ The successor becomes the active attempt under the same deterministic key and
 links to its failed predecessor. Concurrent retries reuse the successor. Failure
 history stays immutable. Previously validated embeddings may be reused. A lost
 provider response may require another request in the explicit successor.
+
+## Self-Hosted Opt-In
+
+`analyze-issue:1.17.0` in `issue-to-pr:1.43.0` uses
+`aep-semantic-repository:1.0.0` and `repository-embedding:1.0.0`. The latter pins
+`text-embedding-3-small`, 1536 dimensions, 30 requests/minute and 300,000
+tokens/minute. Its reviewed input rate is USD 0.02/million tokens, recorded from
+the [provider's model page](https://developers.openai.com/api/docs/models/text-embedding-3-small)
+on 2026-12-19. These are configured ceilings and pricing evidence, not a live lookup.
+The index build has its own USD 1 ceiling; query embeddings share execution budgets.
+
+The database is `/var/lib/aep/semantic/repository.sqlite` under the existing
+durable state mount. It is created on first use without a SQLite server or CLI.
+Keep the sole workflow worker stopped during explicit index builds; the provider
+coordinator is process-local. Using the pinned release image/Resource checkout
+and its existing secret mounts, run this operator command in a one-off worker
+container, substituting the exact intended execution revision:
+
+```sh
+python -m aep.inspection_cli semantic --index-file /var/lib/aep/semantic/repository.sqlite build --root /srv/aep/resources --revision <execution-commit> --knowledge aep-semantic-repository:1.0.0 --workflow issue-to-pr:1.43.0
+```
+
+The Resource checkout must contain the commit's Git objects. The build uses the
+same exact Workflow Task set as execution, including optional relationship
+indexing. Unrelated Tasks do not change the snapshot. A collection with one
+Workflow can infer that target; multiple Workflows require explicit --workflow
+name:version. Standalone indexing without a Workflow uses the default scanner.
+Inspect a successful build before restarting the worker.
+The query policy selects an existing generation matching the exact revision,
+snapshot and configuration; it never builds one or substitutes another revision.
+The production Task has no lexical fallback configured. A missing matching
+generation blocks context construction with HYBRID_GENERATION_UNAVAILABLE.
+Build explicitly again for new revisions/configurations. Failed builds require
+`--retry-of`; old generations and historical queries remain inspectable.
+
+Disable the opt-in only through a new Task/Workflow version or rollback to the
+previous pinned release. Do not mutate recorded query policies or delete index
+generations needed by replay. Back up the database with the worker/builder stopped.
 
 ## Source And Cache Contracts
 

@@ -31,6 +31,20 @@ class ModelAdapterRegistry(ModelAdapter):
     def providers(self) -> tuple[str, ...]:
         return tuple(sorted(self._adapters))
 
+    def embedding_runtime(self, model: Mapping):
+        """Return a provider and shared admission owner for a pinned Model."""
+        from aep.model_invocation import ModelConfiguration
+        from aep.openai_model_provider import OpenAIModelAdapter
+        spec = model["spec"]
+        adapter = self._adapters.get(spec["provider"])
+        if not isinstance(adapter, OpenAIModelAdapter):
+            raise ModelProviderConfigurationError("embedding Model requires the OpenAI adapter")
+        configuration = ModelConfiguration(
+            model_ref={"kind": "Model", **{k: model["metadata"][k] for k in ("name", "version")}},
+            provider=spec["provider"], model=spec["model"],
+            rate_limit_policy=spec["rateLimitPolicy"], timeout_ms=spec["timeoutMs"])
+        return adapter.embedding_provider(), adapter.admission_coordinator(configuration)
+
     def invoke(self, request: ModelRequest) -> ModelResponse:
         adapter = self._adapters.get(request.configuration.provider)
         if adapter is None:
@@ -43,6 +57,17 @@ class ModelAdapterRegistry(ModelAdapter):
 
 def required_model_providers(resources: ResourceCollection) -> tuple[str, ...]:
     providers = set()
+    for task in resources.by_kind("Task"):
+        if "hybridRetrieval" not in task.data["spec"]:
+            continue
+        for reference in task.data["spec"].get("knowledgeBases", ()):
+            knowledge = resources.get(ResourceRef.from_mapping(reference))
+            semantic = knowledge.data["spec"].get("indexing", {}).get("semantic") if knowledge else None
+            if semantic:
+                model = resources.get(ResourceRef.from_mapping(semantic["modelRef"]))
+                if model is None or model.data["spec"]["provider"] != "openai":
+                    raise ModelProviderConfigurationError("embedding Model requires the OpenAI adapter")
+                providers.add("openai")
     for agent in resources.by_kind("Agent"):
         spec = agent.data["spec"]
         candidates = [spec["modelRef"]]

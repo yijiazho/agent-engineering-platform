@@ -41,7 +41,9 @@ silently removing the insertion would hide the inconsistency.
 
 `issue-analysis:1.10.0` adds document-only, explicit diff-check, and unsupported
 outcome examples plus a per-criterion ownership audit. It is pinned through
-`issue-analyzer:1.13.0`, `analyze-issue:1.15.0`, and `issue-to-pr:1.41.0`.
+`issue-analyzer:1.13.0`. The current `analyze-issue:1.17.0` and
+`issue-to-pr:1.43.0` retain that interpretation contract while opting candidate
+retrieval into hybrid context.
 Runtime semantics are unchanged. Regression tests validate the worked examples
 against the production schema and semantic validators and preserve rejection of
 the observed mixed-ownership output before artifact publication.

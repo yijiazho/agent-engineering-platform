@@ -51,7 +51,8 @@ def setup(tmp_path, data=None, mutate_resources=None, provider_mutation=None, re
     root = tmp_path / "repo"
     root.mkdir(exist_ok=True)
     for item in definitions:
-        directory = "model-selection" if item["kind"] == "ModelSelectionPolicy" else item["kind"].lower() + "s"
+        directory = {"ModelSelectionPolicy": "model-selection", "KnowledgeBase": "knowledge"}.get(
+            item["kind"], item["kind"].lower() + "s")
         dest = root / ".ai" / ("workspace.yaml" if item["kind"] == "Workspace" else directory + "/" + item["metadata"]["name"] + ".json")
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(json.dumps(item), encoding="utf-8")

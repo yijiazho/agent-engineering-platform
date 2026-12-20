@@ -393,9 +393,13 @@ class ContextBuilder:
             if name == "candidate-files" and "hybridRetrieval" in task_spec:
                 if self._hybrid_retriever is None:
                     raise RequiredContextError("HYBRID_RETRIEVER_UNAVAILABLE")
-                report = self._hybrid_retriever.retrieve(knowledge=self._repository_knowledge,
-                    task=task_data, event=event, workflow=workflow_execution,
-                    execution=task_execution, terms=terms)
+                from aep.embedding_provider import EmbeddingError
+                try:
+                    report = self._hybrid_retriever.retrieve(knowledge=self._repository_knowledge,
+                        task=task_data, event=event, workflow=workflow_execution,
+                        execution=task_execution, terms=terms)
+                except EmbeddingError as error:
+                    raise RequiredContextError("HYBRID_" + error.code) from None
                 target = mandatory if name in required else optional_candidates
                 for candidate in report["candidates"]:
                     target.append((name, {"type": "repository", "content": {
@@ -408,7 +412,7 @@ class ContextBuilder:
                 counts = {}
                 for outcome in report.get("outcomes", ()):
                     reason = outcome.get("reason")
-                    if reason not in {"SELECTED", "CANDIDATE_LIMIT", "SOURCE_LIMIT", "BYTE_LIMIT", "TOKEN_LIMIT"}:
+                    if reason not in {"SELECTED", "CANDIDATE_LIMIT", "SOURCE_LIMIT", "BYTE_LIMIT", "TOKEN_LIMIT", "LEXICAL_SOURCE_SIZE_LIMIT"}:
                         reason = "OTHER"
                     counts[reason] = counts.get(reason, 0) + 1
                 summary["outcomeCounts"] = counts

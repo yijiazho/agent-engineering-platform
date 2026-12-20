@@ -412,7 +412,8 @@ def test_optional_token_details_may_be_absent():
     assert "reasoningOutputTokens" not in result.provider_metadata
 
 
-def test_deployment_discovers_openrouter_credentials_after_verifying_checkout(tmp_path):
+@pytest.mark.parametrize("hybrid", [False, True])
+def test_deployment_discovers_openrouter_credentials_after_verifying_checkout(tmp_path, hybrid):
     from aep.dogfood_deployment import verify_dogfood_environment
     from test_dogfood_deployment import dogfood_environment, git, git_head
 
@@ -423,12 +424,20 @@ def test_deployment_discovers_openrouter_credentials_after_verifying_checkout(tm
     value["spec"].update(provider="openrouter", model=SLUG, providerRouting={"endpoint": "openai"},
         capabilities={"structuredOutput": True})
     path.write_text(json.dumps(value), encoding="utf-8")
+    task_path = root / ".ai/tasks/analyze-issue.yaml"
+    if not hybrid:
+        task = json.loads(task_path.read_text())
+        task["spec"].pop("hybridRetrieval")
+        task_path.write_text(json.dumps(task), encoding="utf-8")
+        git(root, "add", ".ai/tasks/analyze-issue.yaml")
     git(root, "add", ".ai/models/default-reasoning.yaml")
     git(root, "commit", "-m", "Configure fixture OpenRouter Model")
     environment["AEP_RESOURCE_REVISION"] = git_head(root)
-    environment["AEP_OPENROUTER_API_KEY_FILE"] = environment.pop("AEP_OPENAI_API_KEY_FILE")
+    environment["AEP_OPENROUTER_API_KEY_FILE"] = environment["AEP_OPENAI_API_KEY_FILE"]
+    if not hybrid:
+        environment.pop("AEP_OPENAI_API_KEY_FILE")
     result = verify_dogfood_environment(environment)
-    assert result["modelProvider"] == "openrouter" and result["status"] == "READY"
+    assert result["modelProvider"] == ("mixed" if hybrid else "openrouter") and result["status"] == "READY"
 
 
 def router_only_bundle():
