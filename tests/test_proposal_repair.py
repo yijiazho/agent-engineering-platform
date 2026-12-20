@@ -324,20 +324,61 @@ def test_malformed_structure_cannot_create_obligations_or_leak_source_text(tmp_p
     assert 'malformed' not in json.dumps(result)
 
 
-def test_pre_dispatch_retry_and_semantic_repair_have_separate_counts(tmp_path):
+@pytest.mark.parametrize('transport_first', [False, True])
+def test_pre_dispatch_retry_and_semantic_repair_have_separate_counts(tmp_path, transport_first):
     from aep.model_invocation import ModelInvocationError,ModelErrorClass
     from aep.proposal_repair import repair_count
     data=fixture();bad=deepcopy(data['analysis']);bad['sourceCoverage'].pop()
     run=setup(tmp_path,mutate_resources=configure,max_attempts=2)
-    adapter=FakeModelAdapter([ModelInvocationError('normalized pre-dispatch failure',classification=ModelErrorClass.RECOVERABLE,
-        code='admission_blocked',provider_metadata={'attemptCount':0}),
-        *[ModelResponse(output=o,usage=ModelUsage(20,20),latency_ms=1) for o in (bad,data['analysis'],data['plan'])]])
+    failure=ModelInvocationError('normalized pre-dispatch failure',classification=ModelErrorClass.RECOVERABLE,
+        code='admission_blocked',provider_metadata={'attemptCount':0})
+    invalid=ModelResponse(output=bad,usage=ModelUsage(20,20),latency_ms=1)
+    adapter=FakeModelAdapter([*([failure,invalid] if transport_first else [invalid,failure]),
+        *[ModelResponse(output=o,usage=ModelUsage(20,20),latency_ms=1) for o in (data['analysis'],data['plan'])]])
     run.adapter=adapter
     for h in run.handlers.values():h._model_adapter=adapter
     for _ in range(5):step(run)
     assert tasks(run)[-1]['status']=='SUCCEEDED'
     assert len(adapter.requests)==4
     assert repair_count(run.store.list_by_workflow_execution(run.workflow['id']))==1
+
+
+def test_semantic_repair_does_not_reset_exhausted_transport_retries(tmp_path):
+    from aep.model_invocation import ModelInvocationError,ModelErrorClass
+    from aep.dogfood_runtime import _has_in_flight_tasks
+    data=fixture();bad=deepcopy(data['analysis']);bad['sourceCoverage'].pop()
+    run=setup(tmp_path,mutate_resources=configure,max_attempts=2)
+    failure=ModelInvocationError('pre-dispatch failure',classification=ModelErrorClass.RECOVERABLE,
+        code='admission_blocked',provider_metadata={'attemptCount':0})
+    adapter=FakeModelAdapter([ModelResponse(output=bad,usage=ModelUsage(20,20),latency_ms=1),failure,failure])
+    for h in run.handlers.values():h._model_adapter=adapter
+    step(run);step(run)
+    records=tasks(run)
+    assert _has_in_flight_tasks([records[-1]],max_attempts=2,records=records)
+    for _ in range(4):step(run)
+    records=tasks(run)
+    assert len(adapter.requests)==3 and records[-1]['attempt']==3
+    assert not _has_in_flight_tasks([records[-1]],max_attempts=2,records=records)
+
+
+def test_mistyped_exact_literal_is_repaired_without_changing_its_source(tmp_path):
+    from test_intent_interpretation import exact_fixture
+    from aep.proposal_repair import preserve_obligations
+    data=exact_fixture();bad=deepcopy(data['analysis'])
+    bad['requirements'][0]['literal']['value']='Hello, repaly!'
+    run=setup(tmp_path,data=data,mutate_resources=configure)
+    sequence(run,[bad,data['analysis']])
+    step(run);step(run)
+    assert [t['status'] for t in tasks(run)]==['FAILED','SUCCEEDED']
+    assert 'LITERAL_BINDING_MISMATCH' in {f['code'] for f in payloads(run,'EVALUATION_REPORT')[0]['summary']['findings']}
+    literal=payloads(run,'INTENT_CONTRACT')[0]['requirements'][0]['literal']
+    assert literal['value']=='Hello, replay!'
+    assert literal['source']==bad['requirements'][0]['literal']['source']
+    for prior in (bad,data['analysis']):
+        weakened=deepcopy(data['analysis']);weakened['requirements'][0]['literal']=None
+        assert not preserve_obligations(prior,weakened)
+        moved=deepcopy(data['analysis']);moved['requirements'][0]['literal']['source']['start']+=1
+        assert not preserve_obligations(prior,moved)
 
 
 def test_ambiguous_transport_usage_blocks_instead_of_spending_repair_budget(tmp_path):

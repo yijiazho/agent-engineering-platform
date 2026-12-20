@@ -26,6 +26,9 @@ families retain an UNKNOWN binding and bounded reason. Unknown obligation
 references and invalid assertion structure are protocol errors. Optional check
 IDs are not members of the frozen obligation set.
 
+Unsupported families remain UNKNOWN during evidence checking even when the
+proposed verifier name is configured. They cannot claim a resolved capability.
+
 Bindings pin intent, assertion, capability configuration, Task, candidate and
 environment identities. Candidate/environment are null during planning; these
 pre-candidate bindings cannot be used as acceptance proof. Actual evidence must
@@ -87,6 +90,10 @@ semantic corrections consume their own stage/aggregate repair counts and the
 same invocation/token/cost/time budgets. Existing dispatch claims and terminal
 return recovery prevent duplicate provider work.
 
+Semantic repair children do not consume the scheduler's ordinary retry allowance,
+regardless of whether a transport failure precedes or follows the repair. They
+also do not reset ordinary retries already consumed by that Task.
+
 Context Builder supplies the original source manifest or frozen planning intent,
 bounded findings, prior proposals in the repair lineage, and permitted
 capabilities. The correction must pass full schema, source, reference, and
@@ -94,6 +101,10 @@ coverage validation. Prior source-backed obligations from any ancestor and
 path/operation restrictions cannot be removed or broadened by reclassifying
 them as context. The controller does not claim that
 source coverage proves arbitrary semantic equivalence between paraphrases.
+
+An EXACT_BYTES value that mistypes its valid source quote can be corrected to
+the cited bytes. The correction must retain the exact-byte mode and original
+source citation; it cannot drop or move the literal obligation.
 
 Uncertainty routes to REVIEW_REQUIRED and does not consume semantic repairs.
 Source forgery and Policy/scope denial block correction. A `proposal-repair`

@@ -485,12 +485,12 @@ class WorkflowScheduler:
 
     def _attempt_limit(self, node, latest):
         from aep.proposal_repair import is_repair, repair_count
+        records = self._store.list_by_workflow_execution(latest["workflowExecutionId"])
         if is_repair(latest):
             config = node.task.data["spec"].get("proposalRepair")
-            records = self._store.list_by_workflow_execution(latest["workflowExecutionId"])
             remaining = max(0, config["maxRepairs"] - repair_count(records, latest["taskRef"])) if config else 0
             return int(latest["attempt"]) + remaining
-        return self._max_attempts
+        return self._max_attempts + repair_count(records, latest["taskRef"])
 
     def _recover_approved_task_wakeups(self, workflow_id: str, timestamp: str) -> None:
         """Repair approval commits whose task wake-up was interrupted."""

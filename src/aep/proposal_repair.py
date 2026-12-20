@@ -76,7 +76,11 @@ def preserve_obligations(previous, current):
             literal = item.get("literal", {})
             if (field == "requirements" and isinstance(literal, dict) and literal.get("mode") == "EXACT_BYTES"
                     and isinstance(literal.get("value"), str) and isinstance(literal.get("source"), dict)):
-                return candidate.get("literal") == literal
+                # Preserve the cited bytes, including when the previous value
+                # mistyped them. Full source validation still gates acceptance.
+                quote = literal["source"].get("quote")
+                expected = {**literal, "value": quote} if isinstance(quote, str) else literal
+                return candidate.get("literal") == expected
             return True
 
         def assign(index, seen):

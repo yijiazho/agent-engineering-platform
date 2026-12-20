@@ -164,8 +164,9 @@ class VerificationCapabilities:
         entry = self.entries.get(binding["verifier"])
         if binding["id"] != expected_id or binding["status"] != "UNKNOWN" or binding["taskRef"] != self.task_ref:
             raise IntentContractError("FORGED_VERIFICATION_BINDING")
-        if entry is None:
-            if (binding["reason"] in {"VERIFIER_UNAVAILABLE", "UNSUPPORTED_ASSERTION"}
+        if entry is None or binding["family"] not in FAMILIES:
+            reason = "UNSUPPORTED_ASSERTION" if binding["family"] not in FAMILIES else "VERIFIER_UNAVAILABLE"
+            if (binding["reason"] == reason
                     and binding["descriptor"] is None and binding["evaluationRef"] is None
                     and binding["verifierConfigurationDigest"] is None):
                 return {"status": "UNKNOWN", "reason": binding["reason"]}

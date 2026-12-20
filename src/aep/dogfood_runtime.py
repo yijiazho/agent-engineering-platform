@@ -902,6 +902,7 @@ class DogfoodWorkflowRunner:
             for item in self._store.list_by_workflow_execution(execution_id)
             if item.get("kind") == "TaskExecution"
         )
+        task_history = tasks
         latest_tasks = {}
         for task in tasks:
             key = tuple(task["taskRef"][field] for field in ("kind", "name", "version"))
@@ -914,7 +915,7 @@ class DogfoodWorkflowRunner:
             if item.get("status") == "SUCCEEDED"
         }
         expected_names = {node.task_ref.name for node in plan.nodes}
-        in_flight = _has_in_flight_tasks(tasks, max_attempts=2)
+        in_flight = _has_in_flight_tasks(tasks, max_attempts=2, records=task_history)
         failed = successful_names != expected_names and not in_flight
         current = self._store.get(execution_id) or execution
         if current.get("status") == "RUNNING" and not in_flight:
@@ -1208,12 +1209,15 @@ def _reconciliation_revision(
     return revision
 
 
-def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]], *, max_attempts: int | None = None) -> bool:
-    from aep.proposal_repair import is_repair
+def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]], *, max_attempts: int | None = None,
+                         records: Sequence[Mapping[str, Any]] = ()) -> bool:
+    from aep.proposal_repair import is_repair, repair_count
+    def limit(task):
+        return max_attempts + repair_count(records, task["taskRef"])
     if max_attempts is not None:
         exhausted = any(task.get("status") == "FAILED" and (
             task.get("failure", {}).get("class") != "RECOVERABLE" or
-            not is_repair(task) and int(task["attempt"]) >= max_attempts)
+            not is_repair(task) and int(task["attempt"]) >= limit(task))
                         for task in tasks)
         executing = any(task.get("status") == "AWAITING_APPROVAL" or
                         task.get("status") == "RUNNING" and task.get("dispatchState") != "PENDING" for task in tasks)
@@ -1223,7 +1227,8 @@ def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]], *, max_attempts: in
             return False
     return any(
         item.get("status") in {"PENDING", "RUNNING", "AWAITING_APPROVAL"} or
-        item.get("status") == "FAILED" and item.get("failure", {}).get("class") == "RECOVERABLE" and is_repair(item)
+        item.get("status") == "FAILED" and item.get("failure", {}).get("class") == "RECOVERABLE" and
+        (is_repair(item) or max_attempts is not None and int(item["attempt"]) < limit(item))
         for item in tasks
     )
 

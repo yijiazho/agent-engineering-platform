@@ -68,9 +68,23 @@ def test_path_constraints_cannot_be_verified_by_text_or_whitespace_capability():
     assert b['reason']=='INCOMPATIBLE_CAPABILITY'
 
 
-def test_unsupported_semantic_goal_is_expressible_without_fabricated_pass():
-    r,i,p=configured();p['family']='ARBITRARY_BEHAVIOR';b=binding(r,i,p)
+@pytest.mark.parametrize('verifier', ['fixture-verifier:1.0.0', 'unknown:1.0.0', None])
+def test_unsupported_semantic_goal_is_expressible_without_fabricated_pass(verifier):
+    r,i,p=configured();p.update(family='ARBITRARY_BEHAVIOR',verifier=verifier);b=binding(r,i,p)
     assert b['status']=='UNKNOWN' and b['reason']=='UNSUPPORTED_ASSERTION'
+    for result in (None,evidence(b)):
+        assert r.check_evidence(b,result,identity=i)=={'status':'UNKNOWN','reason':'UNSUPPORTED_ASSERTION'}
+
+
+@pytest.mark.parametrize('field,value', [('reason','CAPABILITY_RESOLVED'),('descriptor',{}),
+    ('evaluationRef',{}),('verifierConfigurationDigest','sha256:'+'0'*64),('family','TEXT_PRESENT')])
+def test_unsupported_binding_cannot_forge_resolution_even_with_recomputed_id(field,value):
+    from aep.intent_contracts import content_digest
+    r,i,p=configured();p['family']='ARBITRARY_BEHAVIOR';b=binding(r,i,p)
+    b[field]=value
+    b['id']='verification-binding-'+content_digest({k:v for k,v in b.items() if k!='id'})[7:31]
+    with pytest.raises(IntentContractError,match='FORGED_VERIFICATION_BINDING'):
+        r.check_evidence(b,None,identity=i)
 
 
 def test_capability_version_and_configuration_are_bound():
