@@ -223,7 +223,9 @@ The ports are event controller `8081`, resource controller `8082`, workflow
 runtime `8083`, Agent Resolver `8084`, Context Builder `8085`, Tool Runtime
 `8086`, and Evaluation Engine `8087`. Every service exposes `/healthz`; only
 the Resource Controller exposes the read-only `/v1/resources` discovery
-endpoint. Override the repository, Workspace, and execution-environment values
+endpoint. Client disconnects during HTTP response writes close that request
+quietly; subsequent probes continue to report the service's actual readiness.
+Override the repository, Workspace, and execution-environment values
 in `deploy/local/.env`. They must match the single repository-local
 `.ai/workspace.yaml`, or every service fails fast. The Event Controller also
 fails fast unless its GitHub webhook secret file is present and non-empty; the

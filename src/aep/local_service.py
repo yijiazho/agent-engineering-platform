@@ -353,11 +353,17 @@ class LocalServiceHandler(BaseHTTPRequestHandler):
 
     def _send_json(self, status: int, value: Mapping[str, Any]) -> None:
         body = json.dumps(value, sort_keys=True).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # A cancelled/timed-out probe can disconnect during headers or body.
+            # End this request without treating the peer's departure as a fault
+            # in the service or retrying any completed webhook dispatch.
+            self.close_connection = True
 
 
 def create_server(config: LocalServiceConfig) -> LocalServiceServer:

@@ -716,6 +716,16 @@ overlapping mutable and immutable storage. Confirm the Resource inventory
 contains one Event, one Workflow, six Tasks, four Agents, and all referenced
 Prompts, Models, Tools, Policies, Evaluations, and KnowledgeBases.
 
+The built-in health probe uses a two-second HTTP timeout. If a probe times out
+or a caller cancels, its socket can close before the server writes the response.
+Broken-pipe, connection-reset and connection-aborted errors during response
+writes close only that request, without a request-handler traceback. Readiness
+status and probe failures remain observable normally; a disconnected response
+does not count as a successful probe. Persistent failures require inspecting
+service health/restart counts and host CPU/storage pressure. Deploy this
+behavior through a matching pinned release image and Resource revision, then
+recreate the containers; restarting an older image retains its older handler.
+
 Workflow Runtime must also remain running after its first poll. It consumes the
 shared outbox, resolves the live default-branch SHA through the bound GitHub
 App, provisions the execution checkout, and invokes the six handlers through
