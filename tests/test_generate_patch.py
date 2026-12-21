@@ -286,6 +286,58 @@ def test_retry_reuses_filesystem_diff_and_patch_check_evidence(tmp_path: Path) -
     assert artifact_store.get(first_artifact["id"]) == first_artifact
 
 
+@pytest.mark.parametrize('configured,override,expected', [(12000,None,12000),(12000,7000,7000),(None,None,5000)])
+def test_git_operations_use_versioned_timeout_unless_explicitly_overridden(tmp_path,monkeypatch,configured,override,expected):
+    store,handler,task,_artifacts,_workspace,_model=setup_handler(
+        tmp_path,{'changes':[{'path':'src/app.py','content':'value = 2\n'}]},tool_timeout_ms=override)
+    if configured is not None:
+        handler._resources.get(ResourceRef('Tool','git','1.0.0')).data['spec']['timeoutMs']=configured
+    requests=[]
+    invoke=GitTool.invoke
+    def capture(self,*,request,**kwargs):
+        requests.append((request.input['operation'],request.timeout_ms))
+        return invoke(self,request=request,**kwargs)
+    monkeypatch.setattr(GitTool,'invoke',capture)
+    result=handler.execute(task,store.get(TASK_EXECUTION_ID))
+    assert result.succeeded
+    assert {'diff','check_patch'}.issubset({operation for operation,_ in requests})
+    assert all(timeout==expected for _,timeout in requests)
+
+
+def test_patch_check_timeout_is_recoverable_and_rolls_back_without_publication(tmp_path,monkeypatch):
+    store,handler,task,artifacts,workspace,_model=setup_handler(
+        tmp_path,{'changes':[{'path':'src/app.py','content':'value = 2\n'}]})
+    sandbox=handler._evaluation_git_tool.adapter._sandbox
+    run=sandbox.run
+    def timeout(**kwargs):
+        if tuple(kwargs['arguments'])[-4:]==('diff','--cached','--check','--'):
+            raise GitSandboxTimeout()
+        return run(**kwargs)
+    monkeypatch.setattr(sandbox,'run',timeout)
+    result=handler.execute(task,store.get(TASK_EXECUTION_ID))
+    assert result.failure_class is FailureClass.RECOVERABLE
+    assert (workspace/'src/app.py').read_text()=='value = 1\n'
+    evaluation=store.get(store.get(TASK_EXECUTION_ID)['evaluationResultIds'][-1])
+    assert evaluation['status']=='FAILED' and evaluation['outcome']=='PENDING'
+    assert evaluation['failure']['retryable'] is True
+    assert {e['code'] for e in evaluation['evidence']['errors']}=={'GIT_CHECK_FAILED'}
+    assert evaluation['evidence']['requiredFileDispositions']==[{'path':'src/app.py','disposition':'UNKNOWN'}]
+    assert all(a['publicationEligibility']=='REJECT' for a in artifacts.list_by_task_execution(TASK_EXECUTION_ID))
+    assert artifacts.list_by_task_execution(TASK_EXECUTION_ID)
+
+
+def test_preflight_timeout_is_recoverable_without_model_dispatch(tmp_path,monkeypatch):
+    store,handler,task,_artifacts,workspace,model=setup_handler(
+        tmp_path,{'changes':[{'path':'src/app.py','content':'value = 2\n'}]})
+    def timeout(**kwargs):
+        raise GitSandboxTimeout()
+    monkeypatch.setattr(handler._workspace_git_tool.adapter._sandbox,'run',timeout)
+    result=handler.execute(task,store.get(TASK_EXECUTION_ID))
+    assert result.failure_class is FailureClass.RECOVERABLE
+    assert not model.requests
+    assert (workspace/'src/app.py').read_text()=='value = 1\n'
+
+
 def test_disallowed_model_path_is_rejected_before_any_workspace_mutation(
     tmp_path: Path,
 ) -> None:
@@ -925,6 +977,7 @@ def setup_handler(
     tmp_path: Path,
     output: object,
     *,
+    tool_timeout_ms: int | None = None,
     authorize_filesystem=lambda _request: True,
     authorize_git=lambda _request: True,
     intended_files: list[str] | None = None,
@@ -1007,6 +1060,7 @@ def setup_handler(
         authorize_filesystem=authorize_filesystem,
         authorize_git=authorize_git,
         working_branch=BRANCH,
+        tool_timeout_ms=tool_timeout_ms,
     )
     return store, handler, task, artifact_store, workspace, model
 

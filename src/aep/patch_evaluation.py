@@ -116,6 +116,7 @@ def evaluate_patch(
         evaluator_bindings.append(binding)
     applicable = False
     git_status = "NOT_RUN"
+    git_timed_out = False
     git_logs_ref: str | None = None
 
     content = _patch_bytes(patch_content, errors)
@@ -210,6 +211,7 @@ def evaluate_patch(
                     adapter=git_adapter,
                 )
             git_status = git_result.status.value
+            git_timed_out = git_result.status is ToolResultStatus.TIMED_OUT
             git_logs_ref = git_result.logs_ref
             output = git_result.output_record() if git_result.output is not None else {}
             if git_result.status is ToolResultStatus.SUCCEEDED:
@@ -251,7 +253,7 @@ def evaluate_patch(
             violations = sorted(set(changed_files) - set(paths))
             binding["changedPaths"] = changed_files
             binding["violations"] = violations
-            binding["result"] = "PASS" if diff_verified and not violations else "FAIL"
+            binding["result"] = "UNKNOWN" if git_timed_out else "PASS" if diff_verified and not violations else "FAIL"
             if violations:
                 errors.append({"code": "CHANGED_PATHS_OUTSIDE_TRUSTED_SCOPE",
                                "message": "patch changes paths outside its source-bound restriction"})
@@ -295,7 +297,7 @@ def evaluate_patch(
         errors.append({"code": "UNSUPPORTED_ACCEPTANCE_CRITERION", "message": f"unsupported acceptance criterion: {criterion}"})
 
     dispositions = [
-        {"path": path, "disposition": "CHANGED" if path in changed_files else "MISSING"}
+        {"path": path, "disposition": "UNKNOWN" if git_timed_out else "CHANGED" if path in changed_files else "MISSING"}
         for path in normalized_required
     ]
     for disposition in dispositions:
@@ -305,11 +307,11 @@ def evaluate_patch(
                 "message": f"planned target {disposition['path']!r} is absent from the final diff",
             })
     no_change_dispositions = [
-        {"path": path, "disposition": "NO_CHANGE" if path not in changed_files else "CHANGED"}
+        {"path": path, "disposition": "UNKNOWN" if git_timed_out else "NO_CHANGE" if path not in changed_files else "CHANGED"}
         for path in normalized_no_change
     ]
     for disposition in no_change_dispositions:
-        if disposition["disposition"] != "NO_CHANGE":
+        if disposition["disposition"] == "CHANGED":
             errors.append({"code": "NO_CHANGE_TARGET_MODIFIED", "message": f"no-change target {disposition['path']!r} appears in the final diff"})
     added_lines, deleted_lines = _line_change_counts(content)
     total_changes = added_lines + deleted_lines
@@ -343,8 +345,10 @@ def evaluate_patch(
         })
 
     errors = sorted(errors, key=lambda item: (item["code"], item["message"]))
+    incomplete = git_timed_out and all(error["code"] == "GIT_CHECK_FAILED" for error in errors)
     logs.extend(diagnostics)
-    logs.append("Patch evaluation passed" if not errors else "Patch evaluation failed")
+    logs.append("Patch evaluation could not complete" if incomplete else
+                "Patch evaluation passed" if not errors else "Patch evaluation failed")
     checks = {
         "artifactIntegrity": not any(
             error["code"] in {"INVALID_ARTIFACT", "CONTENT_MISMATCH"} for error in errors
@@ -400,7 +404,8 @@ def evaluate_patch(
         "checks": checks,
         "evaluatorRequirements": [{
             **binding,
-            "result": binding.get("result", "PASS" if applicable and git_status in {"SUCCEEDED", "NOT_RUN"} else "FAIL"),
+            "result": binding.get("result", "UNKNOWN" if git_timed_out else
+                                  "PASS" if applicable and git_status in {"SUCCEEDED", "NOT_RUN"} else "FAIL"),
         } for binding in evaluator_bindings],
         "errors": errors,
     }
@@ -416,8 +421,8 @@ def evaluate_patch(
         "taskExecutionId": task_execution_id,
         "evaluationRef": deepcopy(dict(evaluation_ref)),
         "target": {"type": "GeneratedArtifact", "id": artifact_id},
-        "status": "SUCCEEDED",
-        "outcome": "PASS" if not errors else "FAIL",
+        "status": "FAILED" if incomplete else "SUCCEEDED",
+        "outcome": "PENDING" if incomplete else "PASS" if not errors else "FAIL",
         "metrics": {
             "checks": len(checks),
             "passed": sum(checks.values()),
@@ -430,6 +435,8 @@ def evaluate_patch(
         "startedAt": timestamp,
         "completedAt": timestamp,
     }
+    if incomplete:
+        result["failure"] = {"class": "RECOVERABLE", "message": "Git applicability check timed out", "retryable": True}
     _validate_result(result)
     return store.create(
         result,

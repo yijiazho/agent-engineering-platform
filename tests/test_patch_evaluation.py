@@ -201,6 +201,31 @@ def test_clean_patch_passes_without_mutating_repository(repository) -> None:
     assert result["evidence"]["changedFiles"] == ["tracked.txt"]
 
 
+def test_git_timeout_leaves_evaluation_incomplete_instead_of_rejecting_patch(repository,monkeypatch):
+    _root,_revision,adapter=repository
+    def timeout(**kwargs):
+        raise GitSandboxTimeout()
+    monkeypatch.setattr(adapter._sandbox,'run',timeout)
+    _store,result=evaluate(repository,'clean.patch',evaluator_requirements=({
+        'selectionId':'planselection-evaluator','criterion':'git diff --check passes',
+        'owner':'PATCH_EVALUATION','requirementId':'DIFF_CHECK_PASSES'},))
+    assert result['status']=='FAILED' and result['outcome']=='PENDING'
+    assert result['failure']['class']=='RECOVERABLE' and result['failure']['retryable'] is True
+    assert result['evidence']['git']['status']=='TIMED_OUT'
+    assert error_codes(result)=={'GIT_CHECK_FAILED'}
+    assert result['evidence']['evaluatorRequirements'][0]['result']=='UNKNOWN'
+
+
+def test_git_timeout_does_not_hide_an_independent_patch_rejection(repository,monkeypatch):
+    def timeout(**kwargs):
+        raise GitSandboxTimeout()
+    monkeypatch.setattr(repository[2]._sandbox,'run',timeout)
+    _store,result=evaluate(repository,'clean.patch',required_insertions=({'path':'tracked.txt','value':'missing text'},))
+    assert result['status']=='SUCCEEDED' and result['outcome']=='FAIL'
+    assert 'REQUIRED_INSERTION_MISSING' in error_codes(result)
+    assert 'failure' not in result
+
+
 def test_typed_diff_check_binding_is_persisted_with_its_result(repository) -> None:
     root, revision, _adapter = repository
     store, result = evaluate(

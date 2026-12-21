@@ -276,6 +276,10 @@ providers, and Docker validation boundary. Both Workflow Runtime and the
 separately addressable Tool Runtime mount the Docker socket; only Workflow
 Runtime performs the MVP end-to-end reconciliation.
 
+GeneratePatch uses the referenced Git Tool's `spec.timeoutMs` for each complete
+Git operation, including all subprocesses. A timed-out patch check remains
+incomplete and recoverable; it cannot authorize validation or publication.
+
 Windows PowerShell:
 
 ```powershell
