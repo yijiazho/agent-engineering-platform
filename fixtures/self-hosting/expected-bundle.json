@@ -6,10 +6,10 @@
     "Task": 6,
     "Agent": 4,
     "Prompt": 4,
-    "Model": 3,
+    "Model": 4,
     "ModelSelectionPolicy": 4,
     "Tool": 5,
-    "KnowledgeBase": 1,
+    "KnowledgeBase": 2,
     "Policy": 5,
     "Evaluation": 7
   },

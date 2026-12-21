@@ -108,13 +108,16 @@ path/operation restrictions cannot be removed or broadened by reclassifying
 them as context. The controller does not claim that
 source coverage proves arbitrary semantic equivalence between paraphrases.
 
-An EXACT_BYTES value that mistypes its valid source quote can be corrected to
+An EXACT_BYTES value that is null or mistypes its valid source quote can be corrected to
 the cited bytes. The correction must retain the exact-byte mode and original
 source citation; it cannot drop or move the literal obligation.
 
 Repair preservation uses validated `sourceId`, `start`, `end`, and `quote` fields
 against the immutable request. Extra properties on malformed source references
 can be removed without losing an obligation or freezing invalid JSON fields.
+Identical duplicate declarations establish one obligation; distinct identities
+or declarations still require separate coverage. Coverage records for source
+IDs absent from the immutable request establish no preservation obligation.
 
 Uncertainty routes to REVIEW_REQUIRED and does not consume semantic repairs.
 Source forgery and Policy/scope denial block correction. A `proposal-repair`

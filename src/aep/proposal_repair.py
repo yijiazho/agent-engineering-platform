@@ -80,6 +80,9 @@ def preserve_obligations(previous, current, request=None):
         new = current.get(field, [])
         if not isinstance(old, list) or not isinstance(new, list):
             continue
+        # Repeated identical declarations establish one obligation. Distinct
+        # identities or contents still require separate preservation slots.
+        old = list({canonical_bytes(item): item for item in old}.values())
         owners = {}
         def retains(item, candidate):
             if not isinstance(candidate, dict) or not isinstance(candidate.get("sources"), list):
@@ -95,7 +98,7 @@ def preserve_obligations(previous, current, request=None):
                             strings(candidate.get(key)).issubset(item[key]))
             literal = item.get("literal", {})
             if (field == "requirements" and isinstance(literal, dict) and literal.get("mode") == "EXACT_BYTES"
-                    and isinstance(literal.get("value"), str) and isinstance(literal.get("source"), dict)):
+                    and isinstance(literal.get("source"), dict)):
                 # Preserve the cited bytes, including when the previous value
                 # mistyped them. Full source validation still gates acceptance.
                 source = anchor(literal["source"])
@@ -122,6 +125,8 @@ def preserve_obligations(previous, current, request=None):
     new_coverage = current.get("sourceCoverage", [])
     for record in old_coverage if isinstance(old_coverage, list) else []:
         if not isinstance(record, dict):
+            continue
+        if sources is not None and (not isinstance(record.get("sourceId"), str) or record["sourceId"] not in sources):
             continue
         roles = strings(record.get("roles")) & {"REQUIREMENT", "CONSTRAINT"}
         if roles and not any(isinstance(n, dict) and n.get("sourceId") == record.get("sourceId")

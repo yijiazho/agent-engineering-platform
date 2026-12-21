@@ -502,6 +502,59 @@ def test_guard_preserves_distinct_same_source_obligations_literals_and_scope():
     assert not preserve_obligations(exact,data)
 
 
+@pytest.mark.parametrize('field',['requirements','constraints'])
+def test_identical_duplicate_declaration_can_be_removed_during_repair(tmp_path,field):
+    data=fixture();bad=deepcopy(data['analysis'])
+    bad[field].append(deepcopy(bad[field][0]))
+    run=setup(tmp_path,mutate_resources=configure)
+    sequence(run,[bad,data['analysis'],data['plan']])
+    step(run);step(run);step(run)
+    assert [t['status'] for t in tasks(run)]==['FAILED','SUCCEEDED','SUCCEEDED']
+    assert 'DUPLICATE_IDENTITY' in {f['code'] for f in payloads(run,'EVALUATION_REPORT')[0]['summary']['findings']}
+    assert payloads(run,'OUTCOME_PLAN')
+
+
+def test_nonidentical_declarations_with_same_identity_cannot_be_collapsed():
+    from aep.proposal_repair import preserve_obligations
+    from aep.intent_interpretation import request_sources
+    data=fixture();prior=deepcopy(data['analysis'])
+    another=deepcopy(prior['requirements'][0]);another['description']='A separate requested outcome'
+    prior['requirements'].append(another)
+    assert not preserve_obligations(prior,data['analysis'],request_sources(data['event']))
+
+
+@pytest.mark.parametrize('weaken',[False,True])
+def test_null_exact_literal_preserves_its_source_backed_bytes(tmp_path,weaken):
+    from test_intent_interpretation import exact_fixture
+    data=exact_fixture();bad=deepcopy(data['analysis'])
+    bad['requirements'][0]['literal']['value']=None
+    correction=deepcopy(data['analysis'])
+    if weaken:
+        correction['requirements'][0]['literal']={'mode':'OUTCOME','value':None,'source':None}
+    run=setup(tmp_path,data=data,mutate_resources=configure)
+    sequence(run,[bad,correction])
+    step(run);step(run)
+    assert tasks(run)[0]['failure']['details']['code']=='PROPOSAL_REPAIR'
+    assert tasks(run)[1]['status']==('FAILED' if weaken else 'SUCCEEDED')
+    if weaken:
+        assert not payloads(run,'INTENT_CONTRACT')
+        assert 'UNOWNED_CRITERION' in {f['code'] for f in payloads(run,'EVALUATION_REPORT')[-1]['summary']['findings']}
+    else:
+        assert payloads(run,'INTENT_CONTRACT')[0]['requirements'][0]['literal']['value']=='Hello, replay!'
+
+
+def test_nonexistent_source_coverage_can_be_removed_during_repair(tmp_path):
+    data=fixture();bad=deepcopy(data['analysis'])
+    invented=deepcopy(bad['sourceCoverage'][0])
+    invented.update(sourceId='nonexistent-source',roles=['REQUIREMENT'],itemIds=[])
+    bad['sourceCoverage'].append(invented)
+    run=setup(tmp_path,mutate_resources=configure)
+    sequence(run,[bad,data['analysis'],data['plan']])
+    step(run);step(run);step(run)
+    assert [t['status'] for t in tasks(run)]==['FAILED','SUCCEEDED','SUCCEEDED']
+    assert payloads(run,'OUTCOME_PLAN')
+
+
 @pytest.mark.parametrize('repair',[False,True])
 def test_v2_dependency_order_is_enforced_with_or_without_repair(tmp_path,repair):
     from aep.task_dag import InvalidWorkflowGraphError
