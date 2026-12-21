@@ -1,0 +1,1970 @@
+[
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Workspace",
+    "metadata": {
+      "name": "intent-example",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "repository": {
+        "provider": "github",
+        "owner": "example",
+        "name": "widgets",
+        "defaultBranch": "main"
+      },
+      "resourceDiscovery": {
+        "root": ".ai"
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Event",
+    "metadata": {
+      "name": "github-issue-created",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "source": "github",
+      "type": "github.issue.created",
+      "schema": {
+        "type": "object"
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Workflow",
+    "metadata": {
+      "name": "intent-analysis-plan",
+      "version": "2.1.0"
+    },
+    "spec": {
+      "triggers": [
+        {
+          "eventRef": {
+            "kind": "Event",
+            "name": "github-issue-created",
+            "version": "1.0.0"
+          }
+        }
+      ],
+      "tasks": [
+        {
+          "taskRef": {
+            "kind": "Task",
+            "name": "analyze-issue",
+            "version": "3.1.0"
+          }
+        },
+        {
+          "taskRef": {
+            "kind": "Task",
+            "name": "build-implementation-plan",
+            "version": "3.1.0"
+          },
+          "dependsOn": [
+            {
+              "kind": "Task",
+              "name": "analyze-issue",
+              "version": "3.1.0"
+            }
+          ]
+        }
+      ],
+      "budget": {
+        "maxModelInvocations": 10,
+        "maxInputTokens": 100000,
+        "maxOutputTokens": 100000,
+        "maxCostUsd": 1,
+        "maxElapsedMs": 600000
+      },
+      "proposalRepair": {
+        "maxRepairs": 2
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Model",
+    "metadata": {
+      "name": "fixture-model",
+      "version": "1.1.0"
+    },
+    "spec": {
+      "provider": "local",
+      "model": "fixture-intent",
+      "parameters": {
+        "temperature": 0
+      },
+      "tokenLimit": 16000,
+      "timeoutMs": 5000,
+      "pricing": {
+        "inputPerMillionTokens": 0.1,
+        "outputPerMillionTokens": 0.1,
+        "currency": "USD"
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Task",
+    "metadata": {
+      "name": "analyze-issue",
+      "version": "3.1.0"
+    },
+    "spec": {
+      "objective": "Analyze intent with source preservation.",
+      "executionContract": "intent-grounded/v2",
+      "intentPlanning": {
+        "maxTargets": 16,
+        "maxFileBytes": 65536,
+        "maxTotalBytes": 262144,
+        "constraints": {
+          "allowedPaths": null,
+          "forbiddenPaths": [],
+          "forbiddenOperations": []
+        },
+        "attemptLimits": {
+          "candidate": 0,
+          "context": 2,
+          "scope": 2,
+          "clarification": 2,
+          "total": 4
+        }
+      },
+      "agentRef": {
+        "kind": "Agent",
+        "name": "intent-analyzer",
+        "version": "3.1.0"
+      },
+      "outputs": {
+        "$defs": {
+          "requirement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "sources",
+              "description",
+              "interpretation",
+              "literal",
+              "ambiguities",
+              "targets"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sourceRef"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "interpretation": {
+                "$ref": "#/$defs/text"
+              },
+              "literal": {
+                "$ref": "#/$defs/literal"
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/text"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32
+              }
+            }
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "sourceRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "start",
+              "end",
+              "quote"
+            ],
+            "properties": {
+              "sourceId": {
+                "$ref": "#/$defs/id"
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "literal": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "value",
+              "source"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "OUTCOME",
+                  "EXACT_BYTES",
+                  "EXAMPLE"
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/text"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/sourceRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "targetRequest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind",
+              "selector"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+              },
+              "kind": {
+                "enum": [
+                  "FILE",
+                  "ABSENT_FILE",
+                  "MARKDOWN_SECTION",
+                  "MARKDOWN_FENCE",
+                  "DEFINITION"
+                ]
+              },
+              "selector": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "constraint": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "sources",
+              "description",
+              "interpretation",
+              "kind",
+              "paths",
+              "operations",
+              "ambiguities"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sourceRef"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "interpretation": {
+                "$ref": "#/$defs/text"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "PATH_SET",
+                  "OPERATIONS",
+                  "SEMANTIC"
+                ]
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "CREATE_FILE",
+                    "UPDATE_FILE",
+                    "DELETE_FILE"
+                  ]
+                },
+                "minItems": 0,
+                "maxItems": 3
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/text"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              }
+            }
+          },
+          "check": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "description",
+              "strategy",
+              "relatedRequirementIds"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "strategy": {
+                "$ref": "#/$defs/text"
+              },
+              "relatedRequirementIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              }
+            }
+          },
+          "sourceCoverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "roles",
+              "itemIds",
+              "explanation"
+            ],
+            "properties": {
+              "sourceId": {
+                "$ref": "#/$defs/id"
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "REQUIREMENT",
+                    "CONSTRAINT",
+                    "EXAMPLE",
+                    "CONTEXT",
+                    "AMBIGUOUS"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 5
+              },
+              "itemIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              },
+              "explanation": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "requirements",
+          "constraints",
+          "supplementaryChecks",
+          "sourceCoverage",
+          "ambiguities"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": [
+              "2.0.0"
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/requirement"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/constraint"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "supplementaryChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/check"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "sourceCoverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/sourceCoverage"
+            },
+            "minItems": 1,
+            "maxItems": 128
+          },
+          "ambiguities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/text"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          }
+        }
+      },
+      "requiredContext": [
+        "issue",
+        "intent-request"
+      ],
+      "inputContextTokenBudget": 64000,
+      "evaluations": [
+        {
+          "kind": "Evaluation",
+          "name": "analyze-issue-proposal",
+          "version": "3.0.0"
+        },
+        {
+          "kind": "Evaluation",
+          "name": "fixture-changed-paths",
+          "version": "1.0.0"
+        }
+      ],
+      "budget": {
+        "maxModelInvocations": 10,
+        "maxInputTokens": 100000,
+        "maxOutputTokens": 100000,
+        "maxCostUsd": 1,
+        "maxElapsedMs": 600000
+      },
+      "proposalRepair": {
+        "maxRepairs": 1,
+        "maxFeedbackBytes": 65536
+      },
+      "verification": {
+        "evaluationRefs": [
+          {
+            "kind": "Evaluation",
+            "name": "fixture-changed-paths",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Agent",
+    "metadata": {
+      "name": "intent-analyzer",
+      "version": "3.1.0"
+    },
+    "spec": {
+      "role": "intent-analyzer",
+      "promptRef": {
+        "kind": "Prompt",
+        "name": "intent-analyzer",
+        "version": "3.0.0"
+      },
+      "modelRef": {
+        "kind": "Model",
+        "name": "fixture-model",
+        "version": "1.1.0"
+      },
+      "outputSchema": {
+        "$defs": {
+          "requirement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "sources",
+              "description",
+              "interpretation",
+              "literal",
+              "ambiguities",
+              "targets"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sourceRef"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "interpretation": {
+                "$ref": "#/$defs/text"
+              },
+              "literal": {
+                "$ref": "#/$defs/literal"
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/text"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32
+              }
+            }
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "sourceRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "start",
+              "end",
+              "quote"
+            ],
+            "properties": {
+              "sourceId": {
+                "$ref": "#/$defs/id"
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "literal": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "value",
+              "source"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "OUTCOME",
+                  "EXACT_BYTES",
+                  "EXAMPLE"
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/text"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/sourceRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "targetRequest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind",
+              "selector"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+              },
+              "kind": {
+                "enum": [
+                  "FILE",
+                  "ABSENT_FILE",
+                  "MARKDOWN_SECTION",
+                  "MARKDOWN_FENCE",
+                  "DEFINITION"
+                ]
+              },
+              "selector": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "constraint": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "sources",
+              "description",
+              "interpretation",
+              "kind",
+              "paths",
+              "operations",
+              "ambiguities"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sourceRef"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "interpretation": {
+                "$ref": "#/$defs/text"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "PATH_SET",
+                  "OPERATIONS",
+                  "SEMANTIC"
+                ]
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "CREATE_FILE",
+                    "UPDATE_FILE",
+                    "DELETE_FILE"
+                  ]
+                },
+                "minItems": 0,
+                "maxItems": 3
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/text"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              }
+            }
+          },
+          "check": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "description",
+              "strategy",
+              "relatedRequirementIds"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "strategy": {
+                "$ref": "#/$defs/text"
+              },
+              "relatedRequirementIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              }
+            }
+          },
+          "sourceCoverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "roles",
+              "itemIds",
+              "explanation"
+            ],
+            "properties": {
+              "sourceId": {
+                "$ref": "#/$defs/id"
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "REQUIREMENT",
+                    "CONSTRAINT",
+                    "EXAMPLE",
+                    "CONTEXT",
+                    "AMBIGUOUS"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 5
+              },
+              "itemIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              },
+              "explanation": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "requirements",
+          "constraints",
+          "supplementaryChecks",
+          "sourceCoverage",
+          "ambiguities"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": [
+              "2.0.0"
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/requirement"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/constraint"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "supplementaryChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/check"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "sourceCoverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/sourceCoverage"
+            },
+            "minItems": 1,
+            "maxItems": 128
+          },
+          "ambiguities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/text"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Prompt",
+    "metadata": {
+      "name": "intent-analyzer",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "system": "Interpret only the immutable request sources supplied by Context Builder. Preserve all source roles, requirements, proposed constraints, examples and ambiguity. A source unit may contain several items and an item may cite several exact source spans. Use local proposal IDs only; the controller assigns frozen identities. Return requirements for requested outcomes, constraints for path/operation restrictions, and supplementaryChecks for optional useful checks. A suggested git diff --check is a supplementary check unless the user explicitly requested it. Labels, confidence, source attribution and proposed paths do not grant authority or prove semantic fidelity. Preserve exact bytes only when proposed as an exact obligation with the precise source span; examples do not become exact requirements. Surface uncertain interpretation in ambiguities. Never retrieve repository knowledge, grant scope, certify verification, discard an obligation, or invent an origin quote.",
+      "formatting": "Return only JSON matching the versioned analysisProposal schema. Account for every source unit exactly once in sourceCoverage. Cite each requirement/constraint source in both its sources list and the matching coverage itemIds. Optional checks refer to local requirement IDs without becoming required outcomes. Preserve unresolved natural-language meaning as explicit ambiguity, not a fake verifier."
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Evaluation",
+    "metadata": {
+      "name": "analyze-issue-proposal",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "type": "schema",
+      "inputSchema": {
+        "$defs": {
+          "requirement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "sources",
+              "description",
+              "interpretation",
+              "literal",
+              "ambiguities",
+              "targets"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sourceRef"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "interpretation": {
+                "$ref": "#/$defs/text"
+              },
+              "literal": {
+                "$ref": "#/$defs/literal"
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/text"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              },
+              "targets": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/targetRequest"
+                },
+                "minItems": 0,
+                "maxItems": 32
+              }
+            }
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "sourceRef": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "start",
+              "end",
+              "quote"
+            ],
+            "properties": {
+              "sourceId": {
+                "$ref": "#/$defs/id"
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              }
+            }
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "literal": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mode",
+              "value",
+              "source"
+            ],
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "OUTCOME",
+                  "EXACT_BYTES",
+                  "EXAMPLE"
+                ]
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/text"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/sourceRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "targetRequest": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "kind",
+              "selector"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024,
+                "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+              },
+              "kind": {
+                "enum": [
+                  "FILE",
+                  "ABSENT_FILE",
+                  "MARKDOWN_SECTION",
+                  "MARKDOWN_FENCE",
+                  "DEFINITION"
+                ]
+              },
+              "selector": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          },
+          "constraint": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "sources",
+              "description",
+              "interpretation",
+              "kind",
+              "paths",
+              "operations",
+              "ambiguities"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/sourceRef"
+                },
+                "minItems": 1,
+                "maxItems": 16
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "interpretation": {
+                "$ref": "#/$defs/text"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "PATH_SET",
+                  "OPERATIONS",
+                  "SEMANTIC"
+                ]
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "pattern": "^(?!/)(?!.*\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\/$)[^\\x00-\\x1f]+$"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              },
+              "operations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "CREATE_FILE",
+                    "UPDATE_FILE",
+                    "DELETE_FILE"
+                  ]
+                },
+                "minItems": 0,
+                "maxItems": 3
+              },
+              "ambiguities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/text"
+                },
+                "minItems": 0,
+                "maxItems": 16
+              }
+            }
+          },
+          "check": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "localId",
+              "description",
+              "strategy",
+              "relatedRequirementIds"
+            ],
+            "properties": {
+              "localId": {
+                "$ref": "#/$defs/id"
+              },
+              "description": {
+                "$ref": "#/$defs/text"
+              },
+              "strategy": {
+                "$ref": "#/$defs/text"
+              },
+              "relatedRequirementIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              }
+            }
+          },
+          "sourceCoverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sourceId",
+              "roles",
+              "itemIds",
+              "explanation"
+            ],
+            "properties": {
+              "sourceId": {
+                "$ref": "#/$defs/id"
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "REQUIREMENT",
+                    "CONSTRAINT",
+                    "EXAMPLE",
+                    "CONTEXT",
+                    "AMBIGUOUS"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 5
+              },
+              "itemIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              },
+              "explanation": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "requirements",
+          "constraints",
+          "supplementaryChecks",
+          "sourceCoverage",
+          "ambiguities"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": [
+              "2.0.0"
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/requirement"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "constraints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/constraint"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "supplementaryChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/check"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "sourceCoverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/sourceCoverage"
+            },
+            "minItems": 1,
+            "maxItems": 128
+          },
+          "ambiguities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/text"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Task",
+    "metadata": {
+      "name": "build-implementation-plan",
+      "version": "3.1.0"
+    },
+    "spec": {
+      "objective": "Propose grounded outcomes without edit authority.",
+      "executionContract": "intent-grounded/v2",
+      "intentPlanning": {
+        "maxTargets": 16,
+        "maxFileBytes": 65536,
+        "maxTotalBytes": 262144,
+        "constraints": {
+          "allowedPaths": null,
+          "forbiddenPaths": [],
+          "forbiddenOperations": []
+        },
+        "attemptLimits": {
+          "candidate": 0,
+          "context": 2,
+          "scope": 2,
+          "clarification": 2,
+          "total": 4
+        }
+      },
+      "agentRef": {
+        "kind": "Agent",
+        "name": "outcome-planner",
+        "version": "3.1.0"
+      },
+      "outputs": {
+        "$defs": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "step": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "summary",
+              "obligationIds"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "summary": {
+                "$ref": "#/$defs/text"
+              },
+              "obligationIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              }
+            }
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "coverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "obligationId",
+              "stepIds",
+              "disposition",
+              "verificationStrategy",
+              "reason"
+            ],
+            "properties": {
+              "obligationId": {
+                "$ref": "#/$defs/id"
+              },
+              "stepIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              },
+              "disposition": {
+                "type": "string",
+                "enum": [
+                  "PLANNED",
+                  "UNKNOWN"
+                ]
+              },
+              "verificationStrategy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/text"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          },
+          "literalBinding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requirementId",
+              "value"
+            ],
+            "properties": {
+              "requirementId": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "strategy",
+          "steps",
+          "coverage",
+          "literalBindings",
+          "supplementaryCheckIds",
+          "ambiguities"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": [
+              "2.0.0"
+            ]
+          },
+          "strategy": {
+            "$ref": "#/$defs/text"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/step"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/coverage"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "literalBindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/literalBinding"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "supplementaryCheckIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "ambiguities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/text"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          }
+        }
+      },
+      "requiredContext": [
+        "issue",
+        "intent-request",
+        "intent-grounding",
+        "prior-artifacts"
+      ],
+      "inputContextTokenBudget": 64000,
+      "evaluations": [
+        {
+          "kind": "Evaluation",
+          "name": "build-implementation-plan-proposal",
+          "version": "3.0.0"
+        },
+        {
+          "kind": "Evaluation",
+          "name": "fixture-changed-paths",
+          "version": "1.0.0"
+        }
+      ],
+      "budget": {
+        "maxModelInvocations": 10,
+        "maxInputTokens": 100000,
+        "maxOutputTokens": 100000,
+        "maxCostUsd": 1,
+        "maxElapsedMs": 600000
+      },
+      "proposalRepair": {
+        "maxRepairs": 1,
+        "maxFeedbackBytes": 65536
+      },
+      "verification": {
+        "evaluationRefs": [
+          {
+            "kind": "Evaluation",
+            "name": "fixture-changed-paths",
+            "version": "1.0.0"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Agent",
+    "metadata": {
+      "name": "outcome-planner",
+      "version": "3.1.0"
+    },
+    "spec": {
+      "role": "outcome-planner",
+      "promptRef": {
+        "kind": "Prompt",
+        "name": "outcome-planner",
+        "version": "3.0.0"
+      },
+      "modelRef": {
+        "kind": "Model",
+        "name": "fixture-model",
+        "version": "1.1.0"
+      },
+      "outputSchema": {
+        "$defs": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "step": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "summary",
+              "obligationIds"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "summary": {
+                "$ref": "#/$defs/text"
+              },
+              "obligationIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              }
+            }
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "coverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "obligationId",
+              "stepIds",
+              "disposition",
+              "verificationStrategy",
+              "reason"
+            ],
+            "properties": {
+              "obligationId": {
+                "$ref": "#/$defs/id"
+              },
+              "stepIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              },
+              "disposition": {
+                "type": "string",
+                "enum": [
+                  "PLANNED",
+                  "UNKNOWN"
+                ]
+              },
+              "verificationStrategy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/text"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          },
+          "literalBinding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requirementId",
+              "value"
+            ],
+            "properties": {
+              "requirementId": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "strategy",
+          "steps",
+          "coverage",
+          "literalBindings",
+          "supplementaryCheckIds",
+          "ambiguities"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": [
+              "2.0.0"
+            ]
+          },
+          "strategy": {
+            "$ref": "#/$defs/text"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/step"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/coverage"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "literalBindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/literalBinding"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "supplementaryCheckIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "ambiguities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/text"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Prompt",
+    "metadata": {
+      "name": "outcome-planner",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "system": "Propose a strategy using only the frozen v2 identity manifest and supplied grounding. Use the controller-owned requirement/constraint IDs, never check IDs or invented criteria as obligations. Account for every obligation exactly once in coverage. Steps may jointly cover obligations or several steps may address one obligation; prose and operation counts are not equality contracts. Keep exact literalBindings byte-identical to frozen EXACT_BYTES requirements; examples and other text must not acquire exact bindings. Verification strategies are proposals, not resolved capabilities or PASS evidence. Missing verification or ambiguous intent remains UNKNOWN/review, never a fabricated failure or permission. Supplementary checks remain optional and cannot replace requirements. No plan grants scope or publishes effects.",
+      "formatting": "Return JSON matching planProposal. Preserve obligation-to-step references in both directions. Use UNKNOWN and a reason when a verification strategy is unavailable. Do not promote a supplementary check into coverage."
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Evaluation",
+    "metadata": {
+      "name": "build-implementation-plan-proposal",
+      "version": "3.0.0"
+    },
+    "spec": {
+      "type": "schema",
+      "inputSchema": {
+        "$defs": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "step": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "summary",
+              "obligationIds"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "summary": {
+                "$ref": "#/$defs/text"
+              },
+              "obligationIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              }
+            }
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+          },
+          "coverage": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "obligationId",
+              "stepIds",
+              "disposition",
+              "verificationStrategy",
+              "reason"
+            ],
+            "properties": {
+              "obligationId": {
+                "$ref": "#/$defs/id"
+              },
+              "stepIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 0,
+                "maxItems": 128
+              },
+              "disposition": {
+                "type": "string",
+                "enum": [
+                  "PLANNED",
+                  "UNKNOWN"
+                ]
+              },
+              "verificationStrategy": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/text"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "reason": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          },
+          "literalBinding": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "requirementId",
+              "value"
+            ],
+            "properties": {
+              "requirementId": {
+                "$ref": "#/$defs/id"
+              },
+              "value": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schemaVersion",
+          "strategy",
+          "steps",
+          "coverage",
+          "literalBindings",
+          "supplementaryCheckIds",
+          "ambiguities"
+        ],
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "enum": [
+              "2.0.0"
+            ]
+          },
+          "strategy": {
+            "$ref": "#/$defs/text"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/step"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/coverage"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "literalBindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/literalBinding"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "supplementaryCheckIds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/id"
+            },
+            "minItems": 0,
+            "maxItems": 128
+          },
+          "ambiguities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/text"
+            },
+            "minItems": 0,
+            "maxItems": 16
+          }
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "aep.dev/v1alpha1",
+    "kind": "Evaluation",
+    "metadata": {
+      "name": "fixture-changed-paths",
+      "version": "1.0.0"
+    },
+    "spec": {
+      "type": "acceptance",
+      "verification": {
+        "name": "fixture-changed-paths",
+        "version": "1.0.0",
+        "implementationDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "assertionFamilies": [
+          "CHANGED_PATHS"
+        ],
+        "evidenceMode": "DETERMINISTIC",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "kind",
+            "paths"
+          ],
+          "properties": {
+            "kind": {
+              "const": "PATH_SET"
+            }
+          }
+        },
+        "evidenceSchema": {
+          "type": "boolean"
+        },
+        "limitations": [
+          "Fixture descriptor only; no candidate verifier is executed by this example."
+        ]
+      }
+    }
+  }
+]

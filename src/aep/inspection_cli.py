@@ -31,7 +31,7 @@ KIND_COMMANDS = {
     "resumes": "WorkflowResume",
 }
 INVOCATION_KINDS = {"AgentInvocation", "ModelInvocation", "ToolInvocation"}
-SENSITIVE_FIELDS = frozenset({"content", "output", "input", "payload", "body", "prompt", "credentials", "token", "secret", "rawproposal", "quote", "interpretation"})
+SENSITIVE_FIELDS = frozenset({"content", "output", "input", "payload", "body", "prompt", "credentials", "token", "secret", "rawproposal", "priorproposal", "priorproposals", "quote", "interpretation"})
 TASK_REFERENCE_FIELDS = {
     "contextPackageId": "ContextPackage", "resolvedAgentId": "ResolvedAgent",
     "agentInvocationIds": "AgentInvocation", "toolInvocationIds": "ToolInvocation",

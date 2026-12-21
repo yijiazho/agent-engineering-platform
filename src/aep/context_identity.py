@@ -67,6 +67,18 @@ def _normalize_intent_artifacts(identity: dict[str, Any], context: Mapping[str, 
     if not artifacts and not intent_route:
         return
 
+    repair_route = any(element.get("type") == "task" and
+        element.get("content", {}).get("spec", {}).get("executionContract") == "intent-grounded/v2" and
+        "proposalRepair" in element.get("content", {}).get("spec", {}) for element in context.get("elements", []))
+    for element in identity.get("elements", []) if repair_route else []:
+        feedback = element.get("content", {}).get("proposalRepair")
+        if isinstance(feedback, dict) and feedback.get("phase") in {"ANALYSIS", "PLANNING"}:
+            # Handler ownership/digest checks authenticate the original report.
+            # Context identity retains its proposal/findings/configuration, not
+            # IDs and addresses containing the source execution's ownership.
+            for field in ("parentTaskExecutionId", "feedbackTaskExecutionId", "assessmentId", "assessmentDigest"):
+                feedback.pop(field, None)
+
     def reference(value):
         if isinstance(value, dict):
             binding = artifacts.get(value.get("artifactId"))

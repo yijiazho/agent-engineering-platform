@@ -76,9 +76,9 @@ class DogfoodReconciliationError(RuntimeError):
 
 def _historical_replay_inputs(
     source: Mapping[str, Any], related: tuple[RuntimeObject, ...],
-) -> tuple[dict[str, Any], dict[tuple[str, str, str], Mapping[str, Any]]]:
+) -> tuple[dict[str, Any], dict[tuple[str, ...], Mapping[str, Any]]]:
     by_id = {str(item.get("id")): item for item in related if item.get("id")}
-    contexts: dict[tuple[str, str, str], Mapping[str, Any]] = {}
+    contexts: dict[tuple[str, ...], Mapping[str, Any]] = {}
     event_candidates: list[Mapping[str, Any]] = []
     task_ids = source.get("taskExecutionIds")
     if not isinstance(task_ids, list):
@@ -98,6 +98,9 @@ def _historical_replay_inputs(
             str(task_ref.get("kind", "")), str(task_ref.get("name", "")),
             str(task_ref.get("version", "")),
         )
+        if any(e.get("type") == "task" and e.get("content", {}).get("spec", {}).get("proposalRepair") is not None
+               for e in context.get("elements", ())):
+            task_key = (*task_key, str(task["attempt"]))
         contexts[task_key] = context
         for element in context.get("elements", ()):
             if not isinstance(element, Mapping) or element.get("type") != "event":
@@ -479,8 +482,8 @@ class DogfoodWorkflowRunner:
             resolution = resolve_workflow_for_event(event, self._resources)
             if resolution.workflow_ref != ResourceRef.from_mapping(source["workflowRef"]):
                 raise ReplayError("pinned Workflow does not match the source execution")
-            expected_context_identities: dict[tuple[str, str, str], str] = {}
-            reused_contexts: dict[tuple[str, str, str], Mapping[str, Any]] = {}
+            expected_context_identities: dict[tuple[str, ...], str] = {}
+            reused_contexts: dict[tuple[str, ...], Mapping[str, Any]] = {}
             for task_key, package in inherited_contexts.items():
                 if context_mode == "reuse":
                     reused_contexts[task_key] = package
@@ -890,7 +893,8 @@ class DogfoodWorkflowRunner:
             max_attempts=2,
             clock=_timestamp,
         )
-        for _ in range(len(plan.nodes) * 2 + 1):
+        for _ in range(len(plan.nodes) * 2 + 1 + sum(
+                node.task.data["spec"].get("proposalRepair", {}).get("maxRepairs", 0) for node in plan.nodes)):
             current = self._store.get(execution_id) or execution
             scheduler.reconcile(plan, current)
         tasks = tuple(
@@ -898,6 +902,7 @@ class DogfoodWorkflowRunner:
             for item in self._store.list_by_workflow_execution(execution_id)
             if item.get("kind") == "TaskExecution"
         )
+        task_history = tasks
         latest_tasks = {}
         for task in tasks:
             key = tuple(task["taskRef"][field] for field in ("kind", "name", "version"))
@@ -910,7 +915,7 @@ class DogfoodWorkflowRunner:
             if item.get("status") == "SUCCEEDED"
         }
         expected_names = {node.task_ref.name for node in plan.nodes}
-        in_flight = _has_in_flight_tasks(tasks, max_attempts=2)
+        in_flight = _has_in_flight_tasks(tasks, max_attempts=2, records=task_history)
         failed = successful_names != expected_names and not in_flight
         current = self._store.get(execution_id) or execution
         if current.get("status") == "RUNNING" and not in_flight:
@@ -1204,10 +1209,15 @@ def _reconciliation_revision(
     return revision
 
 
-def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]], *, max_attempts: int | None = None) -> bool:
+def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]], *, max_attempts: int | None = None,
+                         records: Sequence[Mapping[str, Any]] = ()) -> bool:
+    from aep.proposal_repair import is_repair, repair_count
+    def limit(task):
+        return max_attempts + repair_count(records, task["taskRef"])
     if max_attempts is not None:
         exhausted = any(task.get("status") == "FAILED" and (
-            task.get("failure", {}).get("class") != "RECOVERABLE" or int(task["attempt"]) >= max_attempts)
+            task.get("failure", {}).get("class") != "RECOVERABLE" or
+            not is_repair(task) and int(task["attempt"]) >= limit(task))
                         for task in tasks)
         executing = any(task.get("status") == "AWAITING_APPROVAL" or
                         task.get("status") == "RUNNING" and task.get("dispatchState") != "PENDING" for task in tasks)
@@ -1216,7 +1226,9 @@ def _has_in_flight_tasks(tasks: Sequence[Mapping[str, Any]], *, max_attempts: in
             # the root RUNNING after its predecessor exhausts its attempts.
             return False
     return any(
-        item.get("status") in {"PENDING", "RUNNING", "AWAITING_APPROVAL"}
+        item.get("status") in {"PENDING", "RUNNING", "AWAITING_APPROVAL"} or
+        item.get("status") == "FAILED" and item.get("failure", {}).get("class") == "RECOVERABLE" and
+        (is_repair(item) or max_attempts is not None and int(item["attempt"]) < limit(item))
         for item in tasks
     )
 

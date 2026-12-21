@@ -42,8 +42,47 @@
         "policies": { "$ref": "./resource-definitions.schema.json#/$defs/policyRefList" },
         "modelSelectionConstraints": {"$ref": "./resource-definitions.schema.json#/$defs/modelSelectionConstraints"},
         "budget": { "$ref": "./resource-definitions.schema.json#/$defs/executionBudget" },
-        "parallelism": { "type": "integer", "minimum": 1 }
-      }
+        "parallelism": { "type": "integer", "minimum": 1 },
+        "proposalRepair": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "maxRepairs"
+          ],
+          "properties": {
+            "maxRepairs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "proposalRepair"
+            ]
+          },
+          "then": {
+            "required": [
+              "budget"
+            ],
+            "properties": {
+              "budget": {
+                "required": [
+                  "maxModelInvocations",
+                  "maxInputTokens",
+                  "maxOutputTokens",
+                  "maxCostUsd",
+                  "maxElapsedMs"
+                ]
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -374,6 +374,7 @@ class AnalyzeIssueTaskHandler:
         )
         schema_evaluations = tuple(
             item for item in evaluations if _spec(item).get("type") == "schema"
+            and _ref_record(item.ref) not in task_spec.get("verification", {}).get("evaluationRefs", ())
         )
         if len(schema_evaluations) != 1:
             raise AnalyzeIssueContractError(

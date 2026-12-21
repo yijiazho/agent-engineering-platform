@@ -15,18 +15,74 @@
       "required": ["objective", "outputs"],
       "allOf": [
         {
-          "if": {"required": ["hybridRetrieval"]},
-          "then": {"anyOf": [
-            {"required": ["requiredContext"], "properties": {"requiredContext": {"contains": {"const": "candidate-files"}}}},
-            {"required": ["optionalContext"], "properties": {"optionalContext": {"contains": {"const": "candidate-files"}}}}
-          ]}
+          "if": {
+            "required": [
+              "hybridRetrieval"
+            ]
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "requiredContext"
+                ],
+                "properties": {
+                  "requiredContext": {
+                    "contains": {
+                      "const": "candidate-files"
+                    }
+                  }
+                }
+              },
+              {
+                "required": [
+                  "optionalContext"
+                ],
+                "properties": {
+                  "optionalContext": {
+                    "contains": {
+                      "const": "candidate-files"
+                    }
+                  }
+                }
+              }
+            ]
+          }
         },
         {
-          "if": {"anyOf": [
-            {"properties": {"requiredContext": {"contains": {"const": "repository-relationships"}}}, "required": ["requiredContext"]},
-            {"properties": {"optionalContext": {"contains": {"const": "repository-relationships"}}}, "required": ["optionalContext"]}
-          ]},
-          "then": {"required": ["relationshipRetrieval"]}
+          "if": {
+            "anyOf": [
+              {
+                "properties": {
+                  "requiredContext": {
+                    "contains": {
+                      "const": "repository-relationships"
+                    }
+                  }
+                },
+                "required": [
+                  "requiredContext"
+                ]
+              },
+              {
+                "properties": {
+                  "optionalContext": {
+                    "contains": {
+                      "const": "repository-relationships"
+                    }
+                  }
+                },
+                "required": [
+                  "optionalContext"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "relationshipRetrieval"
+            ]
+          }
         },
         {
           "if": {
@@ -64,17 +120,51 @@
           }
         },
         {
-          "if": { "required": ["agentRef"] },
-          "then": { "required": ["inputContextTokenBudget"] }
+          "if": {
+            "required": [
+              "agentRef"
+            ]
+          },
+          "then": {
+            "required": [
+              "inputContextTokenBudget"
+            ]
+          }
         },
         {
           "if": {
             "anyOf": [
-              { "properties": { "requiredContext": { "contains": { "const": "planning-evidence" } } }, "required": ["requiredContext"] },
-              { "properties": { "optionalContext": { "contains": { "const": "planning-evidence" } } }, "required": ["optionalContext"] }
+              {
+                "properties": {
+                  "requiredContext": {
+                    "contains": {
+                      "const": "planning-evidence"
+                    }
+                  }
+                },
+                "required": [
+                  "requiredContext"
+                ]
+              },
+              {
+                "properties": {
+                  "optionalContext": {
+                    "contains": {
+                      "const": "planning-evidence"
+                    }
+                  }
+                },
+                "required": [
+                  "optionalContext"
+                ]
+              }
             ]
           },
-          "then": { "required": ["planningEvidenceInspection"] }
+          "then": {
+            "required": [
+              "planningEvidenceInspection"
+            ]
+          }
         },
         {
           "if": {
@@ -88,6 +178,50 @@
               "agentRef",
               "inputContextTokenBudget"
             ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "proposalRepair"
+            ]
+          },
+          "then": {
+            "required": [
+              "executionContract",
+              "budget"
+            ],
+            "properties": {
+              "executionContract": {
+                "const": "intent-grounded/v2"
+              },
+              "budget": {
+                "required": [
+                  "maxModelInvocations",
+                  "maxInputTokens",
+                  "maxOutputTokens",
+                  "maxCostUsd",
+                  "maxElapsedMs"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "verification"
+            ]
+          },
+          "then": {
+            "required": [
+              "executionContract"
+            ],
+            "properties": {
+              "executionContract": {
+                "const": "intent-grounded/v2"
+              }
+            }
           }
         }
       ],
@@ -465,6 +599,38 @@
               }
             },
             "timeoutMs": { "$ref": "./resource-definitions.schema.json#/$defs/durationMs" }
+          }
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "evaluationRefs"
+          ],
+          "properties": {
+            "evaluationRefs": {
+              "$ref": "./resource-definitions.schema.json#/$defs/evaluationRefList"
+            }
+          }
+        },
+        "proposalRepair": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "maxRepairs",
+            "maxFeedbackBytes"
+          ],
+          "properties": {
+            "maxRepairs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "maxFeedbackBytes": {
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 131072
+            }
           }
         }
       }

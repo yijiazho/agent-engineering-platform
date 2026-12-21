@@ -164,6 +164,11 @@ def resolve_task_dag(workflow: Resource, resources: ResourceCollection) -> TaskD
             if dependencies[task_ref] != expected:
                 raise _invalid_graph(workflow, "intent planning requires AnalyzeIssue -> BuildImplementationPlan")
 
+    if any("proposalRepair" in t.data["spec"] for t in resolved_tasks.values()):
+        from aep.proposal_repair import configuration
+        for task in resolved_tasks.values():
+            configuration(task, workflow)
+
     for task_ref, dependency_refs in dependencies.items():
         for dependency_ref in dependency_refs:
             if dependency_ref not in declaration_order:

@@ -1,0 +1,281 @@
+{
+  "event": {
+    "id": "event-111111111111",
+    "source": "github",
+    "type": "github.issue.created",
+    "repository": {
+      "id": 1,
+      "full_name": "example/widgets"
+    },
+    "issue": {
+      "id": 2,
+      "number": 1,
+      "title": "Add a replay inspection example.",
+      "body": "Add a short example to README.md showing how to inspect a replay.\nOnly README.md may change.\nFor example: output shown below is illustrative."
+    },
+    "sender": {
+      "id": 3,
+      "login": "fixture"
+    },
+    "receivedAt": "2026-12-06T00:00:00Z",
+    "deduplicationKey": "intent-fixture"
+  },
+  "files": {
+    "README.md": "# Examples\n\nReplay creates a separate execution.\n"
+  },
+  "analysis": {
+    "schemaVersion": "2.0.0",
+    "requirements": [
+      {
+        "localId": "example",
+        "sources": [
+          {
+            "sourceId": "source-274e390dc706fdaba1d3cb3b",
+            "start": 0,
+            "end": 32,
+            "quote": "Add a replay inspection example."
+          },
+          {
+            "sourceId": "source-7539ef7477133aac1ff17aea",
+            "start": 0,
+            "end": 65,
+            "quote": "Add a short example to README.md showing how to inspect a replay."
+          }
+        ],
+        "description": "Add a useful replay inspection example.",
+        "interpretation": "Document the inspection commands beside replay guidance.",
+        "literal": {
+          "mode": "OUTCOME",
+          "value": null,
+          "source": null
+        },
+        "ambiguities": [],
+        "targets": [
+          {
+            "kind": "MARKDOWN_SECTION",
+            "path": "README.md",
+            "selector": "Examples"
+          }
+        ]
+      }
+    ],
+    "constraints": [
+      {
+        "localId": "onlyreadmechanged",
+        "sources": [
+          {
+            "sourceId": "source-30b4341c6651145539f72a42",
+            "start": 0,
+            "end": 26,
+            "quote": "Only README.md may change."
+          }
+        ],
+        "description": "Only README.md may change.",
+        "interpretation": "Restrict actual changed paths to the explicitly named file.",
+        "kind": "PATH_SET",
+        "paths": [
+          "README.md"
+        ],
+        "operations": [],
+        "ambiguities": []
+      }
+    ],
+    "supplementaryChecks": [
+      {
+        "localId": "diffcheck",
+        "description": "Optional whitespace check",
+        "strategy": "git diff --check",
+        "relatedRequirementIds": [
+          "example"
+        ]
+      }
+    ],
+    "sourceCoverage": [
+      {
+        "sourceId": "source-274e390dc706fdaba1d3cb3b",
+        "roles": [
+          "REQUIREMENT"
+        ],
+        "itemIds": [
+          "example"
+        ],
+        "explanation": "Preserve source role without claiming semantic proof."
+      },
+      {
+        "sourceId": "source-7539ef7477133aac1ff17aea",
+        "roles": [
+          "REQUIREMENT"
+        ],
+        "itemIds": [
+          "example"
+        ],
+        "explanation": "Preserve source role without claiming semantic proof."
+      },
+      {
+        "sourceId": "source-30b4341c6651145539f72a42",
+        "roles": [
+          "CONSTRAINT"
+        ],
+        "itemIds": [
+          "onlyreadmechanged"
+        ],
+        "explanation": "Preserve source role without claiming semantic proof."
+      },
+      {
+        "sourceId": "source-b256a3d98dd6f3660bf25f65",
+        "roles": [
+          "EXAMPLE"
+        ],
+        "itemIds": [],
+        "explanation": "Preserve source role without claiming semantic proof."
+      }
+    ],
+    "ambiguities": []
+  },
+  "plan": {
+    "schemaVersion": "2.0.0",
+    "strategy": "Add the inspection example while retaining explicit file restrictions.",
+    "steps": [
+      {
+        "id": "update-example",
+        "summary": "Update the requested example.",
+        "obligationIds": [
+          "requirement-76d51f4b019a1b7a2d06fe57",
+          "constraint-81c7bebac9cd07b55c635a22"
+        ]
+      }
+    ],
+    "coverage": [
+      {
+        "obligationId": "requirement-76d51f4b019a1b7a2d06fe57",
+        "stepIds": [
+          "update-example"
+        ],
+        "disposition": "PLANNED",
+        "verificationStrategy": "Inspect requested outcome and actual changed paths.",
+        "reason": "Proposed verification; capability resolution is a later boundary."
+      },
+      {
+        "obligationId": "constraint-81c7bebac9cd07b55c635a22",
+        "stepIds": [
+          "update-example"
+        ],
+        "disposition": "PLANNED",
+        "verificationStrategy": "fixture-changed-paths:1.0.0",
+        "reason": "Proposed verification; capability resolution is a later boundary."
+      }
+    ],
+    "literalBindings": [],
+    "supplementaryCheckIds": [
+      "check-2d4a67b67efffab9a85cd6a7"
+    ],
+    "ambiguities": []
+  },
+  "invalidAnalysis": {
+    "schemaVersion": "2.0.0",
+    "requirements": [
+      {
+        "localId": "example",
+        "sources": [
+          {
+            "sourceId": "source-274e390dc706fdaba1d3cb3b",
+            "start": 0,
+            "end": 32,
+            "quote": "Add a replay inspection example."
+          },
+          {
+            "sourceId": "source-7539ef7477133aac1ff17aea",
+            "start": 0,
+            "end": 65,
+            "quote": "Add a short example to README.md showing how to inspect a replay."
+          }
+        ],
+        "description": "Add a useful replay inspection example.",
+        "interpretation": "Document the inspection commands beside replay guidance.",
+        "literal": {
+          "mode": "OUTCOME",
+          "value": null,
+          "source": null
+        },
+        "ambiguities": [],
+        "targets": [
+          {
+            "kind": "MARKDOWN_SECTION",
+            "path": "README.md",
+            "selector": "Examples"
+          }
+        ]
+      }
+    ],
+    "constraints": [
+      {
+        "localId": "onlyreadmechanged",
+        "sources": [
+          {
+            "sourceId": "source-30b4341c6651145539f72a42",
+            "start": 0,
+            "end": 26,
+            "quote": "Only README.md may change."
+          }
+        ],
+        "description": "Only README.md may change.",
+        "interpretation": "Restrict actual changed paths to the explicitly named file.",
+        "kind": "PATH_SET",
+        "paths": [
+          "README.md"
+        ],
+        "operations": [],
+        "ambiguities": []
+      }
+    ],
+    "supplementaryChecks": [
+      {
+        "localId": "diffcheck",
+        "description": "Optional whitespace check",
+        "strategy": "git diff --check",
+        "relatedRequirementIds": [
+          "example"
+        ]
+      }
+    ],
+    "sourceCoverage": [
+      {
+        "sourceId": "source-274e390dc706fdaba1d3cb3b",
+        "roles": [
+          "REQUIREMENT"
+        ],
+        "itemIds": [],
+        "explanation": "Preserve source role without claiming semantic proof."
+      },
+      {
+        "sourceId": "source-7539ef7477133aac1ff17aea",
+        "roles": [
+          "REQUIREMENT"
+        ],
+        "itemIds": [
+          "example"
+        ],
+        "explanation": "Preserve source role without claiming semantic proof."
+      },
+      {
+        "sourceId": "source-30b4341c6651145539f72a42",
+        "roles": [
+          "CONSTRAINT"
+        ],
+        "itemIds": [
+          "onlyreadmechanged"
+        ],
+        "explanation": "Preserve source role without claiming semantic proof."
+      },
+      {
+        "sourceId": "source-b256a3d98dd6f3660bf25f65",
+        "roles": [
+          "EXAMPLE"
+        ],
+        "itemIds": [],
+        "explanation": "Preserve source role without claiming semantic proof."
+      }
+    ],
+    "ambiguities": []
+  }
+}

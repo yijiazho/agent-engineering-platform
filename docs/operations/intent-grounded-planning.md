@@ -3,7 +3,8 @@
 AEP-086 implements AnalyzeIssue and BuildImplementationPlan for
 `Task.spec.executionContract: intent-grounded/v1`. The shipped `.ai/` bundle
 continues to use the legacy route. There is no production Resource promotion,
-new grant controller, candidate verifier, correction loop or live pilot here.
+new grant controller, candidate verifier or live pilot here. V2 can opt into
+[bounded proposal repair and capability resolution](proposal-repair.md).
 
 AEP-095 adds a separate `intent-grounded/v2` interpretation/planning route with
 controller-frozen requirement/constraint IDs, optional supplementary checks,
