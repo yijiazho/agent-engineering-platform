@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aep.dev/schemas/runtime/proposal-repair/v1/ownership-assessment.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "requestDigest", "workflowExecutionId", "taskExecutionId", "repositoryRevision", "invocationId", "rawProposal", "summary"],
+  "properties": {
+    "contract": {"const": "ownership-repair/v1"},
+    "requestDigest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "workflowExecutionId": {"type": "string", "minLength": 1},
+    "taskExecutionId": {"type": "string", "minLength": 1},
+    "repositoryRevision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "invocationId": {"type": "string", "minLength": 1},
+    "rawProposal": {},
+    "summary": {
+      "type": "object", "additionalProperties": false,
+      "required": ["phase", "proposalValid", "routing", "satisfaction", "findings"],
+      "properties": {
+        "phase": {"const": "ANALYSIS"}, "proposalValid": {"const": false},
+        "routing": {"enum": ["REPAIR_REQUIRED", "BLOCKED"]}, "satisfaction": {"const": "UNKNOWN"},
+        "findings": {"type": "array", "minItems": 1, "maxItems": 128, "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["code", "location", "reference", "explanation", "disposition"],
+          "properties": {
+            "code": {"enum": ["INVALID_SCHEMA", "UNOWNED_CRITERION", "PROVENANCE_DENIED"]},
+            "location": {"type": "string"}, "reference": {"type": ["string", "null"]},
+            "explanation": {"type": "string"}, "disposition": {"enum": ["REPAIR", "BLOCK"]}
+          }
+        }}
+      }
+    }
+  }
+}

@@ -6,6 +6,58 @@
 
 Individually passing contracts do not prove the entire issue-to-PR flow preserves intent or safe edits. Prior failures crossed multiple apparently passing gates.
 
+### Dogfood #164 Production Follow-Up
+
+Issue [#164](https://github.com/yijiazho/agent-engineering-platform/issues/164)
+requested one README paragraph and restricted changes to `README.md`. At
+revision `3cb6ee78d65612a7156b7c6a020d166cf9a28b60`, execution
+`workflowexecution-315e6cd0-a9f7-5c46-9358-60ac21a662f1` failed
+`analyze-issue:1.18.0` with:
+
+```text
+CONFLICTING_OWNERSHIP: criterion has multiple owners
+```
+
+The Model invocation succeeded and the JSON Schema Evaluation passed. The
+legacy `documentation-scope/v1` semantic validator then rejected criterion
+`ac2`: the model correctly assigned its file restriction to
+`PATCH_EVALUATION/CHANGED_PATHS_WITHIN_SCOPE`, but also put `ac2` in
+`planningPredicates`. That extra predicate tried to find the issue's file-scope
+instruction in README content and proposed a whole-file scope. The validator
+correctly rejected the proposal; a source instruction does not become
+repository text or an edit grant.
+
+The earlier [issue #162](https://github.com/yijiazho/agent-engineering-platform/issues/162)
+requested the same README addition and file restriction. Execution
+`workflowexecution-ce455ba6-d09a-5989-8f9c-f9064ec8a42f` passed analysis and
+planning, then failed a Git deadline during Patch Evaluation. PR #163 corrected
+that deadline/failure-classification path; it did not activate proposal repair
+for AnalyzeIssue. Preserve both original executions as evidence of distinct
+failures; the request, revision and model inputs are not assumed identical.
+
+AEP-095 separates requirements, constraints and supplementary checks. AEP-096
+resolves configured verifier capabilities, and AEP-097 supplies bounded proposal
+repair. Those components originally served an isolated opt-in v2 analysis/planning
+route; the incident used the legacy six-Task route and made this correctable
+ownership error terminal. AEP-097's interim adapter now opts new legacy Resource
+versions into bounded ownership repair without changing their artifact contract.
+This does not implement the full v2 integration owned by this task, with AEP-090 providing actual candidate verification
+and AEP-091 composing follow-ups. Switching only the analysis contract cannot
+make legacy downstream consumers understand the new artifacts.
+
+The remediation must preserve flexible AI interpretation while keeping evidence
+and authority typed and controller-owned. Do not weaken the legacy validator,
+silently drop one conflicting declaration, add wording-specific exceptions, or
+force every objective into a document predicate. A future explicit association
+between one obligation and several relevant checks is distinct from malformed
+legacy duplicate ownership.
+
+The interim recovery uses `analyze-issue:1.19.0` and `issue-to-pr:1.45.0` with one
+repair and shared budgets. Synthetic coverage proves a conflicting first proposal
+can continue through legacy planning while the original failure remains immutable.
+This does not satisfy this task's full-pipeline v2 promotion or live evidence gates;
+its status remains Not Started for that integration.
+
 ## Deliverable
 
 A new pinned production Resource generation, deterministic end-to-end harness cases, migration/runbooks and controlled live promotion evidence.
@@ -33,6 +85,18 @@ A new pinned production Resource generation, deterministic end-to-end harness ca
   offline fixtures, then prove bounded repair, actual changed-path enforcement,
   and continuation through the new pipeline. Keep the original failed execution
   immutable; a new controlled live issue requires operator authorization.
+* Include issue #164's conflicting-ownership shape in the versioned production
+  migration regressions. Supply bounded structured feedback identifying the
+  conflicting references and source-backed obligation, then demonstrate a new
+  validated child attempt retaining both the content outcome and file
+  constraint. Exercise the route actually selected by production Resources;
+  opt-in fixture success alone does not satisfy this gate. Keep repair lineage,
+  invocation/token/cost/time limits and hard-denial behavior intact.
+* Compare a valid first response, a correctable conflict, repeated invalid
+  corrections, uncertainty and hard denial for the same requested outcomes.
+  Repaired proposals must pass all source, coverage and capability checks before
+  editing. Exhaustion remains explicit, and no repair silently removes a
+  restriction, fabricates a source, grants broader scope or claims proof.
 * Include exact content, equivalent semantic interpretations, alternate edit
   strategies, unsupported intentions, ambiguity, fabricated criteria, repair
   exhaustion and hard-denial controls. Report false rejection and missed-violation
@@ -51,6 +115,13 @@ A new pinned production Resource generation, deterministic end-to-end harness ca
 ## Required Tests
 
 Run the full CPython 3.12 suite and required Docker-capable source/published-image gates. Document one explicitly operator-authorized narrow live issue and at most one open unmerged PR; do not fabricate live completion or create extra issues when a delivery stalls.
+
+Derive credential-free synthetic fixtures from issue #164's two ownership
+entries; do not copy provider payloads or credentials. Assert that JSON Schema
+can pass while semantic ownership fails, that bounded correction preserves the
+file restriction, and that fabricated document predicates are never accepted
+as changed-path proof. Preserve the historical failing proposal and execution;
+follow-up live evidence must come from a separately authorized run.
 
 ## Scope And Compatibility
 

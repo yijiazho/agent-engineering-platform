@@ -3,7 +3,9 @@
 `Task.spec.executionContract: intent-grounded/v2` selects an isolated
 AnalyzeIssue -> BuildImplementationPlan route. Both Tasks must select v2; mixed
 versions, legacy consumers and downstream edit/publication Tasks are rejected by
-DAG resolution. The production `.ai/` Resources and v1 contracts are unchanged.
+DAG resolution. Production retains legacy artifacts and separately opts its
+versioned AnalyzeIssue Task into the bounded ownership-repair adapter; that
+adapter does not promote these v2 contracts into legacy consumers.
 This implements interpretation/proposal contracts. Opt-in capability resolution
 and bounded proposal repair extend this route; see
 [proposal repair operations](../operations/proposal-repair.md). Scope grants,

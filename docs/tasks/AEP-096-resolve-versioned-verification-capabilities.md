@@ -8,6 +8,15 @@ A fixed evaluator-name pair is not an adequate interface for arbitrary user
 intent. Supported verification should limit what AEP can prove, while allowing
 an Agent to express objectives for which proof is unavailable or ambiguous.
 
+The [issue #164 follow-up](AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md#dogfood-164-production-follow-up)
+also distinguishes an obligation's identity from its evidence strategies. The
+model duplicated a file restriction across legacy ownership arrays; that is
+invalid legacy output, not a reason to require one exclusive verifier for every
+future requirement. The controller resolves typed assertion/capability bindings,
+while the Agent may propose several relevant checks without gaining authority.
+Candidate execution and composition of those checks remain AEP-090 work; this
+Completed registry task does not claim that integration or production promotion.
+
 ## Deliverable
 
 A provider-neutral, versioned verifier capability registry and trusted resolver
