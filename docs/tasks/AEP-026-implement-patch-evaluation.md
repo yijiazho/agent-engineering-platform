@@ -55,6 +55,15 @@ boundary checks, Git log provenance, and stable failure codes. Revision,
 content-integrity, empty, malformed, conflicting, and out-of-scope failures are
 technical `FAIL` outcomes rather than publication decisions.
 
+A timed-out Git applicability check does not establish a patch verdict. Its
+EvaluationResult has status `FAILED`, outcome `PENDING`, and a `RECOVERABLE`
+failure; unobserved changed-path dispositions remain `UNKNOWN`. Independent
+deterministic errors still produce `FAIL`. GeneratePatch rolls back its edits,
+retains the candidate as non-publishable evidence, and propagates the recoverable
+failure to the existing bounded Task retry mechanism. GeneratePatch honors the
+referenced Git Tool's versioned `timeoutMs` for Git operations (5,000 ms when
+absent); an explicit constructor `tool_timeout_ms` remains an override.
+
 Deterministic fixtures under `fixtures/patch-evaluation/` and
 `tests/test_patch_evaluation.py` cover clean, conflicting, malformed, empty,
 revision-mismatched, disallowed, renamed, and Git-quoted Unicode patches,

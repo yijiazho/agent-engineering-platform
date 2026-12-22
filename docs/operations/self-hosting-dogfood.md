@@ -870,6 +870,25 @@ worktree is evidence: inspect it before cleanup. A helper `STARTUP` failure with
 or GitHub mutation must be reconciled by owner/head/base and exact head before
 any retry.
 
+### Patch Evaluation Git Timeouts
+
+GeneratePatch uses the referenced Git Tool's `spec.timeoutMs` as one deadline
+for the complete operation, not a fresh deadline for every Git subprocess.
+The production read-only Git Tool declares 10,000 ms. Docker Desktop bind mounts
+can make repository-wide status checks consume most of a smaller allowance.
+For example, issue #162's saved patch passed its isolated check in 6.59 seconds
+after exhausting a hardcoded five-second deadline.
+
+A Git timeout leaves the EvaluationResult `FAILED`/`PENDING` with a recoverable
+failure and unobserved path dispositions `UNKNOWN`. GeneratePatch rolls back
+the workspace changes and retains a non-publishable candidate. The existing
+bounded Task retry policy applies; a completed rejection remains an evaluation
+failure. Inspect the cited ToolInvocation's status and command results before
+changing timeout configuration. Publish a new immutable Tool version when
+changing `timeoutMs`, then update its references and deploy the matching image
+and Resource revision. Rebuild the matching semantic generation with that image
+before dispatching another issue; historical failed evidence stays immutable.
+
 ## Backup And Recovery
 
 Back up before every upgrade and at an interval shorter than the acceptable

@@ -87,7 +87,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
         authorize_filesystem: AuthorizationHook,
         authorize_git: AuthorizationHook,
         working_branch: str,
-        tool_timeout_ms: int = 5_000,
+        tool_timeout_ms: int | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -101,7 +101,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
             raise TypeError("Tool authorization hooks must be callable")
         if not isinstance(working_branch, str) or not working_branch:
             raise ValueError("working_branch must be a non-empty string")
-        if (
+        if tool_timeout_ms is not None and (
             not isinstance(tool_timeout_ms, int)
             or isinstance(tool_timeout_ms, bool)
             or tool_timeout_ms < 1
@@ -113,7 +113,8 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
         self._authorize_filesystem = authorize_filesystem
         self._authorize_git = authorize_git
         self._working_branch = working_branch
-        self._tool_timeout_ms = tool_timeout_ms
+        self._tool_timeout_ms = 5_000 if tool_timeout_ms is None else tool_timeout_ms
+        self._tool_timeout_override = tool_timeout_ms
 
     def execute(
         self, task: Resource, task_execution: RuntimeObject
@@ -160,11 +161,12 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 include_ignored=True,
             )
             self._attach(task_execution["id"], {"toolInvocationIds": [clean_evidence["id"]]})
+            if clean_result.status is not ToolResultStatus.SUCCEEDED:
+                return _tool_failure(clean_result, "Git preflight")
             clean_output = clean_result.output_record() if clean_result.output is not None else {}
             clean_diff = clean_output.get("diff")
             if (
-                clean_result.status is not ToolResultStatus.SUCCEEDED
-                or clean_output.get("revision") != workflow["repositoryRevision"]
+                clean_output.get("revision") != workflow["repositoryRevision"]
                 or clean_output.get("changedFiles")
                 or (isinstance(clean_diff, Mapping) and clean_diff.get("byteLength") != 0)
             ):
@@ -561,7 +563,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 tool_invocation_id=self._runtime_id(
                     "toolinvocation", f"{task_execution['id']}:git:check-patch"
                 ),
-                timeout_ms=self._tool_timeout_ms,
+                timeout_ms=self._git_timeout_ms(tools["git"]["ref"]),
             )
             evaluation_tool_id = evaluation_result["evidence"]["git"].get(
                 "toolInvocationId"
@@ -581,7 +583,8 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 self._attach(task_execution["id"], {"generatedArtifactIds": [rejected["id"]]})
                 self._rollback_applied_changes(task_execution=task_execution, invocation_id=invocation_id, tool_ref=tools["filesystem"]["ref"], targets=targets_by_path, applied=applied)
                 return TaskExecutionResult.failure(
-                    FailureClass.EVALUATION,
+                    FailureClass.RECOVERABLE if evaluation_result.get("failure", {}).get("class") == "RECOVERABLE"
+                    else FailureClass.EVALUATION,
                     f"GeneratePatch failed Patch Evaluation: {details}",
                 )
             if changed_files != evaluation_result["evidence"]["changedFiles"]:
@@ -800,7 +803,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 input={"operation": "read_blob", "expectedRevision": repository_revision,
                        "branch": self._working_branch, "paths": [path], "maxBytes": max_bytes},
                 caller=ToolCaller(kind="TaskExecution", id=str(task_execution["id"])),
-                capabilities=("git.read",), timeout_ms=self._tool_timeout_ms,
+                capabilities=("git.read",), timeout_ms=self._git_timeout_ms(tool_ref),
                 correlation=_correlation(task_execution),
             )
             result, evidence = self._workspace_git_tool.invoke(
@@ -1023,6 +1026,15 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
                 )
         return records
 
+    def _git_timeout_ms(self, tool_ref: JsonMapping) -> int:
+        if self._tool_timeout_override is not None:
+            return self._tool_timeout_override
+        resource = self._require_resource(ResourceRef.from_mapping(dict(tool_ref)), "Tool")
+        timeout = _spec(resource).get("timeoutMs", 5_000)
+        if not isinstance(timeout, int) or isinstance(timeout, bool) or timeout < 1:
+            raise GeneratePatchContractError("Git Tool.spec.timeoutMs must be a positive integer")
+        return timeout
+
     def _invoke_git_diff(
         self,
         *,
@@ -1043,7 +1055,7 @@ class GeneratePatchTaskHandler(AnalyzeIssueTaskHandler):
             },
             caller=ToolCaller(kind="TaskExecution", id=str(task_execution["id"])),
             capabilities=("git.read",),
-            timeout_ms=self._tool_timeout_ms,
+            timeout_ms=self._git_timeout_ms(tool_ref),
             correlation=_correlation(task_execution),
         )
         return self._workspace_git_tool.invoke(
