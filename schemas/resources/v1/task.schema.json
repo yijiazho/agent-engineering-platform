@@ -188,13 +188,20 @@
           },
           "then": {
             "required": [
-              "executionContract",
               "budget"
             ],
+            "anyOf": [
+              {"required": ["executionContract"], "properties": {
+                "executionContract": {"const": "intent-grounded/v2"},
+                "proposalRepair": {"not": {"required": ["contract"]}}
+              }},
+              {"not": {"required": ["executionContract"]}, "properties": {
+                "proposalRepair": {"required": ["contract"], "properties": {
+                  "contract": {"const": "documentation-scope/v1"}
+                }}
+              }}
+            ],
             "properties": {
-              "executionContract": {
-                "const": "intent-grounded/v2"
-              },
               "budget": {
                 "required": [
                   "maxModelInvocations",
@@ -621,6 +628,7 @@
             "maxFeedbackBytes"
           ],
           "properties": {
+            "contract": {"const": "documentation-scope/v1"},
             "maxRepairs": {
               "type": "integer",
               "minimum": 0,

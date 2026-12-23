@@ -3,15 +3,16 @@
   "kind": "Workflow",
   "metadata": {
     "name": "issue-to-pr",
-    "version": "1.44.0",
+    "version": "1.45.0",
     "description": "Turn a repository issue into a validated, unmerged pull request."
   },
   "spec": {
     "budget": {
-      "maxModelInvocations": 9,
+      "maxModelInvocations": 10,
       "maxInputTokens": 400000,
       "maxOutputTokens": 256000,
-      "maxCostUsd": 5
+      "maxCostUsd": 5,
+      "maxElapsedMs": 1800000
     },
     "triggers": [
       {
@@ -27,7 +28,7 @@
         "taskRef": {
           "kind": "Task",
           "name": "analyze-issue",
-          "version": "1.18.0"
+          "version": "1.19.0"
         }
       },
       {
@@ -40,7 +41,7 @@
           {
             "kind": "Task",
             "name": "analyze-issue",
-            "version": "1.18.0"
+            "version": "1.19.0"
           }
         ]
       },
@@ -101,6 +102,9 @@
         ]
       }
     ],
-    "parallelism": 1
+    "parallelism": 1,
+    "proposalRepair": {
+      "maxRepairs": 1
+    }
   }
 }

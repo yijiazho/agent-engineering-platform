@@ -5,6 +5,16 @@ from aep.intent_contracts import canonical_bytes, content_digest, IntentContract
 
 
 CODE = "PROPOSAL_REPAIR"
+LEGACY_CONTRACT = "documentation-scope/v1"
+
+
+def contract(spec):
+    stage = spec.get("proposalRepair", {})
+    if spec.get("executionContract") == "intent-grounded/v2" and "contract" not in stage:
+        return "intent-grounded/v2"
+    if "executionContract" not in spec and stage.get("contract") == LEGACY_CONTRACT:
+        return LEGACY_CONTRACT
+    return None
 
 
 def configuration(task, workflow):
@@ -12,7 +22,8 @@ def configuration(task, workflow):
     aggregate = workflow.data["spec"].get("proposalRepair")
     if stage is None:
         return None
-    if aggregate is None or task.data["spec"].get("executionContract") != "intent-grounded/v2":
+    mode = contract(task.data["spec"])
+    if aggregate is None or mode is None or mode == LEGACY_CONTRACT and task.name != "analyze-issue":
         raise IntentContractError("PROPOSAL_REPAIR_CONFIGURATION_INVALID")
     return {"stage": stage, "aggregate": aggregate,
         "digest": content_digest({"task": task.data, "workflow": workflow.data})}

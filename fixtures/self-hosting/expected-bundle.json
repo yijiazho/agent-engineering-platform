@@ -28,7 +28,7 @@
     "pr-writer"
   ],
   "resourceVersions": {
-    "workflow": "1.44.0",
+    "workflow": "1.45.0",
     "buildImplementationPlanTask": "1.18.0",
     "plannerAgent": "1.17.0",
     "implementationPlanningPrompt": "1.15.0",
@@ -39,7 +39,7 @@
     "createPullRequestTask": "1.3.0",
     "publicationEvidencePolicy": "1.1.0",
     "model": "1.1.0",
-    "analyzeIssueTask": "1.18.0",
+    "analyzeIssueTask": "1.19.0",
     "issueAnalyzerAgent": "1.14.0",
     "issueAnalysisPrompt": "1.11.0",
     "issueAnalysisEvaluation": "1.7.0"

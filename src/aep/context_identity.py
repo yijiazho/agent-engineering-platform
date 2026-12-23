@@ -64,12 +64,12 @@ def _normalize_intent_artifacts(identity: dict[str, Any], context: Mapping[str, 
                        isinstance(element["content"].get("spec"), Mapping) and
                        element["content"]["spec"].get("executionContract") in {"intent-grounded/v1", "intent-grounded/v2"}
                        for element in context.get("elements", []))
-    if not artifacts and not intent_route:
-        return
-
+    from aep.proposal_repair import contract
     repair_route = any(element.get("type") == "task" and
-        element.get("content", {}).get("spec", {}).get("executionContract") == "intent-grounded/v2" and
+        contract(element.get("content", {}).get("spec", {})) is not None and
         "proposalRepair" in element.get("content", {}).get("spec", {}) for element in context.get("elements", []))
+    if not artifacts and not intent_route and not repair_route:
+        return
     for element in identity.get("elements", []) if repair_route else []:
         feedback = element.get("content", {}).get("proposalRepair")
         if isinstance(feedback, dict) and feedback.get("phase") in {"ANALYSIS", "PLANNING"}:

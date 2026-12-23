@@ -86,6 +86,12 @@ class AnalyzeIssueTaskHandler:
     ) -> TaskExecutionResult:
         """Coordinate context, reasoning, evaluation, and artifact publication."""
 
+        if (isinstance(task, Resource) and self.execution_contract is None
+                and task.data.get("spec", {}).get("proposalRepair", {}).get("contract") == "documentation-scope/v1"
+                and not getattr(self, "_ownership_repair", False)):
+            from aep.ownership_repair import OwnershipRepairTaskHandler
+            return OwnershipRepairTaskHandler(self).execute(task, task_execution)
+
         if isinstance(task, Resource) and task.data.get("spec", {}).get("executionContract") and self.execution_contract is None:
             if task.data["spec"]["executionContract"] == "intent-grounded/v2":
                 from aep.intent_interpretation_runtime import IntentInterpretationTaskHandler

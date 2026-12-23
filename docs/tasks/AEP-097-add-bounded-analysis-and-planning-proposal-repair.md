@@ -8,6 +8,21 @@ A malformed first analysis currently terminates the workflow. Valid JSON does
 not guarantee valid references or correct intent interpretation. Correctable
 proposal errors need controller-owned feedback and bounded new attempts.
 
+In [issue #164](https://github.com/yijiazho/agent-engineering-platform/issues/164),
+the production analyzer assigned `ac2` to both document and changed-path
+ownership. JSON Schema passed, but `CONFLICTING_OWNERSHIP` became a non-retryable
+evaluation failure. This is a concrete malformed-proposal case for bounded
+feedback and correction, distinct from ambiguous intent, unsupported
+verification, or a Policy denial. A correct repair retains the source-backed
+file restriction rather than deleting it to satisfy validation.
+
+At the incident revision, the completed controller was opt-in v2 and the legacy
+live route did not invoke it. Full v2 production activation belongs to
+[AEP-094](AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md#dogfood-164-production-follow-up).
+The interim legacy adapter described below reuses the same controller, finite
+budgets and immutable lineage rather than adding a competing retry loop or
+reinterpreting historical ownership contracts.
+
 ## Deliverable
 
 An opt-in controller for analysis/planning proposal validation, feedback and
@@ -79,8 +94,29 @@ Uncertainty stays UNKNOWN/review and denials remain blocking. See
 Validation: the CPython 3.12 repository suite passed with 2,321 tests and four
 skips. Additional focused recovery regressions cover pre-dispatch failures,
 cancelled undispatched children, immutable parent feedback and shared limits.
-The production six-Task Resource route is unchanged; promotion remains AEP-094
-work.
+The production six-Task graph and legacy artifacts remain intact. The explicit
+`documentation-scope/v1` adapter now enables bounded ownership repair for
+`analyze-issue:1.19.0` under `issue-to-pr:1.45.0`; full v2 promotion remains
+AEP-094 work. It reuses the existing controller's allowance, feedback,
+policy/model binding and lineage helpers, plus scheduler/ledger/replay boundaries.
+Its non-authorizing `ownership-repair/v1` assessment preserves failed proposals;
+only a fully revalidated child publishes the ordinary `ISSUE_ANALYSIS` artifact.
+Regression coverage includes conflicting ownership followed by successful legacy
+planning, discarded obligations, forged sources, Policy denial, stage/aggregate
+limits, bounded feedback, provenance corruption and durable restart.
+
+Review regressions also retain nonliteral outcome assertions and their
+path/scope/region bindings, source-backed diff checks and unsupported obligations.
+A correction may paraphrase a criterion with the same formal outcome but cannot
+replace absence with an unrelated insertion or silently change an unanchored
+criterion's text. Immutable request-source validation failures retain their
+specific diagnostics and are non-retryable before model dispatch.
+
+Interim adapter validation on repository CPython 3.12: full suite 2,418 passed,
+four skipped; final legacy recovery suite 16 passed; controller/context/replay
+regressions 122 passed. Relative links and all 97 task status records were
+checked. Existing KnowledgeBase paths cover the updated source, schemas, tests
+and task guidance; no source-selection change or derived snapshot edit is needed.
 
 This task repairs analysis/planning proposals only. AEP-091 composes the same
 controller/ledger interfaces with candidate correction and context/scope follow-ups;

@@ -292,7 +292,8 @@ class ContextBuilder:
         optional_candidates: list[tuple[str, dict[str, Any]]] = []
         mandatory.append(("task", _resource_element("task", task_data, task_ref)))
         if proposal_feedback is not None:
-            if (not task_spec.get("proposalRepair") or task_spec.get("executionContract") != "intent-grounded/v2"
+            from aep.proposal_repair import contract
+            if (not task_spec.get("proposalRepair") or contract(task_spec) is None
                     or task_execution.get("provenance", {}).get("parentId") != proposal_feedback.get("parentTaskExecutionId")):
                 raise ContextInputValidationError("proposal repair feedback requires its pinned child attempt")
             mandatory.append(("task", {"type": "repository", "content": {"proposalRepair": _json_copy(proposal_feedback)},

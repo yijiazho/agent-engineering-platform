@@ -6,6 +6,60 @@ a proposal error. Unavailable verification is uncertainty, not malformed intent
 or proof of requirement failure. The production six-Task route retains its
 legacy contract; these options do not enable candidate edits or publication.
 
+## Legacy Ownership Recovery
+
+`issue-to-pr:1.45.0` retains the six-Task legacy graph and opts
+`analyze-issue:1.19.0` into the same repair controller with:
+
+```json
+"proposalRepair": {
+  "contract": "documentation-scope/v1",
+  "maxRepairs": 1,
+  "maxFeedbackBytes": 65536
+}
+```
+
+The Workflow declares `proposalRepair.maxRepairs: 1`. Both Resources declare all
+five budget ceilings. AnalyzeIssue permits four aggregate model invocations,
+including query embeddings, within its existing token/cost ceilings and a
+600,000 ms elapsed ceiling. The Workflow permits ten invocations, retains its
+token/cost ceilings, and bounds elapsed time to 1,800,000 ms. Provider transport
+failures and semantic corrections retain their separate counts and shared ledger.
+
+The adapter preserves the original failed AgentInvocation and publishes a
+non-authorizing `ownership-repair/v1` assessment. Bounded feedback includes that
+proposal, findings and the immutable request. Only a fully revalidated child may
+publish the ordinary legacy `ISSUE_ANALYSIS`; planning and downstream consumers
+receive no new artifact contract. Successful corrections retain criterion IDs,
+declared literal insertions, typed outcome assertions (including absence), and
+verified evaluator restrictions. Each assertion retains its path, scope type,
+region and postcondition; schema-valid fields remain obligations even when
+unrelated malformed fields are removed. Wording and retrieval explanations may
+change when the formal outcome stays bound. For a criterion without a formal
+outcome or literal anchor, the legacy bridge retains its text rather than
+claiming it can prove arbitrary semantic equivalence. Unsupported obligations
+remain unsupported; duplicate proof or a new unrelated check cannot replace them.
+Corrections cannot
+drop a file restriction or broaden its source-bound path set. Forged source
+bindings and Policy denials block rather than request another model response.
+
+Immutable request-source validation errors, such as exceeding the existing
+source-count or line-size limits, return non-retryable `CONFIGURATION` failures
+with their original message and available diagnostic metadata before any model
+call. Repeating the same immutable request cannot fix those limits.
+
+This is an explicit compatibility adapter, not production promotion of the v2
+intent pipeline. Tasks without this opt-in keep their existing failure behavior.
+Assessment ownership/digests, pinned Model selection, bounded feedback, durable
+dispatch, per-attempt replay context and resume limits use the existing controller.
+
+Historical non-recoverable executions, including issue #164, stay unchanged.
+They are not eligible for ordinary resume and cannot acquire this new Resource
+contract in place. Deploy the matching new code/image and Resource generation,
+build its semantic index with the same image, then use a separately authorized
+new run or supported explicit replay overrides. Do not rewrite failure status,
+replace historical output, or reset its budgets to force recovery.
+
 ## Configure Capabilities
 
 A Task may declare `verification.evaluationRefs`, a subset of its existing

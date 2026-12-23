@@ -99,7 +99,10 @@ resolve versioned verification capabilities and repair schema/reference/coverage
 errors through bounded child attempts sharing the existing execution budgets.
 Unavailable verification stays UNKNOWN/review. See
 [proposal repair operations](docs/operations/proposal-repair.md) for configuration,
-inspection and compatibility. The production Resource route remains unchanged.
+inspection and compatibility. Production retains its legacy six-Task artifact
+contract. `issue-to-pr:1.45.0` opts `analyze-issue:1.19.0` into one bounded
+ownership-proposal repair using that same controller; it does not promote v2
+artifacts into legacy consumers.
 
 Workflow resume can continue eligible incomplete work with `aep resume <id>` or
 supersede a bounded downstream frontier with `aep resume <id> --from <task>`.

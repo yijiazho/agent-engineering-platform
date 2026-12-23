@@ -265,9 +265,20 @@ AEP-088 through AEP-094 remain Not Started.
 AEP-095 through AEP-097 add the issue #153 interpretation/adaptation prerequisites.
 AEP-095 adds opt-in v2 intent/constraint/check separation and frozen identities.
 AEP-096 capability resolution and AEP-097 bounded proposal repair are Completed
-for opt-in v2 Tasks. See [proposal repair operations](operations/proposal-repair.md)
+for opt-in v2 Tasks. AEP-097 also provides an explicitly versioned legacy
+ownership-repair adapter in `analyze-issue:1.19.0` / `issue-to-pr:1.45.0`, retaining
+the six-Task graph and legacy artifacts. See [proposal repair operations](operations/proposal-repair.md)
 for immutable configuration, bounded child attempts, UNKNOWN/review routing,
 inspection and recovery. Scope/candidate orchestration remains a later gate.
+
+The [issue #164 production follow-up](tasks/AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md#dogfood-164-production-follow-up)
+records a valid-JSON analysis rejected for duplicate legacy ownership of a file
+restriction. It reinforces the existing AEP-095 separation, AEP-096 capability
+resolution and AEP-097 bounded-repair design. The interim adapter enables legacy
+ownership correction; it does not promote the v2 artifact pipeline. AEP-090 owns relevant multi-check evidence composition and
+AEP-094 owns activation across the production pipeline, composing AEP-091's
+follow-ups. No new task or status change is required for this context update.
+
 AEP-090 owns verifier implementations; AEP-091 composes all follow-up kinds;
 AEP-093 owns uncertainty/publication routing; AEP-094 owns production promotion.
 The prerequisites and promotion gates explicitly cover invented criteria, scope

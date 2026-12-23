@@ -50,8 +50,13 @@ silently removing the insertion would hide the inconsistency.
 The previous generation, `issue-analysis:1.10.0`, added document-only, explicit diff-check, and unsupported
 outcome examples plus a per-criterion ownership audit. It is pinned through
 `issue-analyzer:1.13.0`, `analyze-issue:1.15.0`, and `issue-to-pr:1.41.0`.
-The current `analyze-issue:1.18.0` and `issue-to-pr:1.44.0` combine
+The current `analyze-issue:1.19.0` and `issue-to-pr:1.45.0` combine
 the new documentation-scope ownership contract with hybrid candidate retrieval.
+They also opt into one bounded ownership-proposal correction. A conflicting
+proposal remains failed immutable evidence; the scheduler creates a new child
+attempt with structured feedback and the original request. The correction must
+retain criterion IDs, literal obligations and source-bound file restrictions.
+See [proposal repair operations](proposal-repair.md#legacy-ownership-recovery).
 Regression tests validate the worked examples and preserve rejection of
 the observed mixed-ownership output before artifact publication.
 
@@ -60,8 +65,9 @@ adding the explicit unsupported-outcome example, a second bounded synthetic
 probe returned four criteria, four document/unsupported declarations, no invented
 evaluator requirements, and no schema or ownership errors. This verifies the
 observed generation case, not an end-to-end workflow or a guarantee that every
-future model response will conform. Invalid output remains non-retryable and
-must not be normalized into successful evidence.
+future model response will conform. Historical non-opted-in failures remain
+non-retryable. The new explicit repair opt-in creates a fully revalidated child
+attempt; it never normalizes the failed response into successful evidence.
 
 Existing failed executions remain immutable. Use a new execution with the updated
 pinned Resource revision after deployment; restarting an old execution does not

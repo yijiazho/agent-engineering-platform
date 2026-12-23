@@ -6,6 +6,12 @@
 
 Schema validation and passing builds do not prove intent satisfaction; literal insertion accounting rejects legitimate absence/removal conditions.
 
+The [issue #164 follow-up](AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md#dogfood-164-production-follow-up)
+shows why obligation identity and verifier selection must remain separate.
+Checking that README contains requested text cannot prove that only README
+changed. Conversely, several complementary checks can legitimately support one
+outcome; shared obligation identity alone is not conflicting evidence ownership.
+
 ## Deliverable
 
 Per-requirement outcome evaluation against actual candidate postimages/diffs with explicit PASS, FAIL and UNKNOWN.
@@ -33,6 +39,13 @@ Per-requirement outcome evaluation against actual candidate postimages/diffs wit
   using AEP-072 and grant evidence. Keep supplementary hygiene checks separate
   from requirement satisfaction; an invented diff check cannot prove file scope
   or content correctness. Preserve unsupported criteria as UNKNOWN.
+* Bind each check explicitly to the typed assertion it can prove. Support
+  complementary or alternative configured checks for one obligation with
+  explicit controller-owned aggregation semantics; duplicate or unrelated PASS
+  results cannot substitute for missing mandatory proof. Optional supplementary
+  checks do not silently create new user requirements. Preserve freedom of
+  interpretation and implementation without weakening source, scope or Policy
+  boundaries.
 
 * Implement typed supported text presence/absence, grounded structural conditions, preservation and configured build/test evidence; bindings include candidate tree/patch and environment.
 * Allow one replacement to satisfy several criteria and different edit partitions to satisfy the same outcomes. Do not require insertion evidence for absence.
@@ -47,6 +60,12 @@ Include the README reminder plus a README-only scope constraint from issue #153.
 Compare equivalent valid implementations, out-of-scope changes, supported checks
 with unrelated passing results, and missing capabilities. Assess semantic
 objectives without requiring an exact implementation vocabulary.
+
+Include issue #164's text outcome plus file restriction. Verify that a content
+match cannot satisfy the changed-path constraint, that multiple relevant checks
+can support one outcome, and that duplicate or unrelated passing checks cannot
+hide a failing or UNKNOWN mandatory assertion. Test alternative valid evidence
+strategies without requiring the legacy exclusive ownership-array layout.
 
 Test alternate valid implementations, absence with no insertions, quoted markers, unsupported behavioral criteria, partial scans, false-positive passing builds, stale candidate test results and unrelated deletion. Assert correct requirement aggregation and no automatic publication on mandatory UNKNOWN.
 

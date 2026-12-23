@@ -9,6 +9,20 @@ Issue #153 failed when AnalyzeIssue invented a `diffcheck` reference and left
 the proposal conflated requested outcomes, file restrictions and routine checks.
 Prompt examples alone cannot guarantee consistent interpretation.
 
+Issue [#164](https://github.com/yijiazho/agent-engineering-platform/issues/164)
+provides a second failure shape: the legacy analyzer represented the README-only
+restriction both as a changed-path evaluator requirement and as a document
+predicate. Its structurally valid output failed `CONFLICTING_OWNERSHIP` before
+planning. The scope restriction describes which files may change, not text
+that README must contain. See the [production follow-up](AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md#dogfood-164-production-follow-up)
+for immutable execution references and the regression requirements.
+
+This reinforces the existing separation of source-backed intent from proposed
+verification. Preserve flexible paraphrases and decompositions; do not address
+ownership bookkeeping errors with a whitelist of task wording or forced
+document insertions. This task's Completed status covers the opt-in v2 boundary,
+not activation of those contracts in the production six-Task route.
+
 ## Deliverable
 
 A versioned opt-in analysis boundary that separates source-backed requirements,
