@@ -8,7 +8,8 @@ from jsonschema import Draft202012Validator
 
 from aep import proposal_repair
 from aep.analyze_issue import AnalyzeIssueContractError, AnalyzeIssueTaskHandler
-from aep.criterion_ownership import VERSION, PATH_REQUIREMENT, scope_binding, source_line
+from aep.context_builder import ContextBuilderError
+from aep.criterion_ownership import VERSION, PATH_REQUIREMENT, scope_binding, source_line, validate_ownership
 from aep.intent_contracts import content_digest
 from aep.intent_interpretation import finding, request_sources, summary
 from aep.intent_interpretation_runtime import IntentInterpretationTaskHandler
@@ -23,40 +24,90 @@ def assessment_schema():
         "schemas/runtime/proposal-repair/v1/ownership-assessment.schema.json").read_text(encoding="utf-8"))
 
 
-def preserves(previous, current, event, revision):
-    """Retain legacy criterion identities, literal declarations and trusted scope."""
+def preserves(previous, current, event, revision, output_schema):
+    """Retain obligations while permitting corrections to ownership bookkeeping."""
     if not isinstance(previous, dict):
         return True
     def rows(value, key):
         items = value.get(key, [])
         return [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
-    old_ids = {r["id"] for r in rows(previous, "acceptanceCriteria") if isinstance(r.get("id"), str)}
+    criteria = rows(previous, "acceptanceCriteria")
+    old_ids = {r["id"] for r in criteria if isinstance(r.get("id"), str)}
     if not old_ids.issubset({r["id"] for r in current["acceptanceCriteria"]}):
         return False
-    trusted_scope = set()
+    trusted_evaluator = set()
     for requirement in rows(previous, "evaluatorRequirements"):
-        if requirement.get("requirementId") != PATH_REQUIREMENT:
-            continue
         cid = requirement.get("criterionId")
         if not isinstance(cid, str) or cid not in old_ids:
             continue
         try:
-            old = scope_binding(requirement, event, revision)
+            # Validate this binding independently of the failed proposal's
+            # partition conflicts. This projection never authorizes output.
+            bindings = validate_ownership({
+                "acceptanceCriteria": [{"id": cid, "text": "binding validation"}],
+                "acceptanceCriterionInsertions": [{"criterionId": cid, "requiredInsertions": []}],
+                "planningPredicates": [], "evaluatorRequirements": [requirement],
+                "unsupportedCriteria": []}, event=event, revision=revision)
         except (ValueError, KeyError, TypeError):
             continue  # Invalid source declarations establish no authority.
-        trusted_scope.add(cid)
+        trusted_evaluator.add(cid)
         candidates = [r for r in current["evaluatorRequirements"]
-                      if r["criterionId"] == cid and r["requirementId"] == PATH_REQUIREMENT]
-        if not candidates or not set(scope_binding(candidates[0], event, revision)["allowedPaths"]).issubset(old["allowedPaths"]):
+                      if r["criterionId"] == cid and r["requirementId"] == requirement["requirementId"]]
+        if not candidates:
+            return False
+        if requirement["requirementId"] == PATH_REQUIREMENT:
+            if not set(scope_binding(candidates[0], event, revision)["allowedPaths"]).issubset(bindings[cid]["allowedPaths"]):
+                return False
+        elif candidates[0]["path"] != requirement["path"]:
             return False
     def insertions(record):
         value = record.get("requiredInsertions", [])
         return {(r["path"], r["value"]) for r in value if isinstance(r, dict)
                 and isinstance(r.get("path"), str) and isinstance(r.get("value"), str)} if isinstance(value, list) else set()
     new = {r["criterionId"]: insertions(r) for r in current["acceptanceCriterionInsertions"]}
-    return all(not isinstance(r.get("criterionId"), str) or r["criterionId"] in trusted_scope
+    if not all(not isinstance(r.get("criterionId"), str) or r["criterionId"] in trusted_evaluator
                or insertions(r).issubset(new.get(r["criterionId"], set()))
-               for r in rows(previous, "acceptanceCriterionInsertions"))
+               for r in rows(previous, "acceptanceCriterionInsertions")):
+        return False
+    unsupported = {r.get("criterionId") for r in rows(previous, "unsupportedCriteria")
+                   if isinstance(r.get("criterionId"), str) and r["criterionId"] in old_ids}
+    if not unsupported.issubset({r["criterionId"] for r in current["unsupportedCriteria"]}):
+        return False
+    fields = ("scopeType", "path", "region", "postcondition")
+    properties = output_schema["properties"]["planningPredicates"]["items"]["properties"]
+    validator = Draft202012Validator({"type": "object", "required": list(fields),
+        "properties": {k: properties[k] for k in fields}})
+    def project(value, schema):
+        if not isinstance(value, dict):
+            return value
+        declared = dict(schema.get("properties", {}))
+        for option in schema.get("anyOf", []):
+            declared.update(option.get("properties", {}))
+        return {k: project(v, declared[k]) for k, v in value.items() if k in declared}
+    def assertions(value, cid):
+        result = set()
+        for predicate in rows(value, "planningPredicates"):
+            projected = {k: project(predicate[k], properties[k]) for k in fields if k in predicate}
+            if (predicate.get("criterionId") == cid and projected.get("region") is not None
+                    and validator.is_valid(projected)):
+                result.add(content_digest(projected))
+        return result
+    current_text = {r["id"]: " ".join(r["text"].split()) for r in current["acceptanceCriteria"]}
+    literal_ids = {r.get("criterionId") for r in rows(previous, "acceptanceCriterionInsertions")
+                   if isinstance(r.get("criterionId"), str) and insertions(r)}
+    for criterion in criteria:
+        cid = criterion.get("id")
+        if not isinstance(cid, str) or cid in trusted_evaluator:
+            continue
+        prior_assertions = assertions(previous, cid)
+        if not prior_assertions.issubset(assertions(current, cid)):
+            return False
+        # Legacy prose has no semantic-equivalence verifier. Without a formal
+        # outcome or literal anchor, ownership repair cannot reinterpret it.
+        if not prior_assertions and cid not in literal_ids and isinstance(criterion.get("text"), str):
+            if current_text[cid] != " ".join(criterion["text"].split()):
+                return False
+    return True
 
 
 class OwnershipRepairTaskHandler(IntentInterpretationTaskHandler):
@@ -97,6 +148,9 @@ class OwnershipRepairTaskHandler(IntentInterpretationTaskHandler):
                 report = self._read_assessment(existing, execution)
                 self._attach(execution["id"], {"generatedArtifactIds": [existing["id"]]})
                 return self._proposal_result(report["summary"], execution, existing["id"])
+        except ContextBuilderError as error:
+            return TaskExecutionResult.failure(FailureClass.CONFIGURATION, str(error),
+                details=getattr(error, "metadata", None))
         except (ValueError, KeyError, TypeError) as error:
             return TaskExecutionResult.failure(FailureClass.CONFIGURATION, str(error))
         result = AnalyzeIssueTaskHandler.execute(self, task, execution)
@@ -142,7 +196,7 @@ class OwnershipRepairTaskHandler(IntentInterpretationTaskHandler):
             if code == "CONFLICTING_OWNERSHIP":
                 diagnostic["explanation"] = "A criterion appears in multiple ownership partitions. Correct its bindings without removing the criterion or its source-backed restrictions."
             return summary("ANALYSIS", [diagnostic])
-        if any(not preserves(prior, proposal, self.event, self.workflow["repositoryRevision"])
+        if any(not preserves(prior, proposal, self.event, self.workflow["repositoryRevision"], self.task.data["spec"]["outputs"])
                for prior in self.repair_obligations):
             return summary("ANALYSIS", [finding("UNOWNED_CRITERION", "/acceptanceCriteria")])
         return summary("ANALYSIS", [])

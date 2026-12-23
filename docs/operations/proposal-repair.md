@@ -31,9 +31,22 @@ non-authorizing `ownership-repair/v1` assessment. Bounded feedback includes that
 proposal, findings and the immutable request. Only a fully revalidated child may
 publish the ordinary legacy `ISSUE_ANALYSIS`; planning and downstream consumers
 receive no new artifact contract. Successful corrections retain criterion IDs,
-declared literal insertions and verified scope restrictions. Corrections cannot
+declared literal insertions, typed outcome assertions (including absence), and
+verified evaluator restrictions. Each assertion retains its path, scope type,
+region and postcondition; schema-valid fields remain obligations even when
+unrelated malformed fields are removed. Wording and retrieval explanations may
+change when the formal outcome stays bound. For a criterion without a formal
+outcome or literal anchor, the legacy bridge retains its text rather than
+claiming it can prove arbitrary semantic equivalence. Unsupported obligations
+remain unsupported; duplicate proof or a new unrelated check cannot replace them.
+Corrections cannot
 drop a file restriction or broaden its source-bound path set. Forged source
 bindings and Policy denials block rather than request another model response.
+
+Immutable request-source validation errors, such as exceeding the existing
+source-count or line-size limits, return non-retryable `CONFIGURATION` failures
+with their original message and available diagnostic metadata before any model
+call. Repeating the same immutable request cannot fix those limits.
 
 This is an explicit compatibility adapter, not production promotion of the v2
 intent pipeline. Tasks without this opt-in keep their existing failure behavior.

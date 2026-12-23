@@ -105,6 +105,13 @@ Regression coverage includes conflicting ownership followed by successful legacy
 planning, discarded obligations, forged sources, Policy denial, stage/aggregate
 limits, bounded feedback, provenance corruption and durable restart.
 
+Review regressions also retain nonliteral outcome assertions and their
+path/scope/region bindings, source-backed diff checks and unsupported obligations.
+A correction may paraphrase a criterion with the same formal outcome but cannot
+replace absence with an unrelated insertion or silently change an unanchored
+criterion's text. Immutable request-source validation failures retain their
+specific diagnostics and are non-retryable before model dispatch.
+
 Interim adapter validation on repository CPython 3.12: full suite 2,418 passed,
 four skipped; final legacy recovery suite 16 passed; controller/context/replay
 regressions 122 passed. Relative links and all 97 task status records were

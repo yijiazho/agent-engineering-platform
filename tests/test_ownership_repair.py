@@ -119,6 +119,134 @@ def test_correction_cannot_remove_prior_obligations(kind):
     assert len(model.requests) == 2
 
 
+@pytest.mark.parametrize('mutation', ['replacement','postcondition','path','region','scope'])
+def test_nonliteral_obligation_cannot_be_replaced_during_ownership_repair(mutation):
+    good, _ = proposals()
+    good['acceptanceCriteria'][1]['text'] = 'Remove obsolete advice from the README Examples section.'
+    good['acceptanceCriterionInsertions'][1]['requiredInsertions'] = []
+    good['planningPredicates'][0]['predicate'] = {'kind':'TEXT_PRESENT','value':'obsolete advice'}
+    good['planningPredicates'][0]['postcondition'] = {'kind':'TEXT_ABSENT','value':'obsolete advice'}
+    bad = deepcopy(good)
+    duplicate = deepcopy(good['planningPredicates'][0]); duplicate['criterionId'] = 'scope'
+    bad['planningPredicates'].append(duplicate)
+    correction = deepcopy(good)
+    if mutation in {'replacement','postcondition'}:
+        correction['planningPredicates'][0]['postcondition'] = {'kind':'TEXT_PRESENT','value':'unrelated text'}
+    if mutation == 'replacement':
+        correction['acceptanceCriteria'][1]['text'] = 'Insert unrelated text into README.'
+        correction['acceptanceCriterionInsertions'][1]['requiredInsertions'] = [{'path':'README.md','value':'unrelated text'}]
+    if mutation == 'path': correction['planningPredicates'][0]['path'] = 'docs/other.md'
+    if mutation == 'region': correction['planningPredicates'][0]['region']['name'] = 'Other section'
+    if mutation == 'scope': correction['planningPredicates'][0]['scopeType'] = 'PREFIX'
+    store, artifacts, model, step, _ = setup([bad,correction])
+    for _ in range(3): step()
+    assert len(model.requests) == 2
+    assert all(t['status']=='FAILED' for t in tasks(store))
+    assert not [a for t in tasks(store) for a in artifacts.list_by_task_execution(t['id']) if a['artifactType']=='ISSUE_ANALYSIS']
+
+
+def test_nonliteral_outcome_allows_paraphrase_and_retrieval_strategy_changes():
+    good, bad = proposals()
+    for proposal in (good,bad):
+        proposal['acceptanceCriterionInsertions'][1]['requiredInsertions'] = []
+        proposal['planningPredicates'][0]['postcondition'] = {'kind':'TEXT_ABSENT','value':'obsolete advice'}
+    correction = deepcopy(good)
+    correction['acceptanceCriteria'][1]['text'] = 'Ensure obsolete advice is absent from the Examples section.'
+    correction['planningPredicates'][0]['selectionReason'] = 'Equivalent outcome, revised explanation'
+    correction['planningPredicates'][0]['predicate'] = {'kind':'TEXT_PRESENT','value':'different lookup anchor'}
+    store, _, model, step, _ = setup([bad,correction])
+    step(); step()
+    assert tasks(store)[-1]['status']=='SUCCEEDED'
+    assert len(model.requests)==2
+
+
+@pytest.mark.parametrize('replace_outcome', [False,True])
+def test_malformed_extra_fields_do_not_erase_a_valid_nonliteral_assertion(replace_outcome):
+    good, _ = proposals()
+    good['acceptanceCriterionInsertions'][1]['requiredInsertions']=[]
+    good['planningPredicates'][0]['postcondition']={'kind':'TEXT_ABSENT','value':'obsolete advice'}
+    bad=deepcopy(good)
+    bad['planningPredicates'][0]['postcondition']['annotation']='invalid extra field'
+    bad['planningPredicates'][0]['region']['annotation']='invalid extra field'
+    correction=deepcopy(good)
+    if replace_outcome:
+        correction['planningPredicates'][0]['postcondition']={'kind':'TEXT_PRESENT','value':'other text'}
+    store, _, model, step, _=setup([bad,correction])
+    step(); step()
+    assert tasks(store)[-1]['status']==('FAILED' if replace_outcome else 'SUCCEEDED')
+    assert len(model.requests)==2
+
+
+@pytest.mark.parametrize('replace_text', [False,True])
+def test_unverifiable_obligation_cannot_be_rewritten_or_promoted_to_proof(replace_text):
+    good, bad = proposals()
+    for proposal in (good,bad):
+        proposal['acceptanceCriterionInsertions'][1]['requiredInsertions'] = []
+        proposal['planningPredicates'] = [p for p in proposal['planningPredicates'] if p['criterionId']=='scope']
+        proposal['unsupportedCriteria'] = [{'criterionId':'content','reason':'No supported proof of this outcome'}]
+    correction = deepcopy(good)
+    if replace_text:
+        correction['acceptanceCriteria'][1]['text'] = 'A different unverifiable outcome'
+    else:
+        correction['unsupportedCriteria'] = []
+        predicate = proposals()[0]['planningPredicates'][0]
+        correction['planningPredicates'].append(predicate)
+    store, _, _, step, _ = setup([bad,correction])
+    step(); step()
+    assert tasks(store)[-1]['status']=='FAILED'
+
+
+def test_source_backed_diff_check_cannot_be_replaced_by_a_document_predicate():
+    good, bad = proposals()
+    for proposal in (good,bad):
+        proposal['acceptanceCriteria'].append({'id':'whitespace','text':'git diff --check passes'})
+        proposal['acceptanceCriterionInsertions'].append({'criterionId':'whitespace','requiredInsertions':[]})
+        proposal['evaluatorRequirements'].append({'criterionId':'whitespace','owner':'PATCH_EVALUATION',
+            'requirementId':'DIFF_CHECK_PASSES','path':'README.md','selectionReason':'Requested check',
+            'source':{'field':'body','line':3,'quote':'Run git diff --check.'}})
+    correction = deepcopy(good)
+    correction['evaluatorRequirements'] = [r for r in correction['evaluatorRequirements'] if r['criterionId']!='whitespace']
+    predicate = deepcopy(correction['planningPredicates'][0]); predicate['criterionId']='whitespace'
+    correction['planningPredicates'].append(predicate)
+    store, _, model, step, handler = setup([bad,correction])
+    handler._event_resolver(fixture.EVENT_ID)['issue']['body'] += '\nRun git diff --check.'
+    step(); step()
+    assert tasks(store)[-1]['status']=='FAILED'
+    assert len(model.requests)==2
+
+
+@pytest.mark.parametrize('limit', ['source-count','line-size','no-sources'])
+def test_immutable_request_source_errors_are_specific_and_nonretryable(limit):
+    good, _ = proposals()
+    store, _, model, step, handler = setup([good],max_attempts=3)
+    event = handler._event_resolver(fixture.EVENT_ID)
+    if limit=='source-count': event['issue']['body']='\n'.join('line '+str(n) for n in range(130))
+    if limit=='line-size': event['issue']['body']='x'*4097
+    if limit=='no-sources': event['issue'].update(title='',body='')
+    for _ in range(4): step()
+    assert len(model.requests)==0
+    records=tasks(store)
+    assert len(records)==1
+    assert records[0]['failure']['class']=='CONFIGURATION'
+    assert records[0]['failure']['retryable'] is False
+    assert records[0]['failure']['message'] in {'intent source units exceed contract bounds','intent request has no source units'}
+
+
+def test_request_source_validation_preserves_diagnostic_metadata(monkeypatch):
+    from aep.context_builder import ContextInputValidationError
+    import aep.ownership_repair as recovery
+    good, _ = proposals()
+    store, _, model, step, _ = setup([good])
+    def fail(_):
+        error=ContextInputValidationError('request source validation failed')
+        error.metadata={'code':'SOURCE_LIMIT_EXCEEDED'}
+        raise error
+    monkeypatch.setattr(recovery,'request_sources',fail)
+    step()
+    assert not model.requests
+    assert tasks(store)[0]['failure']['details']=={'code':'SOURCE_LIMIT_EXCEEDED'}
+
+
 @pytest.mark.parametrize('repairs,aggregate,calls', [(0,1,1), (1,0,1), (1,1,2)])
 def test_limits_are_finite(repairs, aggregate, calls):
     _, bad = proposals()
