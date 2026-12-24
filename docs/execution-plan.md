@@ -26,9 +26,9 @@ or `Blocked` as implementation state changes.
 | ------ | ----: |
 | Completed | 76 |
 | In Progress | 4 |
-| Not Started | 17 |
+| Not Started | 18 |
 | Blocked | 0 |
-| Total | 97 |
+| Total | 98 |
 
 The completed work establishes schemas, resource loading, runtime persistence,
 GitHub issue event normalization and deduplication, WorkflowExecution creation,
@@ -249,6 +249,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 95 | [AEP-092: Audit Intent And Context Drift Across Agents](tasks/AEP-092-audit-intent-and-context-drift-across-agents.md) | Not Started |
 | 96 | [AEP-093: Expose Outcome Evidence And Govern Review Publication](tasks/AEP-093-expose-outcome-evidence-and-govern-review-publication.md) | Not Started |
 | 97 | [AEP-094: Integrate Intent-Grounded Workflow And Dogfood Gates](tasks/AEP-094-integrate-intent-grounded-workflow-and-dogfood-gates.md) | Not Started |
+| 98 | [AEP-098: Make Failed-Validation Recovery Resumable And Replay Context-Consistent](tasks/AEP-098-make-failed-validation-recovery-resumable-and-replay-consistent.md) | Not Started |
 
 ---
 
@@ -395,6 +396,7 @@ pilot or change current publication authority.
 | AEP-095 | AEP-085, AEP-086 | Completed |
 | AEP-096 | AEP-095, AEP-025, AEP-026 | Not Started |
 | AEP-097 | AEP-095, AEP-096, AEP-010, AEP-011, AEP-057, AEP-058, AEP-062, AEP-071, AEP-083 | Not Started |
+| AEP-098 | AEP-010, AEP-011, AEP-019, AEP-023, AEP-043, AEP-057, AEP-058, AEP-062 | Not Started |
 
 ---
 
@@ -410,7 +412,7 @@ pilot or change current publication authority.
 | Evaluation And Policy | AEP-025, AEP-026, AEP-027, AEP-028, AEP-048 | Completed |
 | MVP Workflow | AEP-029, AEP-030, AEP-031, AEP-032, AEP-033, AEP-034, AEP-055, AEP-066, AEP-067, AEP-068, AEP-072 | In Progress |
 | Deployment And Observability | AEP-035, AEP-036, AEP-037, AEP-071 | In Progress |
-| Repository Integration And Dogfooding | AEP-038, AEP-039, AEP-040, AEP-041, AEP-042, AEP-043, AEP-044, AEP-046, AEP-047, AEP-052 | In Progress |
+| Repository Integration And Dogfooding | AEP-038, AEP-039, AEP-040, AEP-041, AEP-042, AEP-043, AEP-044, AEP-046, AEP-047, AEP-052, AEP-098 | In Progress |
 | Operations And Governance Expansion | AEP-056, AEP-057, AEP-058, AEP-059, AEP-062 | Completed |
 | Evaluation And Experimentation | AEP-060, AEP-061 | Completed |
 | Repository Intelligence Expansion | AEP-063, AEP-069, AEP-070 | In Progress |
