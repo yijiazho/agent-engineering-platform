@@ -267,6 +267,8 @@ that recoverable local state, run the same command with `--volumes`.
 
 ## Self-Hosting Dogfood Deployment
 
+> Build the semantic repository index for the execution revision before opening a dogfood issue; the worker does not build it automatically.
+
 The repository-bound dogfood profile is under `deploy/self-hosting/`. Unlike
 the local topology smoke test, it requires a digest-pinned published image, an
 exact detached Resource commit, durable host storage, the repository-scoped
