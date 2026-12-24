@@ -111,3 +111,4 @@ stable task catalog and avoid duplicating status values here.
 * [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md)
 * [AEP-096: Resolve Versioned Verification Capabilities](tasks/AEP-096-resolve-versioned-verification-capabilities.md)
 * [AEP-097: Add Bounded Analysis And Planning Proposal Repair](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md)
+* [AEP-098: Make Failed-Validation Recovery Resumable And Replay Context-Consistent](tasks/AEP-098-make-failed-validation-recovery-resumable-and-replay-consistent.md)
