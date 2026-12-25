@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 import json
 import os
 from pathlib import Path
 import re
+import subprocess
 from typing import Any
 
 from aep.github_app_provider import github_app_provider_from_environment
@@ -41,10 +42,86 @@ def emergency_publication_guard(
     return bool(configured) and not Path(configured).exists()
 
 
+_DOCKER_TIMEOUT_SECONDS = 120
+
+
+def _run_docker(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        list(argv),
+        capture_output=True,
+        text=True,
+        timeout=_DOCKER_TIMEOUT_SECONDS,
+        check=False,
+    )
+
+
+def pinned_validation_images(resources: Any) -> tuple[str, ...]:
+    """Return the immutable validation images referenced by RunValidation Tasks."""
+
+    images: list[str] = []
+    for task in resources.by_kind("Task"):
+        if task.name != "run-validation":
+            continue
+        validation = task.data.get("spec", {}).get("validation")
+        if not isinstance(validation, Mapping):
+            continue
+        image = validation.get("image")
+        if isinstance(image, str) and image and image not in images:
+            images.append(image)
+    return tuple(images)
+
+
+def verify_validation_image_readiness(
+    images: Sequence[str],
+    *,
+    docker_runner: Callable[[Sequence[str]], Any] | None = None,
+) -> tuple[str, ...]:
+    """Verify the pinned validation images are usable by the Docker daemon.
+
+    Each image must already be present in the daemon or be pullable with the
+    credentials available to the runtime process. A missing image fails closed
+    with the image reference and an operator remedy; no credential value is
+    included in the error.
+    """
+
+    run = docker_runner or _run_docker
+    verified: list[str] = []
+    for image in images:
+        try:
+            inspected = run(["docker", "image", "inspect", "--format", "{{.Id}}", image])
+        except (OSError, subprocess.SubprocessError):
+            raise DogfoodDeploymentConfigurationError(
+                "Docker CLI is unavailable for validation image readiness verification"
+            ) from None
+        if getattr(inspected, "returncode", 1) == 0 and str(
+            getattr(inspected, "stdout", "")
+        ).strip():
+            verified.append(image)
+            continue
+        try:
+            pulled = run(["docker", "pull", image])
+        except (OSError, subprocess.SubprocessError):
+            raise DogfoodDeploymentConfigurationError(
+                f"pinned validation image {image} is not present in the Docker daemon "
+                "and could not be pulled; pre-pull it on the Docker host with an "
+                "authorized registry login and restart the service"
+            ) from None
+        if getattr(pulled, "returncode", 1) == 0:
+            verified.append(image)
+            continue
+        raise DogfoodDeploymentConfigurationError(
+            f"pinned validation image {image} is unavailable to the Docker daemon; "
+            "pre-pull it on the Docker host with an authorized registry login "
+            f"(docker pull {image}) and restart the service"
+        )
+    return tuple(verified)
+
+
 def verify_dogfood_environment(
     environ: Mapping[str, str] | None = None,
     *,
     require_secrets: bool = True,
+    docker_runner: Callable[[Sequence[str]], Any] | None = None,
 ) -> dict[str, Any]:
     """Validate immutable identity, storage, provider, and disable boundaries."""
 
@@ -137,6 +214,14 @@ def verify_dogfood_environment(
             github_app_provider_from_environment(values)
         if service_name in {"workflow-runtime", "agent-resolver"}:
             model_adapter_registry_from_environment(resources, environ=values)
+
+    if service_name in {"workflow-runtime", "tool-runtime"}:
+        # Fail before admission when the pinned validation image cannot be used
+        # by the Docker daemon; the Docker client inside the runtime has no
+        # registry credentials of its own.
+        verify_validation_image_readiness(
+            pinned_validation_images(resources), docker_runner=docker_runner
+        )
 
     verify_model_provider_environment(providers, environ=values)
     runtime = LocalServiceRuntime._initialize_from_verified_resources(service_config, resources)

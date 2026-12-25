@@ -15,6 +15,7 @@ from aep.dogfood_runtime import (
     DogfoodReconciliationError,
     DogfoodWorkflowRunner,
     _historical_replay_inputs,
+    _replay_context_selection,
     _replay_resource_collection,
     _reconciliation_revision,
     _has_in_flight_tasks,
@@ -524,3 +525,28 @@ def test_polling_failure_does_not_kill_consumer_and_is_visible(tmp_path: Path) -
     assert calls == 1
     assert consumer.liveness()["status"] == "degraded"
     assert "database is locked" in consumer.liveness()["lastPollError"]
+
+
+def test_replay_context_selection_reuses_only_frontier_and_rebuilds_downstream():
+    frontier = {"id": "context-analyze", "elements": [{"type": "event"}]}
+    downstream = {"id": "context-plan", "elements": [
+        {"type": "artifact", "content": {"artifactType": "ISSUE_ANALYSIS"}}
+    ]}
+    inherited = {
+        ("Task", "analyze", "1.0.0"): frontier,
+        ("Task", "plan", "1.0.0"): downstream,
+    }
+    policy = [
+        {"sourceContextPackageId": "context-analyze", "mode": "reuse",
+         "reason": "no_upstream_agent_output"},
+        {"sourceContextPackageId": "context-plan", "mode": "rebuild",
+         "reason": "upstream_agent_output"},
+    ]
+
+    reused, expected = _replay_context_selection(
+        inherited, policy, context_mode="reuse", allow_context_change=False
+    )
+
+    assert reused == {("Task", "analyze", "1.0.0"): frontier}
+    assert ("Task", "plan", "1.0.0") not in reused
+    assert expected == {}

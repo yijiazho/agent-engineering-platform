@@ -643,3 +643,69 @@ def test_invalid_configuration_is_rejected_before_policy_and_execution(
     assert result.failure_class is ToolFailureClass.VALIDATION
     assert authorization_called is False
     assert executor.configurations == []
+
+
+@pytest.mark.parametrize(
+    ("stderr", "code"),
+    [
+        (
+            "Unable to find image 'ghcr.io/example/validation@sha256:" + "a" * 64
+            + "' locally\nError response from daemon: error from registry: unauthorized\nunauthorized\n",
+            "DOCKER_IMAGE_UNAVAILABLE",
+        ),
+        (
+            "Unable to find image 'ghcr.io/example/validation@sha256:" + "a" * 64
+            + "' locally\ndocker: Error response from daemon: no matching manifest for linux/arm64/v8 in the manifest list entries\n",
+            "DOCKER_IMAGE_PLATFORM_UNSUPPORTED",
+        ),
+        (
+            "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\ndial unix /var/run/docker.sock: connect: no such file or directory\n",
+            "DOCKER_SOCKET_UNAVAILABLE",
+        ),
+    ],
+)
+def test_permanent_docker_startup_defects_are_configuration_failures(
+    stderr: str, code: str,
+) -> None:
+    process = FakeProcessBoundary(
+        [DockerProcessResult("", stderr, 1, 5), DockerProcessResult("", "", 0, 1)]
+    )
+
+    result = invoke(DockerCliExecutor(process, FakeLogStore()))
+
+    assert result.status is ToolResultStatus.FAILED
+    assert result.failure_class is ToolFailureClass.CONFIGURATION
+    assert result.failure_message is not None
+    assert result.failure_message.startswith(code + ":")
+    assert "Hint:" in result.failure_message
+    assert "test-secret" not in result.failure_message
+
+
+def test_docker_create_timeout_remains_recoverable_startup_failure() -> None:
+    process = FakeProcessBoundary(
+        [None, DockerProcessResult("", "", 0, 1)]
+    )
+
+    result = invoke(DockerCliExecutor(process, FakeLogStore()))
+
+    assert result.status is ToolResultStatus.FAILED
+    assert result.failure_class is ToolFailureClass.STARTUP
+    assert result.failure_message == "Docker create timed out"
+
+
+def test_docker_configuration_startup_error_survives_adapter_wrapping() -> None:
+    from aep.docker_validation_tool import DockerConfigurationError
+
+    executor = FakeDockerExecutor(
+        startup_error=DockerConfigurationError(
+            "DOCKER_IMAGE_UNAVAILABLE", "Unable to find image ... unauthorized", "pre-pull the image"
+        )
+    )
+
+    result = invoke(executor)
+
+    assert result.status is ToolResultStatus.FAILED
+    assert result.failure_class is ToolFailureClass.CONFIGURATION
+    assert result.failure_message is not None
+    assert result.failure_message.startswith("DOCKER_IMAGE_UNAVAILABLE:")
+    assert executor.startup_cleaned_up is True

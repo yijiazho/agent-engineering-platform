@@ -24,6 +24,81 @@ dispatches real work: it is not an offline state-file editing command. There is
 no flag to turn a non-retryable failure into a retry or to enable publication of
 a replay that originally disabled it. No live resume is performed by tests.
 
+## Self-Hosting Recovery
+
+`aep resume` and `aep replay` construct the runner from the process environment.
+On a host shell they fail with a remedy that names the required invocation:
+run the command inside the `workflow-runtime` container, or a one-off container
+with the same environment and mounts, while no other process holds the runtime
+single-writer fence. The state-file argument uses the in-container path:
+
+```sh
+docker compose --env-file deploy/self-hosting/.env \
+  -f deploy/self-hosting/compose.yaml exec workflow-runtime \
+  python -m aep.inspection_cli \
+  --state-file /var/lib/aep/runtime/objects.json --output json \
+  resume <workflow-execution-id>
+
+docker compose --env-file deploy/self-hosting/.env \
+  -f deploy/self-hosting/compose.yaml exec workflow-runtime \
+  python -m aep.inspection_cli \
+  --state-file /var/lib/aep/runtime/objects.json --output json \
+  replay <workflow-execution-id> --publication
+```
+
+If the running worker holds the single-writer fence, stop it while the command
+dispatches (or run the same image as a one-off container with the same mounts)
+and start it again afterwards.
+
+Before the first validation run after a host restart or Docker cache prune,
+pre-pull the Task's pinned validation image on the Docker host with an
+authorized registry login. The Docker client inside the runtime has no registry
+credentials of its own, so a missing private image is a deployment
+configuration defect:
+
+```sh
+docker pull ghcr.io/yijiazho/agent-engineering-platform-validation@sha256:6e0214265e1c8bbdc0553413801dded85ede2c1c2e90be413d0c02fae17fbf5a
+```
+
+The self-hosting startup verification (`aep.dogfood_deployment verify` and
+`start-service`) checks this for `workflow-runtime` and `tool-runtime`. A
+missing image fails before admission with the image reference and the same
+remedy, without printing credentials. Docker startup defects with a permanent
+cause (unauthorized or missing image, unsupported platform, missing daemon
+socket) are non-retryable `CONFIGURATION` failures carrying a stable code
+(`DOCKER_IMAGE_UNAVAILABLE`, `DOCKER_IMAGE_PLATFORM_UNSUPPORTED`,
+`DOCKER_SOCKET_UNAVAILABLE`) and an operator hint. Timeouts and daemon
+unavailability remain `RECOVERABLE`. The scheduler never spends an automatic
+retry on a `CONFIGURATION` failure.
+
+Resume may redispatch a failed Task whose completed `ToolInvocation` records are
+all side-effect-free: `mutationState: NOT_ATTEMPTED`, or a Tool declared
+`LOCAL_IDEMPOTENT` (filesystem, Git read, GitHub issue read, and the
+network-disabled Docker validation Tool). It still refuses a `CONFIRMED` or
+`UNKNOWN` external mutation (`git.push`, `github.create_pr`), a
+`PULL_REQUEST_DESCRIPTION` artifact, a claimed dispatch without terminal
+evidence, and any historical invocation that lacks `mutationState`. Each
+`ToolInvocation` records its immutable `sideEffectClass` at creation and its
+normalized `mutationState` at termination.
+
+Replay keeps contexts internally consistent. In the default `reuse` mode only
+frontier ContextPackages that embed no upstream Agent output are reused
+verbatim. A downstream ContextPackage that embedded an upstream analysis or
+other Agent output is rebuilt from the replay's own new artifacts, because
+reusing the historical package would pair old inputs (for example the original
+analysis criterion identifiers) with the replay's new output. `--context
+rebuild` rebuilds every package and tolerates an identity change caused by a
+changed upstream output. The selected policy and each context's mode and reason
+(`no_upstream_agent_output`, `upstream_agent_output`, `requested_rebuild`) are
+recorded in `replayProvenance`; `aep executions show` prints them under
+`Replay:` and the JSON `replay` summary.
+
+A Task whose Agent output is rejected by validation retains a bounded, redacted
+`rejectedProposalSummary` under `failure.details`: field structure, collection
+counts and identifier-shaped values only, never free text or repository
+content. Existing inspection redaction and `--unsafe-debug` semantics are
+unchanged.
+
 ## Retry, Resume And Replay
 
 * A scheduler retry creates another TaskExecution for a recoverable failure.

@@ -188,6 +188,37 @@ def _replay_resource_collection(
     return collection
 
 
+def _replay_context_selection(
+    inherited_contexts: Mapping[tuple[str, ...], Mapping[str, Any]],
+    policy_entries: Any,
+    *,
+    context_mode: str,
+    allow_context_change: bool,
+) -> tuple[dict[tuple[str, ...], Mapping[str, Any]], dict[tuple[str, ...], str]]:
+    """Select which historical contexts to reuse and which to rebuild.
+
+    Only contexts recorded as ``mode: reuse`` by the validated replay evidence
+    are reused. Downstream contexts that embedded historical upstream Agent
+    output are rebuilt from the replay's own artifacts.
+    """
+
+    policy_by_source = {
+        str(item.get("sourceContextPackageId")): item
+        for item in policy_entries
+        if isinstance(item, Mapping)
+    }
+    reused: dict[tuple[str, ...], Mapping[str, Any]] = {}
+    expected: dict[tuple[str, ...], str] = {}
+    for task_key, package in inherited_contexts.items():
+        decision = policy_by_source.get(str(package.get("id")), {})
+        mode = decision.get("mode", context_mode)
+        if mode == "reuse":
+            reused[task_key] = package
+        elif context_mode == "rebuild" and not allow_context_change:
+            expected[task_key] = context_identity(package)
+    return reused, expected
+
+
 def _replace_versioned_refs(
     value: Any,
     replacements: Mapping[tuple[str, str, str], tuple[str, str, str]],
@@ -482,14 +513,12 @@ class DogfoodWorkflowRunner:
             resolution = resolve_workflow_for_event(event, self._resources)
             if resolution.workflow_ref != ResourceRef.from_mapping(source["workflowRef"]):
                 raise ReplayError("pinned Workflow does not match the source execution")
-            expected_context_identities: dict[tuple[str, ...], str] = {}
-            reused_contexts: dict[tuple[str, ...], Mapping[str, Any]] = {}
-            for task_key, package in inherited_contexts.items():
-                if context_mode == "reuse":
-                    reused_contexts[task_key] = package
-                else:
-                    if not allow_context_change:
-                        expected_context_identities[task_key] = context_identity(package)
+            reused_contexts, expected_context_identities = _replay_context_selection(
+                inherited_contexts,
+                replay["replayProvenance"].get("contextIdentities", ()),
+                context_mode=context_mode,
+                allow_context_change=allow_context_change,
+            )
             return self.run({
                 "event": event,
                 "workflowExecutionId": replay_id,
@@ -498,7 +527,9 @@ class DogfoodWorkflowRunner:
                 "sourceExecutionId": source_id,
                 "reusedContexts": reused_contexts,
                 "expectedContextIdentities": expected_context_identities,
-                "requireReusedContext": context_mode == "reuse",
+                # In reuse mode only frontier contexts are reused; downstream
+                # contexts are rebuilt from the replay's own upstream artifacts.
+                "requireReusedContext": False,
                 "requireExpectedContextIdentity": context_mode == "rebuild" and not allow_context_change,
             })
         except Exception as error:
@@ -1042,7 +1073,11 @@ class DogfoodWorkflowRunner:
     def _required(self, name: str) -> str:
         value = self._environment.get(name, "").strip()
         if not value:
-            raise DogfoodReconciliationError(f"{name} must be configured")
+            raise DogfoodReconciliationError(
+                f"{name} must be configured; run aep resume or aep replay inside the "
+                "workflow-runtime container or a one-off container with the same mounts "
+                "and environment, while no other process holds the runtime single-writer fence"
+            )
         return value
 
 

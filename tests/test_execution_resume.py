@@ -628,3 +628,122 @@ def test_resume_distinguishes_request_deadline_from_granted_approval(approval_st
             service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)
     else:
         assert service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)["reusedTaskExecutionIds"] == [task["id"]]
+
+
+def add_tools(service, *tools):
+    extra = tuple(resource("Tool", name, {"capabilities": [capability]}) for name, capability in tools)
+    service.resources = ResourceCollection(
+        service.resources.workspace, (*service.resources.resources, *extra)
+    )
+
+
+def test_resume_redispatches_failed_side_effect_free_docker_invocation():
+    store, plan, _, service = scenario()
+    executor = FakeExecutor({"plan": [TaskExecutionResult.failure(FailureClass.RECOVERABLE, "validation unavailable")]})
+    run(store, plan, executor, 2)
+    failed = latest(store)["plan"]
+    add_tools(service, ("docker-validation", "docker.run"))
+    store.create({
+        "id": "toolinvocation-aabbccddeeff", "kind": "ToolInvocation", "status": "FAILED",
+        "taskExecutionId": failed["id"], "toolRef": {"kind": "Tool", "name": "docker-validation", "version": "1.0.0"},
+        "capabilities": ["docker.run"], "sideEffectClass": "LOCAL_IDEMPOTENT",
+        "mutationState": "NOT_ATTEMPTED",
+        "provenance": {"workflowExecutionId": WORKFLOW_ID},
+    }, deterministic_key="docker-invocation")
+    budget = {"workflow": {"modelInvocations": 1, "inputTokens": 100}}
+    store.update_status(WORKFLOW_ID, "RUNNING", changes={"budgetConsumption": budget})
+    fail_root(store)
+
+    record = service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)
+
+    assert record["reusedTaskExecutionIds"] == [latest(store)["analyze"]["id"]]
+    assert record["supersededTaskExecutionIds"] == [failed["id"]]
+    new_plan = latest(store)["plan"]
+    assert new_plan["attempt"] == 2
+    assert new_plan["status"] == "PENDING"
+    assert new_plan["provenance"]["parentId"] == failed["id"]
+    assert store.get(WORKFLOW_ID)["budgetConsumption"] == budget
+    assert store.get(failed["id"])["status"] == "FAILED"
+    run(store, plan, executor)
+    assert latest(store)["plan"]["status"] == "SUCCEEDED"
+
+
+def test_resume_allows_completed_local_idempotent_tool_invocation():
+    store, plan, _, service = scenario()
+    run(store, plan, FakeExecutor())
+    store.update_status(WORKFLOW_ID, "SUCCEEDED", updated_at=TIMESTAMP)
+    task = latest(store)["plan"]
+    add_tools(service, ("filesystem", "filesystem.write"))
+    store.create({
+        "id": "toolinvocation-aabbccddeeff", "kind": "ToolInvocation", "status": "SUCCEEDED",
+        "taskExecutionId": task["id"], "toolRef": {"kind": "Tool", "name": "filesystem", "version": "1.0.0"},
+        "capabilities": ["filesystem.write"], "sideEffectClass": "LOCAL_IDEMPOTENT",
+        "mutationState": "CONFIRMED",
+        "provenance": {"workflowExecutionId": WORKFLOW_ID},
+    }, deterministic_key="filesystem-invocation")
+
+    prior_plan = latest(store)["plan"]
+    record = service.resume(WORKFLOW_ID, from_task="plan", timestamp=TIMESTAMP)
+
+    assert prior_plan["id"] in record["supersededTaskExecutionIds"]
+    assert latest(store)["plan"]["attempt"] == 2
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "capability", "state"),
+    [
+        ("git", "git.push", "CONFIRMED"),
+        ("git", "git.push", "UNKNOWN"),
+        ("github", "github.create_pr", "CONFIRMED"),
+        ("github", "github.create_pr", "UNKNOWN"),
+    ],
+)
+def test_resume_refuses_confirmed_or_unknown_external_mutations(tool_name, capability, state):
+    store, plan, _, service = scenario()
+    executor = FakeExecutor({"plan": [TaskExecutionResult.failure(FailureClass.RECOVERABLE, "outage")]})
+    run(store, plan, executor, 2)
+    failed = latest(store)["plan"]
+    add_tools(service, (tool_name, capability))
+    store.create({
+        "id": "toolinvocation-aabbccddeeff", "kind": "ToolInvocation", "status": "FAILED",
+        "taskExecutionId": failed["id"], "toolRef": {"kind": "Tool", "name": tool_name, "version": "1.0.0"},
+        "capabilities": [capability], "sideEffectClass": "EXTERNAL_MUTATION",
+        "mutationState": state,
+        "provenance": {"workflowExecutionId": WORKFLOW_ID},
+    }, deterministic_key="external-invocation")
+    fail_root(store)
+
+    with pytest.raises(ResumeError, match="external Tool action"):
+        service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)
+
+
+def test_resume_refuses_legacy_invocation_without_mutation_state():
+    store, plan, _, service = scenario()
+    run(store, plan, FakeExecutor({"plan": [TaskExecutionResult.failure(FailureClass.RECOVERABLE, "outage")]}), 2)
+    failed = latest(store)["plan"]
+    add_tools(service, ("docker-validation", "docker.run"))
+    store.create({
+        "id": "toolinvocation-aabbccddeeff", "kind": "ToolInvocation", "status": "FAILED",
+        "taskExecutionId": failed["id"], "toolRef": {"kind": "Tool", "name": "docker-validation", "version": "1.0.0"},
+        "capabilities": ["docker.run"], "sideEffectClass": "LOCAL_IDEMPOTENT",
+        "provenance": {"workflowExecutionId": WORKFLOW_ID},
+    }, deterministic_key="legacy-invocation")
+    fail_root(store)
+
+    with pytest.raises(ResumeError, match="external Tool action"):
+        service.resume(WORKFLOW_ID, timestamp=TIMESTAMP)
+
+
+def test_resume_refuses_pull_request_description_artifact():
+    from test_generated_artifact_store import artifact_metadata
+    store, plan, _, service = scenario()
+    run(store, plan, FakeExecutor())
+    store.update_status(WORKFLOW_ID, "SUCCEEDED", updated_at=TIMESTAMP)
+    task = latest(store)["publish"]
+    metadata = artifact_metadata("generatedartifact-aabbccddeeff", artifact_type="PULL_REQUEST_DESCRIPTION")
+    metadata.update(taskExecutionId=task["id"], traceId=task["traceId"], repositoryRevision="abcdef0")
+    metadata["provenance"].update(workflowExecutionId=WORKFLOW_ID, taskExecutionId=task["id"], repositoryRevision="abcdef0")
+    service.artifacts.publish(metadata, b"pull request")
+
+    with pytest.raises(ResumeError, match="external Tool action"):
+        service.resume(WORKFLOW_ID, from_task="publish", timestamp=TIMESTAMP)

@@ -314,3 +314,122 @@ def test_cli_replay_redacts_sensitive_extension_fields_by_default(tmp_path, caps
     assert main(["--state-file", str(path), "--unsafe-debug", "--output", "json", "replay", "wf-source", "--plan-only"]) == 0
     unsafe = json.loads(capsys.readouterr().out)["workflowExecution"]
     assert unsafe["prompt"] == "private prompt text"
+
+
+def _context_with_artifact(store, source, task_id, context_id, task_name, *, artifact=False):
+    task_ref = {"kind": "Task", "name": task_name, "version": "1.0.0"}
+    store.create({"id": task_id, "kind": "TaskExecution", "workflowExecutionId": source["id"],
+                  "traceId": source["traceId"], "contextPackageId": context_id, "taskRef": task_ref,
+                  "provenance": {"workflowExecutionId": source["id"], "taskExecutionId": task_id,
+                                 "repositoryRevision": source["repositoryRevision"],
+                                 "resourceRefs": [task_ref]}},
+                 deterministic_key=task_id)
+    elements = [{"type": "task", "content": {"kind": "Task", "metadata": task_name,
+                                             "version": "1.0.0", "spec": {}},
+                 "provenance": {"workflowExecutionId": source["id"], "taskExecutionId": task_id,
+                                "repositoryRevision": source["repositoryRevision"],
+                                "resourceRefs": [task_ref]}}]
+    if artifact:
+        elements.append({"type": "artifact", "content": {"artifactType": "ISSUE_ANALYSIS",
+                                                          "acceptanceCriteria": [{"id": "old-id"}]},
+                         "provenance": {"workflowExecutionId": source["id"], "taskExecutionId": task_id,
+                                        "repositoryRevision": source["repositoryRevision"],
+                                        "resourceRefs": [task_ref],
+                                        "inputArtifactRefs": [{"generatedArtifactId": "generatedartifact-old",
+                                                               "contentAddress": "sha256:" + "b" * 64}]}})
+    store.create({"id": context_id, "kind": "ContextPackage", "workflowExecutionId": source["id"],
+                  "traceId": source["traceId"], "taskExecutionId": task_id, "taskRef": task_ref,
+                  "repositoryRevision": source["repositoryRevision"], "elements": elements,
+                  "provenance": {"actor": "context-builder", "workflowExecutionId": source["id"],
+                                 "taskExecutionId": task_id,
+                                 "repositoryRevision": source["repositoryRevision"],
+                                 "resourceRefs": [task_ref]}},
+                 deterministic_key=context_id)
+
+
+def test_replay_reuse_rebuilds_downstream_context_embedding_upstream_agent_output():
+    store = InMemoryRuntimeObjectStore()
+    _, source = _store()
+    source["taskExecutionIds"] = ["task-analyze", "task-plan"]
+    store.create(source, deterministic_key="source")
+    _context_with_artifact(store, source, "task-analyze", "context-analyze", "analyze", artifact=False)
+    _context_with_artifact(store, source, "task-plan", "context-plan", "plan", artifact=True)
+
+    replay = ExecutionReplayService(store).replay("wf-source")
+
+    provenance = replay["replayProvenance"]
+    assert provenance["contextPackages"] == "reuse"
+    assert provenance["contextPolicy"] == "reuse-frontier-rebuild-downstream"
+    by_id = {item["sourceContextPackageId"]: item for item in provenance["contextIdentities"]}
+    assert by_id["context-analyze"]["mode"] == "reuse"
+    assert by_id["context-analyze"]["reason"] == "no_upstream_agent_output"
+    assert by_id["context-plan"]["mode"] == "rebuild"
+    assert by_id["context-plan"]["reason"] == "upstream_agent_output"
+    assert "identity" not in by_id["context-plan"]
+    assert by_id["context-plan"]["sourceIdentity"].startswith("sha256:")
+
+
+def test_issue_166_regression_replay_rebuilds_planning_context_for_new_analysis():
+    """A replay must not combine a new analysis with the historical plan context."""
+
+    from aep.build_implementation_plan import (
+        BuildImplementationPlanContractError,
+        BuildImplementationPlanTaskHandler,
+    )
+
+    store = InMemoryRuntimeObjectStore()
+    _, source = _store()
+    source["taskExecutionIds"] = ["task-analyze", "task-plan"]
+    store.create(source, deterministic_key="source")
+    _context_with_artifact(store, source, "task-analyze", "context-analyze", "analyze", artifact=False)
+    _context_with_artifact(store, source, "task-plan", "context-plan", "plan", artifact=True)
+
+    replay = ExecutionReplayService(store).replay("wf-source")
+    modes = {item["sourceContextPackageId"]: item for item in replay["replayProvenance"]["contextIdentities"]}
+    assert modes["context-plan"]["mode"] == "rebuild"
+
+    class AnalysisArtifacts:
+        def __init__(self, criteria):
+            self._criteria = criteria
+
+        def list_by_task_execution(self, _task_execution_id):
+            return [{"id": "analysis", "artifactType": "ISSUE_ANALYSIS"}]
+
+        def get_content(self, _artifact_id):
+            return json.dumps({
+                "acceptanceCriteria": self._criteria,
+                "acceptanceCriterionInsertions": [
+                    {"criterionId": item["id"], "requiredInsertions": []}
+                    for item in self._criteria
+                ],
+            }).encode()
+
+    handler = object.__new__(BuildImplementationPlanTaskHandler)
+    handler._artifact_store = AnalysisArtifacts([
+        {"id": "AC1", "text": "The section contains the paragraph."},
+        {"id": "AC2", "text": "Only README.md is modified."},
+    ])
+    plan = {
+        "requiredInsertions": [],
+        "unsupportedAcceptanceCriteria": [],
+        "acceptanceCriteriaClassifications": [
+            {"criterionId": "AC1", "criterion": "The section contains the paragraph.",
+             "classification": "NO_CHANGE_REQUIRED"},
+            {"criterionId": "AC2", "criterion": "Only README.md is modified.",
+             "classification": "NO_CHANGE_REQUIRED"},
+        ],
+    }
+    handler._validate_acceptance_criteria_accounting(
+        {"dependencyTaskExecutionIds": ["analyze"]}, plan
+    )
+
+    # The historical planning context carries the original criterion identifiers;
+    # pairing it with the replay's new analysis cannot pass planning validation.
+    handler._artifact_store = AnalysisArtifacts([
+        {"id": "prerequisite-paragraph", "text": "The section contains the paragraph."},
+        {"id": "only-readme-changes", "text": "Only README.md is modified."},
+    ])
+    with pytest.raises(BuildImplementationPlanContractError, match="exactly once"):
+        handler._validate_acceptance_criteria_accounting(
+            {"dependencyTaskExecutionIds": ["analyze"]}, plan
+        )

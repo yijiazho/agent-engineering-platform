@@ -1,6 +1,6 @@
 # AEP-098: Make Failed-Validation Recovery Resumable And Replay Context-Consistent
 
-**Status:** Not Started
+**Status:** Completed
 
 ## Context
 
@@ -176,3 +176,20 @@ resumes remain readable. Changed Task or Tool behavior that Resources depend on
 ships in new, explicitly versioned Resources. The interim operator workaround
 for Defect 1 is to pre-pull the pinned validation image on the host; Defects 2
 and 3 have no workaround except a new issue.
+
+## Implementation Notes
+
+Implemented Docker startup classification (`DockerConfigurationError` with
+`DOCKER_IMAGE_UNAVAILABLE`, `DOCKER_IMAGE_PLATFORM_UNSUPPORTED` and
+`DOCKER_SOCKET_UNAVAILABLE` codes and operator hints; timeouts and daemon
+unavailability remain `RECOVERABLE`). Self-hosting startup verifies the pinned
+validation image is inspectable or pullable by the Docker daemon. Every Tool
+invocation records an immutable `sideEffectClass` and a normalized
+`mutationState`; resume redispatches a failed Task only when its completed
+invocations are `NOT_ATTEMPTED` or belong to a `LOCAL_IDEMPOTENT` Tool. Replay
+reuses only frontier ContextPackages without upstream Agent output and rebuilds
+downstream contexts from its own artifacts, recording per-context mode and
+reason in `replayProvenance` and inspection. Rejected Agent proposals retain a
+bounded redacted `rejectedProposalSummary`; missing runtime environment errors
+name the in-container invocation and single-writer fence. Operations guides
+describe the self-hosting recovery, pre-pull step and limits.

@@ -258,7 +258,22 @@ class ExecutionInspector:
         related = [item for item in self._objects.values() if _belongs_to_workflow(item, execution_id)]
         workflow_output = deepcopy(workflow)
         replay_provenance = workflow_output.get("replayProvenance")
+        replay_summary = None
         if isinstance(replay_provenance, dict):
+            replay_summary = {
+                "sourceExecutionId": replay_provenance.get("sourceExecutionId"),
+                "contextPackages": replay_provenance.get("contextPackages"),
+                "contextPolicy": replay_provenance.get("contextPolicy"),
+                "contexts": [
+                    {
+                        key: item.get(key)
+                        for key in ("sourceContextPackageId", "mode", "reason", "identity", "sourceIdentity")
+                        if key in item
+                    }
+                    for item in replay_provenance.get("contextIdentities", ())
+                    if isinstance(item, Mapping)
+                ],
+            }
             replay_provenance["newRuntimeEvidence"] = sorted(
                 (
                     {"kind": str(item["kind"]), "id": str(item["id"])}
@@ -287,6 +302,7 @@ class ExecutionInspector:
             "relatedObjects": [_summary(item) for item in _ordered(related)],
             "modelSelections": selections,
             "resumeHistory": resumes,
+            **({"replay": replay_summary} if replay_summary is not None else {}),
             "modelSelectionState": "RECORDED" if any(s["state"] == "RECORDED" for s in selections) else "NOT_RECORDED",
         }, unsafe=unsafe)
 
@@ -852,6 +868,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     args.id,
                     overrides=tuple(args.override),
                     context_mode=args.context,
+                    # Rebuilt downstream contexts legitimately change identity
+                    # when the replay's upstream Agent output differs.
+                    allow_context_change=args.context == "rebuild",
                     publication=args.publication,
                 )
             inspector = ExecutionInspector(RuntimeEvidenceReader(args.state_file).objects())
@@ -1001,6 +1020,18 @@ def _human(value: Any) -> str:
             lines.append(f"Resume: {resume['id']} from {resume.get('fromTask') or 'incomplete frontier'}; "
                          f"reused {len(resume.get('reusedTaskExecutionIds', ()))}, "
                          f"superseded {len(resume.get('supersededTaskExecutionIds', ()))}")
+        replay = value.get("replay")
+        if isinstance(replay, Mapping):
+            lines.append(
+                f"Replay: source={replay.get('sourceExecutionId')} "
+                f"contextPackages={replay.get('contextPackages')} "
+                f"contextPolicy={replay.get('contextPolicy')}"
+            )
+            for item in replay.get("contexts", ()):
+                lines.append(
+                    f"  context {item.get('sourceContextPackageId')}: "
+                    f"{item.get('mode')} ({item.get('reason')})"
+                )
         lines.append(f"Model selection evidence: {value.get('modelSelectionState', 'NOT_RECORDED')}")
         lines.append("Tasks:")
         for item in value.get("tasks", ()):

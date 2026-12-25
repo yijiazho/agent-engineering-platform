@@ -180,6 +180,7 @@ class AnalyzeIssueTaskHandler:
             )
             if invocation["status"] != "SUCCEEDED":
                 failure = invocation.get("failure", {})
+                details = None
                 if failure.get("class") == FailureClass.EVALUATION.value:
                     self._run_schema_evaluation(
                         task_execution=task_execution,
@@ -188,10 +189,18 @@ class AnalyzeIssueTaskHandler:
                         invocation_id=invocation_id,
                         content=invocation.get("output"),
                     )
+                    if invocation.get("output") is not None:
+                        from aep.rejected_proposal import summarize_rejected_proposal
+                        details = {
+                            "rejectedProposalSummary": summarize_rejected_proposal(
+                                invocation.get("output")
+                            )
+                        }
                 return TaskExecutionResult.failure(
                     _failure_class(failure.get("class")),
                     str(failure.get("message") or f"{self.invocation_label} invocation failed"),
                     retry_not_before=failure.get("retryNotBefore"),
+                    details=details,
                 )
 
             authoritative_output = self._authoritative_output(
