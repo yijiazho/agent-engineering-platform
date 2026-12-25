@@ -17,6 +17,11 @@ from uuid import uuid4
 
 from aep.observability import bind_correlation
 from aep.runtime_store import RuntimeObject, RuntimeObjectStore, RuntimeStoreError
+from aep.tool_side_effects import (
+    SideEffectClass,
+    derive_mutation_state,
+    side_effect_class_record,
+)
 from aep.tool_runtime import (
     AuthorizationHook,
     JsonSchemaToolValidator,
@@ -341,6 +346,7 @@ def _pending_invocation_record(
         "status": "PENDING",
         "input": _json_copy(request.input),
         "capabilities": list(request.capabilities),
+        "sideEffectClass": side_effect_class_record(request.capabilities),
         "requestFingerprint": fingerprint,
         "ownerToken": owner_token,
     }
@@ -355,6 +361,13 @@ def _terminal_invocation_changes(result: ToolResult) -> dict[str, Any]:
         "output": result.output_record(),
         "metrics": result.metrics.as_record(),
         "startedAt": result.started_at,
+        # Docker validation is local and network-disabled: a failed startup or
+        # command leaves no external side effect to preserve.
+        "mutationState": derive_mutation_state(
+            side_effect_class=SideEffectClass.LOCAL_IDEMPOTENT,
+            succeeded=result.status is ToolResultStatus.SUCCEEDED,
+            output=result.output_record(),
+        ).value,
     }
     if result.logs_ref is not None:
         changes["logsAddress"] = result.logs_ref
@@ -583,6 +596,74 @@ class DockerStartupError(ToolAdapterError):
     failure_class = ToolFailureClass.STARTUP
 
 
+class DockerConfigurationError(ToolAdapterError):
+    """A non-retryable deployment configuration defect detected at startup."""
+
+    failure_class = ToolFailureClass.CONFIGURATION
+
+    def __init__(self, code: str, detail: str, hint: str) -> None:
+        self.code = code
+        self.hint = hint
+        self.detail = detail
+        super().__init__(f"{code}: {detail}. Hint: {hint}")
+
+
+_IMAGE_UNAVAILABLE = "DOCKER_IMAGE_UNAVAILABLE"
+_IMAGE_PLATFORM = "DOCKER_IMAGE_PLATFORM_UNSUPPORTED"
+_SOCKET_UNAVAILABLE = "DOCKER_SOCKET_UNAVAILABLE"
+
+_DOCKER_PULL_FAILURE_MARKERS = (
+    "unauthorized",
+    "denied",
+    "pull access denied",
+    "authentication required",
+    "no basic auth credentials",
+)
+_DOCKER_SOCKET_MISSING_MARKERS = (
+    "connect: no such file or directory",
+    "no such file or directory",
+    "permission denied while trying to connect to the docker daemon socket",
+)
+_DOCKER_PLATFORM_MARKERS = (
+    "no matching manifest",
+    "no match for platform in manifest",
+    "exec format error",
+)
+
+
+def _classify_docker_startup_failure(detail: str) -> DockerConfigurationError | None:
+    """Classify permanent Docker startup defects; transient ones stay STARTUP."""
+
+    text = detail.casefold()
+    if any(marker in text for marker in _DOCKER_PLATFORM_MARKERS):
+        return DockerConfigurationError(
+            _IMAGE_PLATFORM,
+            detail.strip(),
+            "the pinned validation image does not support this host platform; "
+            "pull a digest that provides the host or linux/amd64 platform",
+        )
+    if any(marker in text for marker in _DOCKER_PULL_FAILURE_MARKERS) or (
+        "unable to find image" in text and "pull" in text
+    ):
+        return DockerConfigurationError(
+            _IMAGE_UNAVAILABLE,
+            detail.strip(),
+            "pre-pull the pinned validation image on the Docker host with an "
+            "authorized registry login (the runtime's Docker client has no registry "
+            "credentials), then retry",
+        )
+    if "docker.sock" in text and any(
+        marker in text for marker in _DOCKER_SOCKET_MISSING_MARKERS
+    ):
+        return DockerConfigurationError(
+            _SOCKET_UNAVAILABLE,
+            detail.strip(),
+            "mount the host Docker socket at /var/run/docker.sock into the service "
+            "and verify the Docker daemon is running",
+        )
+    return None
+
+
 class DockerImageReadinessError(ToolAdapterError):
     """The declared immutable image cannot satisfy validation prerequisites."""
 
@@ -745,6 +826,9 @@ class DockerCliExecutor(DockerExecutor):
                 raise DockerStartupError("Docker create timed out")
             if created.exit_code != 0:
                 detail = created.stderr.strip() or created.stdout.strip() or "unknown error"
+                configuration_error = _classify_docker_startup_failure(detail)
+                if configuration_error is not None:
+                    raise configuration_error
                 raise DockerStartupError(
                     f"Docker create failed (exit {created.exit_code}): {detail}"
                 )
@@ -755,6 +839,9 @@ class DockerCliExecutor(DockerExecutor):
                 raise DockerStartupError("Docker start timed out")
             if started.exit_code != 0:
                 detail = started.stderr.strip() or started.stdout.strip() or "unknown error"
+                configuration_error = _classify_docker_startup_failure(detail)
+                if configuration_error is not None:
+                    raise configuration_error
                 raise DockerStartupError(
                     f"Docker start failed (exit {started.exit_code}): {detail}"
                 )
@@ -954,6 +1041,12 @@ class DockerValidationAdapter(ToolAdapter):
         )
         try:
             execution = self._executor.start(configuration)
+        except DockerConfigurationError:
+            try:
+                self._executor.cleanup_startup()
+            except Exception:
+                pass
+            raise
         except Exception as error:
             message = (
                 str(error)

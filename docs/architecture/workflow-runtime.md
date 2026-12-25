@@ -150,7 +150,15 @@ as inherited inputs; inspection accepts those references only when lineage,
 Task identity, and the recorded context identity all match. AgentInvocation
 repeats that check before accepting a context whose source execution differs
 from the active replay, preventing unverified cross-execution inputs from
-reaching a Model provider.
+reaching a Model provider. Replay never pairs a historical ContextPackage that
+embeds upstream Agent output with the replay's new output: in reuse mode only
+frontier packages without upstream artifacts are reused and downstream packages
+are rebuilt from the replay's own artifacts. `replayProvenance.contextIdentities`
+records each package's mode and reason. A failed side-effect-free
+`ToolInvocation` records `mutationState: NOT_ATTEMPTED` and its immutable
+`sideEffectClass`; resume permits redispatching only those or a
+`LOCAL_IDEMPOTENT` Tool, never a `CONFIRMED`/`UNKNOWN` external mutation or a
+historical record without `mutationState`.
 For the opt-in intent route, rebuilt identity normalizes known v1 artifact
 ownership and included reference addresses, and excludes derived token counts.
 Payload meaning, reference relationships, budgets and selection remain bound;

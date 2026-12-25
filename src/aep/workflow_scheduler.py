@@ -22,7 +22,7 @@ _FAILURE_DETAIL_FIELDS = frozenset({
     "reason", "path", "declaredMaxBytesHint", "blobSize",
     "appliedTrustedCeiling", "predicateType", "inspectionStrategy",
     "evaluationComplete", "operation", "phase", "category", "errno",
-    "code", "assessmentId", "configurationDigest",
+    "code", "assessmentId", "configurationDigest", "rejectedProposalSummary",
 })
 
 
@@ -46,6 +46,12 @@ def _validate_failure_details(details: Mapping[str, Any]) -> None:
     for field in ("assessmentId", "configurationDigest"):
         if field in details and (not isinstance(details[field], str) or not details[field] or len(details[field]) > 256):
             raise ValueError(f"failure details {field} must be bounded text")
+    if "rejectedProposalSummary" in details and (
+        not isinstance(details["rejectedProposalSummary"], str)
+        or not details["rejectedProposalSummary"]
+        or len(details["rejectedProposalSummary"]) > 4096
+    ):
+        raise ValueError("failure details rejectedProposalSummary must be bounded text")
     for field in ("declaredMaxBytesHint", "blobSize", "appliedTrustedCeiling"):
         value = details.get(field)
         if value is not None and (

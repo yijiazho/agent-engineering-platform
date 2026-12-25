@@ -361,6 +361,15 @@ installed only on this repository with Metadata read, Issues read, Contents
 read/write, Pull requests read/write, and only the Issues webhook subscription.
 Verify that repository rules permit the App to push `aep/execution/*` branches.
 
+Before enabling the controlled pilot after a host restart or Docker cache
+prune, pre-pull the pinned validation image on the Docker host with an
+authorized registry login. Startup verifies it is usable by the Docker daemon
+and fails closed with the image reference and remedy otherwise. Recovery with
+`aep resume` or `aep replay` runs inside the `workflow-runtime` container (or a
+one-off container with the same mounts) while no other process holds the runtime
+single-writer fence; see
+[workflow resume operations](workflow-resume.md#self-hosting-recovery).
+
 ### MTP-05: Cloudflare Public Ingress
 
 From Administrator PowerShell, start the configured connector and keep it

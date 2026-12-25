@@ -69,21 +69,40 @@ class ExecutionReplayService:
         contexts = _validate_context_evidence(source, related)
         context_identities = []
         for task, context in contexts:
-            rebuilt = (
-                self._context_rebuilder(task, context)
-                if context_mode == "rebuild" and self._context_rebuilder is not None
-                else context
-            )
             expected_identity = context_identity(context)
-            if context_identity(rebuilt) != expected_identity:
-                raise ReplayError(
-                    f"rebuilt ContextPackage identity mismatch for TaskExecution {task['id']}"
+            if context_mode == "rebuild":
+                rebuilt = (
+                    self._context_rebuilder(task, context)
+                    if self._context_rebuilder is not None
+                    else context
                 )
-            context_identities.append({
-                "sourceContextPackageId": context["id"],
-                "identity": expected_identity,
-                "mode": context_mode,
-            })
+                if context_identity(rebuilt) != expected_identity:
+                    raise ReplayError(
+                        f"rebuilt ContextPackage identity mismatch for TaskExecution {task['id']}"
+                    )
+                context_identities.append({
+                    "sourceContextPackageId": context["id"],
+                    "identity": expected_identity,
+                    "mode": "rebuild",
+                    "reason": "requested_rebuild",
+                })
+            elif context_reuse_eligible(context):
+                context_identities.append({
+                    "sourceContextPackageId": context["id"],
+                    "identity": expected_identity,
+                    "mode": "reuse",
+                    "reason": "no_upstream_agent_output",
+                })
+            else:
+                # Reusing a ContextPackage that embeds upstream Agent output
+                # would pair historical inputs with the replay's new upstream
+                # output. Rebuild it from the replay's own artifacts instead.
+                context_identities.append({
+                    "sourceContextPackageId": context["id"],
+                    "sourceIdentity": expected_identity,
+                    "mode": "rebuild",
+                    "reason": "upstream_agent_output",
+                })
         resource_refs = _collect_resource_refs(source, related)
         if not resource_refs:
             raise ReplayError("exact replay is missing historical Resource provenance")
@@ -128,6 +147,11 @@ class ExecutionReplayService:
                 "sourceExecutionId": source_id,
                 "repositoryRevision": revision,
                 "contextPackages": context_mode,
+                "contextPolicy": (
+                    "reuse-frontier-rebuild-downstream"
+                    if context_mode == "reuse"
+                    else "rebuild-all"
+                ),
                 "inheritedResourceRefs": _collect_resource_refs(source, related),
                 "resourceRefs": resource_refs,
                 "overrides": parsed_overrides,
@@ -145,6 +169,35 @@ class ExecutionReplayService:
             record, event, deterministic_key=f"execution-replay:{replay_id}"
         )
         return self._store.get(replay_id) or created
+
+
+def context_reuse_eligible(context: Mapping[str, Any]) -> bool:
+    """Return whether a historical ContextPackage embeds no upstream Agent output.
+
+    Only a context whose inputs are the Task, Event, repositories, knowledge and
+    policies can be reused verbatim by a replay. A context that embeds a prior
+    Task artifact depends on the replay's own (newly generated) upstream output
+    and must be rebuilt.
+    """
+
+    provenance = context.get("provenance")
+    if isinstance(provenance, Mapping) and provenance.get("inputArtifactRefs"):
+        return False
+    elements = context.get("elements", ())
+    if not isinstance(elements, (list, tuple)):
+        return False
+    for element in elements:
+        if not isinstance(element, Mapping):
+            continue
+        if element.get("type") in {"artifact", "artifacts", "prior-artifact", "prior-artifacts"}:
+            return False
+        element_provenance = element.get("provenance")
+        if isinstance(element_provenance, Mapping) and element_provenance.get("inputArtifactRefs"):
+            return False
+        content = element.get("content")
+        if isinstance(content, Mapping) and "artifactType" in content:
+            return False
+    return True
 
 
 def _selection_decision_links(related: Sequence[RuntimeObject]) -> list[dict[str, Any]]:
