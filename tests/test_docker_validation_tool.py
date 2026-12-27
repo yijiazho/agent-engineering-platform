@@ -662,6 +662,14 @@ def test_invalid_configuration_is_rejected_before_policy_and_execution(
             "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?\ndial unix /var/run/docker.sock: connect: no such file or directory\n",
             "DOCKER_SOCKET_UNAVAILABLE",
         ),
+        (
+            "permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock\n",
+            "DOCKER_SOCKET_UNAVAILABLE",
+        ),
+        (
+            "permission denied while trying to connect to the Docker daemon socket\n",
+            "DOCKER_SOCKET_UNAVAILABLE",
+        ),
     ],
 )
 def test_permanent_docker_startup_defects_are_configuration_failures(
@@ -679,6 +687,8 @@ def test_permanent_docker_startup_defects_are_configuration_failures(
     assert result.failure_message.startswith(code + ":")
     assert "Hint:" in result.failure_message
     assert "test-secret" not in result.failure_message
+    if code == "DOCKER_SOCKET_UNAVAILABLE":
+        assert "pre-pull" not in result.failure_message
 
 
 def test_docker_create_timeout_remains_recoverable_startup_failure() -> None:

@@ -614,15 +614,20 @@ _SOCKET_UNAVAILABLE = "DOCKER_SOCKET_UNAVAILABLE"
 
 _DOCKER_PULL_FAILURE_MARKERS = (
     "unauthorized",
-    "denied",
     "pull access denied",
+    "access to the resource is denied",
+    "error from registry: denied",
+    "denied: denied",
     "authentication required",
     "no basic auth credentials",
+)
+_DOCKER_SOCKET_PERMISSION_MARKERS = (
+    "permission denied while trying to connect to the docker daemon socket",
+    "permission denied while trying to connect to the docker daemon",
 )
 _DOCKER_SOCKET_MISSING_MARKERS = (
     "connect: no such file or directory",
     "no such file or directory",
-    "permission denied while trying to connect to the docker daemon socket",
 )
 _DOCKER_PLATFORM_MARKERS = (
     "no matching manifest",
@@ -642,6 +647,18 @@ def _classify_docker_startup_failure(detail: str) -> DockerConfigurationError | 
             "the pinned validation image does not support this host platform; "
             "pull a digest that provides the host or linux/amd64 platform",
         )
+    # Socket access failures must be classified before image-pull markers: their
+    # messages contain "denied" but the remedy is socket access, not a pull.
+    if any(marker in text for marker in _DOCKER_SOCKET_PERMISSION_MARKERS) or (
+        "docker.sock" in text
+        and any(marker in text for marker in _DOCKER_SOCKET_MISSING_MARKERS)
+    ):
+        return DockerConfigurationError(
+            _SOCKET_UNAVAILABLE,
+            detail.strip(),
+            "mount the host Docker socket at /var/run/docker.sock into the service, "
+            "grant the service access to the socket, and verify the Docker daemon is running",
+        )
     if any(marker in text for marker in _DOCKER_PULL_FAILURE_MARKERS) or (
         "unable to find image" in text and "pull" in text
     ):
@@ -651,15 +668,6 @@ def _classify_docker_startup_failure(detail: str) -> DockerConfigurationError | 
             "pre-pull the pinned validation image on the Docker host with an "
             "authorized registry login (the runtime's Docker client has no registry "
             "credentials), then retry",
-        )
-    if "docker.sock" in text and any(
-        marker in text for marker in _DOCKER_SOCKET_MISSING_MARKERS
-    ):
-        return DockerConfigurationError(
-            _SOCKET_UNAVAILABLE,
-            detail.strip(),
-            "mount the host Docker socket at /var/run/docker.sock into the service "
-            "and verify the Docker daemon is running",
         )
     return None
 

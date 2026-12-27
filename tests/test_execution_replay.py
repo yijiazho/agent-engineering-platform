@@ -433,3 +433,50 @@ def test_issue_166_regression_replay_rebuilds_planning_context_for_new_analysis(
         handler._validate_acceptance_criteria_accounting(
             {"dependencyTaskExecutionIds": ["analyze"]}, plan
         )
+
+
+def test_replay_rebuilds_proposal_repair_context_with_embedded_feedback():
+    from aep.execution_replay import context_reuse_eligible
+
+    store = InMemoryRuntimeObjectStore()
+    _, source = _store()
+    source["taskExecutionIds"] = ["task-analyze"]
+    store.create(source, deterministic_key="source")
+    task_ref = {"kind": "Task", "name": "analyze-issue", "version": "1.0.0"}
+    store.create({"id": "task-analyze", "kind": "TaskExecution", "workflowExecutionId": source["id"],
+                  "traceId": source["traceId"], "contextPackageId": "context-analyze", "taskRef": task_ref,
+                  "provenance": {"workflowExecutionId": source["id"], "taskExecutionId": "task-analyze",
+                                 "repositoryRevision": source["repositoryRevision"],
+                                 "resourceRefs": [task_ref]}},
+                 deterministic_key="task-analyze")
+    context = {
+        "id": "context-analyze", "kind": "ContextPackage", "workflowExecutionId": source["id"],
+        "traceId": source["traceId"], "taskExecutionId": "task-analyze", "taskRef": task_ref,
+        "repositoryRevision": source["repositoryRevision"],
+        "elements": [
+            {"type": "task", "content": {"kind": "Task", "metadata": {"name": "analyze-issue"},
+                                          "spec": {}}},
+            {"type": "repository",
+             "content": {"proposalRepair": {
+                 "findings": [{"code": "UNOWNED_CRITERION"}],
+                 "priorProposal": {"acceptanceCriteria": [{"id": "AC1"}]},
+             }},
+             "provenance": {"workflowExecutionId": source["id"],
+                            "taskExecutionId": "task-analyze",
+                            "repositoryRevision": source["repositoryRevision"],
+                            "resourceRefs": [task_ref]}},
+        ],
+        "provenance": {"actor": "context-builder", "workflowExecutionId": source["id"],
+                       "taskExecutionId": "task-analyze",
+                       "repositoryRevision": source["repositoryRevision"],
+                       "resourceRefs": [task_ref]},
+    }
+    store.create(context, deterministic_key="context-analyze")
+
+    assert context_reuse_eligible(context) is False
+    replay = ExecutionReplayService(store).replay("wf-source")
+
+    entry = next(item for item in replay["replayProvenance"]["contextIdentities"]
+                 if item["sourceContextPackageId"] == "context-analyze")
+    assert entry["mode"] == "rebuild"
+    assert entry["reason"] == "upstream_agent_output"

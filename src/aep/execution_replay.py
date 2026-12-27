@@ -195,7 +195,12 @@ def context_reuse_eligible(context: Mapping[str, Any]) -> bool:
         if isinstance(element_provenance, Mapping) and element_provenance.get("inputArtifactRefs"):
             return False
         content = element.get("content")
-        if isinstance(content, Mapping) and "artifactType" in content:
+        if isinstance(content, Mapping) and (
+            "artifactType" in content or "proposalRepair" in content
+        ):
+            # Proposal-repair feedback embeds the rejected proposal and the
+            # upstream assessment; reusing it would pair historical feedback
+            # with the replay's new upstream output.
             return False
     return True
 
