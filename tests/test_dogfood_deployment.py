@@ -365,3 +365,81 @@ def git(repository: Path, *arguments: str) -> str:
         capture_output=True,
         text=True,
     ).stdout.strip()
+
+
+class _DockerRunner:
+    def __init__(self, *, inspect: int = 0, pull: int = 0) -> None:
+        self.inspect = inspect
+        self.pull = pull
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv):
+        self.calls.append(list(argv))
+        from types import SimpleNamespace
+
+        if argv[1:3] == ["image", "inspect"]:
+            return SimpleNamespace(
+                returncode=self.inspect,
+                stdout="sha256:" + "b" * 64 if self.inspect == 0 else "",
+                stderr="",
+            )
+        return SimpleNamespace(returncode=self.pull, stdout="", stderr="unauthorized")
+
+
+IMAGE = "ghcr.io/example/validation@sha256:" + "a" * 64
+
+
+def test_validation_image_readiness_accepts_cached_image_without_pull() -> None:
+    from aep.dogfood_deployment import verify_validation_image_readiness
+
+    runner = _DockerRunner(inspect=0)
+
+    assert verify_validation_image_readiness((IMAGE,), docker_runner=runner) == (IMAGE,)
+    assert [call[:3] for call in runner.calls] == [["docker", "image", "inspect"]]
+
+
+def test_validation_image_readiness_accepts_pullable_image() -> None:
+    from aep.dogfood_deployment import verify_validation_image_readiness
+
+    runner = _DockerRunner(inspect=1, pull=0)
+
+    assert verify_validation_image_readiness((IMAGE,), docker_runner=runner) == (IMAGE,)
+    assert [call[:2] for call in runner.calls] == [
+        ["docker", "image"], ["docker", "pull"]
+    ]
+
+
+def test_validation_image_readiness_failure_names_image_and_remedy_without_secrets() -> None:
+    from types import SimpleNamespace
+
+    from aep.dogfood_deployment import verify_validation_image_readiness
+
+    def runner(argv):
+        return SimpleNamespace(returncode=1, stdout="", stderr="unauthorized " + "secret-token-value")
+
+    with pytest.raises(DogfoodDeploymentConfigurationError) as error:
+        verify_validation_image_readiness((IMAGE,), docker_runner=runner)
+
+    message = str(error.value)
+    assert IMAGE in message
+    assert "pre-pull" in message
+    assert "secret-token-value" not in message
+
+
+def test_workflow_runtime_startup_verifies_pinned_validation_image(tmp_path: Path) -> None:
+    environment = dogfood_environment(tmp_path, service="workflow-runtime")
+    environment["AEP_DOCKER_HOST_STATE_DIRECTORY"] = str(tmp_path / "state")
+    runner = _DockerRunner(inspect=0)
+
+    result = verify_dogfood_environment(
+        environment, require_secrets=False, docker_runner=runner
+    )
+
+    assert result["status"] == "READY"
+    assert any(call[:3] == ["docker", "image", "inspect"] for call in runner.calls)
+
+    missing = _DockerRunner(inspect=1, pull=1)
+    with pytest.raises(DogfoodDeploymentConfigurationError, match="pre-pull"):
+        verify_dogfood_environment(
+            environment, require_secrets=False, docker_runner=missing
+        )

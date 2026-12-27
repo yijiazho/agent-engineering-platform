@@ -305,6 +305,41 @@ def test_startup_failure_skips_candidate_evaluations(tmp_path: Path) -> None:
     assert artifacts.list_by_task_execution(TASK_EXECUTION_ID) == ()
 
 
+def test_configuration_startup_defect_is_non_retryable_and_records_mutation_state(
+    tmp_path: Path,
+) -> None:
+    from aep.docker_validation_tool import DockerConfigurationError
+
+    store, handler, task, artifacts, executor = setup_handler(
+        tmp_path,
+        completed(
+            command(("python", "-m", "build")),
+            command(("python", "-m", "pytest")),
+        ),
+    )
+
+    def unauthorized(_configuration):
+        raise DockerConfigurationError(
+            "DOCKER_IMAGE_UNAVAILABLE",
+            "Unable to find image locally ... unauthorized",
+            "pre-pull the pinned validation image on the Docker host",
+        )
+
+    executor.start = unauthorized
+    result = handler.execute(task, store.get(TASK_EXECUTION_ID))
+
+    assert result.failure_class is FailureClass.CONFIGURATION
+    execution = store.get(TASK_EXECUTION_ID)
+    invocation = store.get(execution["toolInvocationIds"][0])
+    assert invocation["failureClass"] == "CONFIGURATION"
+    assert invocation["mutationState"] == "NOT_ATTEMPTED"
+    assert invocation["sideEffectClass"] == "LOCAL_IDEMPOTENT"
+    assert invocation["failure"]["retryable"] is False
+    assert "DOCKER_IMAGE_UNAVAILABLE" in result.message
+    assert "evaluationResultIds" not in execution
+    assert artifacts.list_by_task_execution(TASK_EXECUTION_ID) == ()
+
+
 def test_malformed_executor_evidence_is_classified_and_reported(tmp_path: Path) -> None:
     store, handler, task, artifacts, _executor = setup_handler(
         tmp_path,

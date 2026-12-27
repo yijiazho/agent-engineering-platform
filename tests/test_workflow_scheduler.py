@@ -335,6 +335,28 @@ def test_permanent_failure_blocks_dependents_and_does_not_retry() -> None:
     }
 
 
+def test_configuration_failure_spends_no_automatic_retry() -> None:
+    store, plan, execution = scheduler_inputs([node("analyze")])
+    executor = FakeExecutor(
+        {
+            "analyze": [
+                TaskExecutionResult.failure(
+                    FailureClass.CONFIGURATION, "DOCKER_IMAGE_UNAVAILABLE"
+                )
+            ]
+        }
+    )
+    runtime = scheduler(store, executor, max_attempts=3)
+
+    failed = runtime.reconcile(plan, execution)
+    repeated = runtime.reconcile(plan, execution)
+
+    assert failed.task_executions[0]["failure"]["class"] == "CONFIGURATION"
+    assert failed.task_executions[0]["failure"]["retryable"] is False
+    assert repeated.task_executions == ()
+    assert executor.calls == [("analyze", 1)]
+
+
 def test_reconciliation_rejects_a_plan_that_differs_from_persisted_evidence() -> None:
     store, plan, execution = scheduler_inputs([node("analyze"), node("publish", ("analyze",))])
     runtime = scheduler(store, FakeExecutor())

@@ -1109,3 +1109,22 @@ def test_static_openai_model_with_empty_capabilities_remains_invocable() -> None
     resolved = store.get(store.get(TASK_EXECUTION_ID)["resolvedAgentId"])
     assert "capabilities" not in resolved["modelConfiguration"]
     assert resolved["modelConfiguration"] == adapter.requests[0].configuration.as_record()
+
+
+def test_rejected_model_output_retains_bounded_redacted_proposal_summary() -> None:
+    store, handler, task, _adapter = setup_handler(
+        ModelResponse(
+            output={"requestedChange": "Missing required fields", "acceptanceCriteria": []},
+            usage=ModelUsage(input_tokens=10, output_tokens=4),
+            latency_ms=2,
+        )
+    )
+
+    result = handler.execute(task, store.get(TASK_EXECUTION_ID))
+
+    assert result.failure_class is FailureClass.EVALUATION
+    assert result.details is not None
+    summary = json.loads(result.details["rejectedProposalSummary"])
+    assert summary["redacted"] is True
+    assert "requestedChange" in summary["fields"]
+    assert "Missing required fields" not in result.details["rejectedProposalSummary"]

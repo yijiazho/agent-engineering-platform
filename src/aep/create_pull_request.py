@@ -40,6 +40,12 @@ from aep.resource_loader import Resource, ResourceCollection, ResourceRef
 from aep.runtime_store import RuntimeObject, RuntimeObjectStore, StatusConflictError
 from aep.runtime_validation import is_rfc3339_timestamp
 from aep.task_execution import FailureClass
+from aep.tool_side_effects import (
+    SideEffectClass,
+    classify_capabilities,
+    derive_mutation_state,
+    side_effect_class_record,
+)
 from aep.tool_runtime import (
     ToolCaller,
     ToolFailureClass,
@@ -1024,6 +1030,7 @@ class CreatePullRequestTaskHandler:
             "status": "PENDING",
             "input": _json_record(request.input),
             "capabilities": list(request.capabilities),
+            "sideEffectClass": side_effect_class_record(request.capabilities),
             "policyDecisionId": policy_decision_id,
             "publicationPolicyDecisionId": publication_policy_decision_id,
             "requestFingerprint": fingerprint,
@@ -1063,7 +1070,9 @@ class CreatePullRequestTaskHandler:
             status,
             expected_status="PENDING",
             updated_at=result.completed_at,
-            changes=_github_terminal_changes(result),
+            changes=_github_terminal_changes(
+                result, side_effect_class=classify_capabilities(request.capabilities)
+            ),
         )
         return result, persisted
 
@@ -1100,6 +1109,7 @@ class CreatePullRequestTaskHandler:
             "status": previous["status"],
             "input": _json_record(request.input),
             "capabilities": list(request.capabilities),
+            "sideEffectClass": side_effect_class_record(request.capabilities),
             "policyDecisionId": policy_decision_id,
             "publicationPolicyDecisionId": publication_policy_decision_id,
             "requestFingerprint": _github_fingerprint(
@@ -1112,6 +1122,11 @@ class CreatePullRequestTaskHandler:
             "resultStatus": prior_result.status.value,
             "output": prior_result.output_record(),
             "metrics": ToolMetrics(duration_ms=0).as_record(),
+            "mutationState": derive_mutation_state(
+                side_effect_class=classify_capabilities(request.capabilities),
+                succeeded=prior_result.status is ToolResultStatus.SUCCEEDED,
+                output=prior_result.output_record(),
+            ).value,
             "startedAt": timestamp,
             "completedAt": timestamp,
         }
@@ -1384,12 +1399,26 @@ def _publication_identity(value: Any) -> dict[str, Any] | None:
     }
 
 
-def _github_terminal_changes(result: ToolResult) -> dict[str, Any]:
+def _github_terminal_changes(
+    result: ToolResult,
+    *,
+    side_effect_class: SideEffectClass = SideEffectClass.UNKNOWN,
+) -> dict[str, Any]:
+    output = result.output_record()
+    category = None
+    if isinstance(output, Mapping) and isinstance(output.get("failure"), Mapping):
+        category = output["failure"].get("category")
     changes: dict[str, Any] = {
         "resultStatus": result.status.value,
-        "output": result.output_record(),
+        "output": output,
         "metrics": result.metrics.as_record(),
         "startedAt": result.started_at,
+        "mutationState": derive_mutation_state(
+            side_effect_class=side_effect_class,
+            succeeded=result.status is ToolResultStatus.SUCCEEDED,
+            output=output,
+            failure_category=category,
+        ).value,
     }
     if result.failure_class is not None:
         changes["failureClass"] = result.failure_class.value

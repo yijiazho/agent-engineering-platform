@@ -849,12 +849,20 @@ and exact source revision. Publication is disabled by default;
 Tasks. The replay command displays the persisted execution after dispatch,
 including its final status, elapsed time, and linked Tasks, just like
 `aep executions show <id>`. A plan-only replay shows `PENDING`, `not started`,
-and no Tasks. Exact replay reuses historical ContextPackages by default;
-`--context rebuild` reconstructs each package and checks its stable input
-identity before invoking the Agent. Model-provider outputs may still vary
-across calls, provider versions, and nondeterministic sampling, so later
-rebuilt contexts can fail their identity check after an earlier model output
-changes.
+and no Tasks. Replay keeps contexts consistent with its own outputs. In the
+default reuse mode, only frontier ContextPackages that embed no upstream Agent
+output are reused verbatim; downstream packages that embedded an upstream
+analysis or other Agent output are rebuilt from the replay's artifacts.
+`--context rebuild` rebuilds every package and tolerates identity changes
+caused by changed upstream output. Replay provenance and inspection record each
+context's mode and reason. `aep resume` and `aep replay` run inside the
+`workflow-runtime` container or a one-off container with the same mounts while
+no other process holds the runtime single-writer fence; see
+[workflow resume operations](docs/operations/workflow-resume.md#self-hosting-recovery).
+The self-hosting profile also verifies the pinned validation image is available
+to the Docker daemon before admission; pre-pull it on the Docker host with an
+authorized registry login. A rejected Agent proposal retains a bounded, redacted
+structural summary under `failure.details.rejectedProposalSummary`.
 
 AEP-062 adds first-class execution budgets. Workflow, Task, and Agent
 Resources accept positive bounded limits for `maxModelInvocations`,
@@ -898,7 +906,7 @@ for bounded issue-to-PR and evaluation-suite examples.
 ## Current Status
 
 This repository is in active MVP implementation. The declarative and runtime
-contracts are established, and 74 of the 98 implementation tasks are complete.
+contracts are established, and 77 of the 98 implementation tasks are complete.
 
 The accepted [intent-grounded execution design](docs/architecture/intent-grounded-execution.md)
 separates intent, context, edit authority and candidate verification. AEP-085's

@@ -16,6 +16,7 @@ from aep.generated_artifact_store import GeneratedArtifactStoreError
 from aep.resource_loader import ResourceRef
 from aep.runtime_validation import is_rfc3339_timestamp
 from aep.task_execution import TaskExecutionLifecycle, _validate_task_execution
+from aep.tool_side_effects import failed_invocation_allows_resume
 from aep.workflow_scheduler import _resolved_task_plan, _task_execution_id
 from jsonschema.exceptions import ValidationError
 
@@ -203,8 +204,15 @@ class ExecutionResumeService:
                     context_ids[task["id"]] = context_identity(view.get(task["contextPackageId"]))
             if node.task_ref in invalidated:
                 for obj in view.list_by_task_execution(task["id"]):
-                    if (obj["kind"] == "GeneratedArtifact" and obj.get("artifactType") == "PULL_REQUEST_DESCRIPTION"
-                            or obj["kind"] == "ToolInvocation" and obj.get("status") != "PENDING"):
+                    if obj["kind"] == "GeneratedArtifact" and obj.get("artifactType") == "PULL_REQUEST_DESCRIPTION":
+                        raise ResumeError("resume cannot redispatch a completed or uncertain external Tool action")
+                    if obj["kind"] == "ToolInvocation" and obj.get("status") != "PENDING":
+                        # Only side-effect-free failed invocations (or local,
+                        # network-disabled, idempotent Tools) may be retried.
+                        # Historical invocations without mutationState fail
+                        # closed, as do CONFIRMED/UNKNOWN external mutations.
+                        if failed_invocation_allows_resume(obj):
+                            continue
                         raise ResumeError("resume cannot redispatch a completed or uncertain external Tool action")
         workspace = self.verify_workspace(source, tuple(latest.values()))
         if not isinstance(workspace, Mapping) or workspace.get("repositoryRevision") != source["repositoryRevision"]:

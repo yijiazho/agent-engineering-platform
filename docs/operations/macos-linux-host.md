@@ -312,6 +312,39 @@ Add `--volumes` only when intentionally discarding the local Compose volume.
 The durable host state remains under `AEP_STATE_DIRECTORY`; remove it separately
 after preserving required evidence.
 
+## Validation Image And Recovery
+
+Before dispatching work after a host restart or Docker cache prune, pre-pull the
+Task's pinned validation image on the Docker host with an authorized registry
+login. The Docker client inside the runtime has no registry credentials; the
+self-hosting startup check fails before admission with the image reference and
+this remedy:
+
+```sh
+docker pull ghcr.io/yijiazho/agent-engineering-platform-validation@sha256:6e0214265e1c8bbdc0553413801dded85ede2c1c2e90be413d0c02fae17fbf5a
+```
+
+`aep resume` and `aep replay` dispatch real work and need the runtime
+environment. Run them inside the `workflow-runtime` container, or in a one-off
+container with the same mounts and environment, while no other process holds
+the runtime single-writer fence:
+
+```sh
+docker compose --env-file deploy/self-hosting/.env \
+  -f deploy/self-hosting/compose.yaml exec workflow-runtime \
+  python -m aep.inspection_cli \
+  --state-file /var/lib/aep/runtime/objects.json --output json \
+  resume <workflow-execution-id>
+```
+
+Resume may redispatch a Task whose failed `ToolInvocation` was side-effect-free
+(`mutationState: NOT_ATTEMPTED` or a local idempotent Tool such as the
+network-disabled Docker validation Tool). It still refuses confirmed or unknown
+external mutations, pull-request artifacts, unknown dispatches and historical
+invocations without `mutationState`. Replay reuses only frontier ContextPackages
+without upstream Agent output and rebuilds downstream contexts from its own
+artifacts. See [workflow resume operations](workflow-resume.md#self-hosting-recovery).
+
 ## Differences From The Windows Profile
 
 * Paths are POSIX absolute paths under `$HOME`; do not use `C:\` examples.

@@ -17,6 +17,11 @@ from uuid import uuid4
 
 from aep.runtime_store import RuntimeObject, RuntimeObjectStore
 from aep.observability import bind_correlation
+from aep.tool_side_effects import (
+    SideEffectClass,
+    derive_mutation_state,
+    side_effect_class_record,
+)
 from aep.tool_runtime import (
     AuthorizationHook,
     JsonSchemaToolValidator,
@@ -757,6 +762,7 @@ def _pending_invocation_record(
         "status": "PENDING",
         "input": _json_copy(request.input),
         "capabilities": list(request.capabilities),
+        "sideEffectClass": side_effect_class_record(request.capabilities),
         "requestFingerprint": request_fingerprint,
         "ownerToken": owner_token,
     }
@@ -773,6 +779,11 @@ def _terminal_invocation_changes(result: ToolResult) -> dict[str, Any]:
         "output": result.output_record(),
         "metrics": result.metrics.as_record(),
         "startedAt": result.started_at,
+        "mutationState": derive_mutation_state(
+            side_effect_class=SideEffectClass.LOCAL_IDEMPOTENT,
+            succeeded=result.status is ToolResultStatus.SUCCEEDED,
+            output=result.output_record(),
+        ).value,
     }
     if result.logs_ref is not None:
         changes["logsAddress"] = result.logs_ref

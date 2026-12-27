@@ -444,3 +444,60 @@ def test_experiment_cli_rebuilds_context_for_any_effective_override(tmp_path, ca
     assert captured["context_mode"] == "rebuild"
     assert captured["allow_context_change"] is True
     assert captured["publication"] is False
+
+
+def test_replay_inspection_shows_context_policy_and_rebuild_reason(tmp_path, capsys):
+    workflow = {
+        "id": "wf-replay", "kind": "WorkflowExecution", "traceId": "trace-replay",
+        "status": "FAILED", "createdAt": "2026-01-01T00:00:00Z",
+        "startedAt": "2026-01-01T00:00:00Z", "completedAt": "2026-01-01T00:00:02Z",
+        "workflowRef": {"kind": "Workflow", "name": "issue-to-pr", "version": "1.0.0"},
+        "repositoryRevision": "a" * 40, "taskExecutionIds": [],
+        "sourceExecutionId": "wf-source",
+        "replayProvenance": {
+            "sourceExecutionId": "wf-source", "contextPackages": "reuse",
+            "contextPolicy": "reuse-frontier-rebuild-downstream",
+            "contextIdentities": [
+                {"sourceContextPackageId": "context-frontier", "mode": "reuse",
+                 "reason": "no_upstream_agent_output", "identity": "sha256:" + "c" * 64},
+                {"sourceContextPackageId": "context-plan", "mode": "rebuild",
+                 "reason": "upstream_agent_output", "sourceIdentity": "sha256:" + "d" * 64},
+            ],
+        },
+    }
+    state = _checkpoint(tmp_path, [workflow])
+
+    assert main(["--state-file", str(state), "--output", "json", "executions", "show", "wf-replay"]) == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["replay"] == {
+        "sourceExecutionId": "wf-source", "contextPackages": "reuse",
+        "contextPolicy": "reuse-frontier-rebuild-downstream",
+        "contexts": [
+            {"sourceContextPackageId": "context-frontier", "mode": "reuse",
+             "reason": "no_upstream_agent_output", "identity": "sha256:" + "c" * 64},
+            {"sourceContextPackageId": "context-plan", "mode": "rebuild",
+             "reason": "upstream_agent_output", "sourceIdentity": "sha256:" + "d" * 64},
+        ],
+    }
+    assert main(["--state-file", str(state), "executions", "show", "wf-replay"]) == 0
+    human = capsys.readouterr().out
+    assert "Replay: source=wf-source contextPackages=reuse contextPolicy=reuse-frontier-rebuild-downstream" in human
+    assert "context context-plan: rebuild (upstream_agent_output)" in human
+
+
+@pytest.mark.parametrize("command", ["resume", "replay"])
+def test_cli_resume_and_replay_missing_runtime_environment_names_remedy(
+    tmp_path, capsys, monkeypatch, command,
+):
+    records = _records()
+    state = _checkpoint(tmp_path, records)
+    for name in ("AEP_STATE_ROOT", "AEP_REPOSITORY_ROOT", "AEP_RESOURCE_REVISION",
+                 "AEP_RESOURCE_SCHEMA_ROOT"):
+        monkeypatch.delenv(name, raising=False)
+
+    assert main(["--state-file", str(state), "--output", "json", command, "wf-1"]) == 2
+    error = json.loads(capsys.readouterr().err)["error"]
+    assert error["code"] == ("RESUME_RUNTIME_ERROR" if command == "resume" else "REPLAY_RUNTIME_ERROR")
+    assert "workflow-runtime container" in error["message"]
+    assert "one-off container" in error["message"]
+    assert "single-writer fence" in error["message"]

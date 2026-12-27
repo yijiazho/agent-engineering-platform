@@ -19,6 +19,12 @@ from uuid import uuid4
 
 from aep.runtime_store import RuntimeObject, RuntimeObjectStore
 from aep.observability import bind_correlation
+from aep.tool_side_effects import (
+    SideEffectClass,
+    classify_capabilities,
+    derive_mutation_state,
+    side_effect_class_record,
+)
 from aep.tool_runtime import (
     JsonSchemaToolValidator,
     ToolAdapter,
@@ -1234,7 +1240,9 @@ class GitTool:
             status,
             expected_status="PENDING",
             updated_at=result.completed_at,
-            changes=_git_terminal_changes(result),
+            changes=_git_terminal_changes(
+                result, side_effect_class=classify_capabilities(request.capabilities)
+            ),
         )
         return result, persisted
 
@@ -1281,6 +1289,7 @@ def _git_pending_record(
         "status": "PENDING",
         "input": dict(request.input),
         "capabilities": list(request.capabilities),
+        "sideEffectClass": side_effect_class_record(request.capabilities),
         "requestFingerprint": fingerprint,
         "ownerToken": owner_token,
     }
@@ -1291,12 +1300,21 @@ def _git_pending_record(
     return record
 
 
-def _git_terminal_changes(result: ToolResult) -> dict[str, Any]:
+def _git_terminal_changes(
+    result: ToolResult,
+    *,
+    side_effect_class: SideEffectClass = SideEffectClass.UNKNOWN,
+) -> dict[str, Any]:
     changes: dict[str, Any] = {
         "resultStatus": result.status.value,
         "output": result.output_record(),
         "metrics": result.metrics.as_record(),
         "startedAt": result.started_at,
+        "mutationState": derive_mutation_state(
+            side_effect_class=side_effect_class,
+            succeeded=result.status is ToolResultStatus.SUCCEEDED,
+            output=result.output_record(),
+        ).value,
     }
     if _content_address_ref(result.logs_ref):
         changes["logsAddress"] = result.logs_ref
