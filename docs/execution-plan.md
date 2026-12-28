@@ -24,9 +24,9 @@ or `Blocked` as implementation state changes.
 
 | Status | Count |
 | ------ | ----: |
-| Completed | 77 |
+| Completed | 78 |
 | In Progress | 4 |
-| Not Started | 17 |
+| Not Started | 16 |
 | Blocked | 0 |
 | Total | 98 |
 
@@ -242,7 +242,7 @@ The following order respects task dependencies and keeps contract work ahead of 
 | 88 | [AEP-095: Separate Intent, Constraints And Supplementary Checks](tasks/AEP-095-separate-intent-constraints-and-supplementary-checks.md) | Completed |
 | 89 | [AEP-096: Resolve Versioned Verification Capabilities](tasks/AEP-096-resolve-versioned-verification-capabilities.md) | Completed |
 | 90 | [AEP-097: Add Bounded Analysis And Planning Proposal Repair](tasks/AEP-097-add-bounded-analysis-and-planning-proposal-repair.md) | Completed |
-| 91 | [AEP-088: Implement Context Negotiation And Scope Grants](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md) | Not Started |
+| 91 | [AEP-088: Implement Context Negotiation And Scope Grants](tasks/AEP-088-implement-context-negotiation-and-scope-grants.md) | Completed |
 | 92 | [AEP-089: Support General Edits Within Verified Scope](tasks/AEP-089-support-general-edits-within-verified-scope.md) | Not Started |
 | 93 | [AEP-090: Verify Candidate Outcomes And Uncertainty](tasks/AEP-090-verify-candidate-outcomes-and-uncertainty.md) | Not Started |
 | 94 | [AEP-091: Orchestrate Bounded Correction And Context Follow-Ups](tasks/AEP-091-orchestrate-bounded-correction-and-context-followups.md) | Not Started |
@@ -262,7 +262,7 @@ Contracts precede grounding/planning, bounded relationships/context, general sco
 edits, outcome verification, correction orchestration, drift audit, inspection and
 publication, then the new production generation. AEP-085 contracts, AEP-086
 opt-in analysis/planning and AEP-087 bounded relationships are Completed.
-AEP-088 through AEP-094 remain Not Started.
+AEP-089 through AEP-094 remain Not Started; AEP-088 implements controller-validated context negotiation and scope grants.
 AEP-095 through AEP-097 add the issue #153 interpretation/adaptation prerequisites.
 AEP-095 adds opt-in v2 intent/constraint/check separation and frozen identities.
 AEP-096 capability resolution and AEP-097 bounded proposal repair are Completed
@@ -386,7 +386,7 @@ pilot or change current publication authority.
 | AEP-085 | AEP-002, AEP-018, AEP-053, AEP-059, AEP-062, AEP-067, AEP-068 | Completed |
 | AEP-086 | AEP-085, AEP-029, AEP-030, AEP-053, AEP-068 | Completed |
 | AEP-087 | AEP-016, AEP-017, AEP-039, AEP-063, AEP-085 | Completed |
-| AEP-088 | AEP-095, AEP-085, AEP-086, AEP-087, AEP-017, AEP-020, AEP-039, AEP-062 | Not Started |
+| AEP-088 | AEP-095, AEP-085, AEP-086, AEP-087, AEP-017, AEP-020, AEP-039, AEP-062 | Completed |
 | AEP-089 | AEP-085, AEP-086, AEP-088, AEP-051, AEP-066, AEP-067, AEP-068 | Not Started |
 | AEP-090 | AEP-096, AEP-085, AEP-086, AEP-089, AEP-025, AEP-026, AEP-027, AEP-033, AEP-072 | Not Started |
 | AEP-091 | AEP-097, AEP-085, AEP-088, AEP-089, AEP-090, AEP-010, AEP-011, AEP-057, AEP-058, AEP-062, AEP-083, AEP-071 | Not Started |

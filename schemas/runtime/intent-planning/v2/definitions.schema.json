@@ -686,9 +686,13 @@
         "contractType": {
           "type": "string",
           "enum": [
+            "CANDIDATE_CHANGE",
+            "EXECUTION_FEEDBACK",
+            "FOLLOWUP_PROPOSAL",
+            "GROUNDED_CONTEXT",
             "INTENT_CONTRACT",
             "OUTCOME_PLAN",
-            "GROUNDED_CONTEXT"
+            "SCOPE_GRANT"
           ]
         },
         "schemaVersion": {
@@ -1673,6 +1677,459 @@
               }
             }
           }
+        }
+      }
+    },
+    "policyRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "properties": {
+        "kind": {
+          "const": "Policy"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "grantUnit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "groundingId",
+        "path",
+        "preimageDigest",
+        "span",
+        "operations"
+      ],
+      "properties": {
+        "groundingId": {
+          "$ref": "#/$defs/id"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^(?!/)(?!.*\\\\\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\\\/$)[^\\x00-\\x1f]+$"
+        },
+        "preimageDigest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "span": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/span"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "INSERT",
+              "REPLACE",
+              "DELETE",
+              "CREATE",
+              "REWRITE_FILE",
+              "DELETE_FILE"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        }
+      }
+    },
+    "SCOPE_GRANT": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "contractType",
+        "workflowExecutionId",
+        "taskExecutionId",
+        "repositoryRevision",
+        "intent",
+        "plan",
+        "context",
+        "units",
+        "policyRefs",
+        "requiredApprovalIds",
+        "supersedes"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "2.0.0"
+        },
+        "contractType": {
+          "const": "SCOPE_GRANT"
+        },
+        "workflowExecutionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "taskExecutionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "repositoryRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "intent": {
+          "$ref": "#/$defs/artifactRef"
+        },
+        "plan": {
+          "$ref": "#/$defs/artifactRef"
+        },
+        "context": {
+          "$ref": "#/$defs/artifactRef"
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/grantUnit"
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "policyRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/policyRef"
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "requiredApprovalIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*-[0-9a-f]{12,}$"
+          },
+          "minItems": 0,
+          "maxItems": 128,
+          "uniqueItems": true
+        },
+        "supersedes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/artifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "resourceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "version"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "Workflow",
+            "Task"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidate",
+        "context",
+        "scope",
+        "clarification",
+        "total",
+        "budgetLedgerId",
+        "configurationRefs"
+      ],
+      "properties": {
+        "candidate": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "context": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "scope": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "clarification": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "budgetLedgerId": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+        },
+        "configurationRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resourceRef"
+          },
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true
+        }
+      }
+    },
+    "FOLLOWUP_PROPOSAL": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "contractType",
+        "workflowExecutionId",
+        "taskExecutionId",
+        "repositoryRevision",
+        "intent",
+        "feedback",
+        "parentProposal",
+        "attempt",
+        "limits",
+        "response"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "2.0.0"
+        },
+        "contractType": {
+          "const": "FOLLOWUP_PROPOSAL"
+        },
+        "workflowExecutionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "taskExecutionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "repositoryRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "intent": {
+          "$ref": "#/$defs/artifactRef"
+        },
+        "feedback": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/artifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parentProposal": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/artifactRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "limits": {
+          "$ref": "#/$defs/limits"
+        },
+        "response": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "candidate"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "CANDIDATE"
+                },
+                "candidate": {
+                  "$ref": "#/$defs/artifactRef"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "paths",
+                "reason"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "CONTEXT"
+                },
+                "paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024,
+                    "pattern": "^(?!/)(?!.*\\\\\\\\)(?!.*:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*\\\\/$)[^\\x00-\\x1f]+$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "uniqueItems": true
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "targetIds",
+                "operations",
+                "reason",
+                "context"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "SCOPE"
+                },
+                "targetIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "uniqueItems": true
+                },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "INSERT",
+                      "REPLACE",
+                      "DELETE",
+                      "CREATE",
+                      "REWRITE_FILE",
+                      "DELETE_FILE"
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "uniqueItems": true
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "context": {
+                  "$ref": "#/$defs/artifactRef"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "criterionIds",
+                "questions"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "CLARIFICATION"
+                },
+                "criterionIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_.:-]{0,127}$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 128,
+                  "uniqueItems": true
+                },
+                "questions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "uniqueItems": true
+                }
+              }
+            }
+          ]
         }
       }
     }

@@ -57,7 +57,7 @@ def _definitions() -> dict[str, Any]:
 def _validator(contract_type: str, version: str) -> Draft202012Validator:
     if version == "2.0.0":
         from aep.intent_interpretation import schema
-        if contract_type not in {"INTENT_CONTRACT", "GROUNDED_CONTEXT", "OUTCOME_PLAN"}:
+        if contract_type not in {"INTENT_CONTRACT", "GROUNDED_CONTEXT", "OUTCOME_PLAN", "SCOPE_GRANT", "FOLLOWUP_PROPOSAL"}:
             raise IntentContractError("UNSUPPORTED_CONTRACT_VERSION")
         return Draft202012Validator(schema(contract_type))
     definitions = _definitions()
