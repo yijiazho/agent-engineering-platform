@@ -279,10 +279,9 @@ class ContextNegotiationService:
                              details={"requested": len(paths),
                                       "limit": int(self.config["maxTargets"])})
         for path in paths:
-            if not bounds.permits_path(path):
-                return _decision(DENIED, "USER_RESTRICTION_VIOLATION",
-                                 "requested path is outside the user's path restriction",
-                                 details={"path": path})
+            # Changed-path restrictions limit edits, not read-only context
+            # discovery. Disclosure is bounded by resolved Policy and the
+            # Context Builder's trusted reader.
             if self.policy.denies_path(path):
                 return _decision(DENIED, "POLICY_DENIED",
                                  "requested path is denied by resolved Policy",
@@ -313,6 +312,10 @@ class ContextNegotiationService:
             "repositoryRevision": self.contracts.authority.repository_revision,
             "snapshotDigest": materialized["snapshotDigest"],
             "targets": targets,
+            # Preserve bounded source units returned by grounding so a
+            # successful CONTEXT decision actually delivers the requested
+            # read-only repository contents to its caller.
+            "units": [dict(unit) for unit in materialized.get("units", ())],
             "omissions": [],
             "readOnly": True,
         }
@@ -443,12 +446,17 @@ class ScopeGrantService:
                              details={"requested": len(requests), "limit": self.max_units})
         units = []
         seen_targets = set()
+        read_only_targets = set(plan.get("readOnlyTargetIds", ())) if intent["schemaVersion"] == "1.0.0" else set()
         for request in requests:
             grounding_id = request.get("groundingId")
             if not isinstance(grounding_id, str) or grounding_id in seen_targets:
                 return _decision(DENIED, "INVALID_UNIT_REQUEST",
                                  "grant units must reference one unique grounded target each")
             seen_targets.add(grounding_id)
+            if grounding_id in read_only_targets:
+                return _decision(DENIED, "READ_ONLY_TARGET",
+                                 "a read-only planning target cannot receive edit authority",
+                                 details={"groundingId": grounding_id})
             target = targets.get(grounding_id)
             if target is None:
                 return _decision(INCOMPLETE, "UNGROUNDED_TARGET",
@@ -535,9 +543,19 @@ class ScopeGrantService:
                         "satisfiedApprovalIds": sorted(satisfied & set(required)),
                     },
                 )
-        metadata = self._metadata(payload)
-        published = self.contracts.publish(metadata, payload)
-        reference = artifact_reference(published, payload)
+        artifact_id = "generatedartifact-" + content_digest(payload)[7:31]
+        existing = self.contracts.store.get(artifact_id)
+        if existing is not None:
+            # Repeating an identical grant request (or replaying it) returns
+            # the already-issued immutable publication instead of publishing
+            # new metadata with a different timestamp.
+            reference = artifact_reference(existing, payload)
+            self.contracts.read(reference)
+            published = existing
+        else:
+            metadata = self._metadata(payload, artifact_id)
+            published = self.contracts.publish(metadata, payload)
+            reference = artifact_reference(published, payload)
         return _decision(
             APPROVED, "GRANT_ISSUED",
             "immutable scope grant validated and published",
@@ -587,13 +605,13 @@ class ScopeGrantService:
             requests.append({"groundingId": target_id, "operations": operations})
         return requests
 
-    def _metadata(self, payload: Mapping[str, Any]) -> dict[str, Any]:
+    def _metadata(self, payload: Mapping[str, Any], artifact_id: str) -> dict[str, Any]:
         authority = self.contracts.authority
         timestamp = self.timestamp or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         return {
             "apiVersion": "aep.dev/v1alpha1",
             "kind": "GeneratedArtifact",
-            "id": "generatedartifact-" + content_digest(payload)[7:31],
+            "id": artifact_id,
             "traceId": self.trace_id or "trace-scope-grant",
             "createdAt": timestamp,
             "updatedAt": timestamp,
@@ -650,7 +668,9 @@ def authorize_operation(
         if unit.get("preimageDigest") is None:
             if operation != "CREATE" or preimage_digest is not None:
                 continue
-        elif preimage_digest is not None and unit["preimageDigest"] != preimage_digest:
+        elif preimage_digest != unit["preimageDigest"]:
+            # Existing-file operations require the exact observed preimage;
+            # omitting it must never bypass stale-content detection.
             continue
         if operation in {"INSERT", "REPLACE", "DELETE"}:
             if span is None:

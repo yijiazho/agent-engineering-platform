@@ -446,6 +446,12 @@ def validate_contract(contracts, payload, seen, active):
             parent = contracts._load(parent["parentProposal"], seen, active) if parent["parentProposal"] else None
         if any(count > p["limits"][name] for name, count in counts.items()):
             raise IntentContractError("ATTEMPTS_EXHAUSTED")
+        if p.get("feedback") is not None:
+            if p["feedback"]["contractType"] != "EXECUTION_FEEDBACK":
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+            # v2 follow-up correction feedback is not defined yet; reject the
+            # reference explicitly rather than accepting an unverifiable link.
+            raise IntentContractError("UNSUPPORTED_FEEDBACK")
         if response["kind"] == "SCOPE":
             if response["context"]["contractType"] != "GROUNDED_CONTEXT":
                 raise IntentContractError("REFERENCE_TYPE_MISMATCH")

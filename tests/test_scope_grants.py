@@ -190,6 +190,16 @@ def test_v1_default_grant_binds_plan_context_and_authorizes_only_granted_span():
         preimage_digest="sha256:" + "0" * 64,
         span={"startByte": 0, "endByte": 5},
     )
+    # Omitting the observed preimage must not bypass stale-content detection.
+    assert not authorize_operation(
+        grant, path="README.md", operation="REPLACE",
+        preimage_digest=None,
+        span={"startByte": 0, "endByte": 5},
+    )
+    assert not authorize_operation(
+        grant, path="README.md", operation="DELETE_FILE",
+        preimage_digest=None,
+    )
     assert store.get(decision["grant"]["artifactId"]) is not None
 
 
@@ -368,16 +378,17 @@ def test_context_negotiation_materializes_read_only_context_and_preserves_omissi
     contracts, _, _, intent_ref, plan_ref, context_ref, _ = _v2_setup()
     calls: list[tuple[tuple[str, ...], str, str]] = []
 
+    ids = {"README.md": "target-readme", "src/dependency.py": "target-dependency"}
+
     def materializer(paths, revision, snapshot):
         calls.append((tuple(paths), revision, snapshot))
-        if "missing.py" in paths:
-            return {"targets": [], "omissions": [{"path": "missing.py", "reason": "UNRESOLVED"}],
-                    "snapshotDigest": content_digest({"revision": revision})}
         return {
-            "targets": [{"id": "target-readme", "path": "README.md", "unitKind": "FILE",
-                         "selector": None, "preimageDigest": content_digest(b"x"),
+            "targets": [{"id": ids[path], "path": path, "unitKind": "FILE",
+                         "selector": None, "preimageDigest": content_digest(path.encode()),
                          "span": {"startByte": 0, "endByte": 1}, "complete": True,
-                         "sourceId": "repository-reader"}],
+                         "sourceId": "repository-reader"} for path in paths],
+            "units": [{"targetId": ids[path], "text": "read-only source for " + path}
+                      for path in paths],
             "omissions": [], "snapshotDigest": content_digest({"revision": revision}),
         }
 
@@ -389,6 +400,9 @@ def test_context_negotiation_materializes_read_only_context_and_preserves_omissi
     assert decision["status"] == APPROVED
     assert decision["context"]["readOnly"] is True
     assert decision["context"]["targets"][0]["path"] == "README.md"
+    assert decision["context"]["units"] == [
+        {"targetId": "target-readme", "text": "read-only source for README.md"}
+    ]
     assert calls and calls[0][1] == REVISION and calls[0][2] == "snap-1"
 
     def missing_materializer(paths, revision, snapshot):
@@ -402,10 +416,13 @@ def test_context_negotiation_materializes_read_only_context_and_preserves_omissi
     assert incomplete["status"] == INCOMPLETE
     assert incomplete["details"]["omissions"] == [{"path": "README.md", "reason": "UNRESOLVED"}]
 
-    forbidden = _context_followup(contracts, intent_ref, ["src/dependency.py"], suffix="c")
-    denied = service.negotiate(forbidden)
-    assert denied["status"] == DENIED
-    assert denied["code"] == "USER_RESTRICTION_VIOLATION"
+    # "Only README.md may change" restricts edits, not read-only discovery:
+    # a dependency may be materialized as read-only context when Policy allows.
+    dependency = _context_followup(contracts, intent_ref, ["src/dependency.py"], suffix="c")
+    read_only = service.negotiate(dependency)
+    assert read_only["status"] == APPROVED
+    assert read_only["context"]["readOnly"] is True
+    assert read_only["context"]["targets"][0]["path"] == "src/dependency.py"
 
 
 def test_context_negotiation_respects_budget_and_policy():
@@ -595,3 +612,74 @@ def test_context_negotiation_rejects_materialized_paths_outside_the_request():
     ).negotiate(proposal)
     assert decision["status"] == INCOMPLETE
     assert decision["code"] == "UNREQUESTED_CONTEXT"
+
+
+def test_explicit_scope_request_cannot_grant_v1_read_only_target():
+    fixture, _, contracts = _v1_setup()
+    refs = fixture["references"]
+    plan = deepcopy(contracts.read(refs["plan"]))
+    plan["readOnlyTargetIds"] = ["readme-body"]
+    metadata = {
+        "apiVersion": "aep.dev/v1alpha1", "kind": "GeneratedArtifact",
+        "id": "generatedartifact-" + "f" * 24,
+        "traceId": plan["traceId"] if "traceId" in plan else "trace-fixture",
+        "createdAt": "2026-12-20T00:00:00Z", "updatedAt": "2026-12-20T00:00:00Z",
+        "taskExecutionId": plan["taskExecutionId"],
+        "artifactType": "OUTCOME_PLAN",
+        "repositoryRevision": contracts.authority.repository_revision,
+        "provenance": {
+            "actor": "controller",
+            "workflowExecutionId": contracts.authority.workflow_execution_id,
+            "taskExecutionId": plan["taskExecutionId"],
+            "repositoryRevision": contracts.authority.repository_revision,
+            "resourceRefs": [],
+        },
+        "mediaType": "application/json",
+    }
+    saved = contracts.publish(metadata, plan)
+    read_only_plan = artifact_reference(saved, plan)
+
+    decision = ScopeGrantService(contracts, timestamp="2026-12-20T00:00:00Z").grant(
+        intent_reference=refs["intent"], plan_reference=read_only_plan,
+        context_reference=refs["context"],
+        unit_requests=[{"groundingId": "readme-body", "operations": ["REPLACE"]}],
+    )
+    assert decision["status"] == DENIED
+    assert decision["code"] == "READ_ONLY_TARGET"
+
+
+def test_repeated_identical_grant_reuses_immutable_publication():
+    contracts, _, _, intent_ref, plan_ref, context_ref, _ = _v2_setup()
+    service = ScopeGrantService(contracts, timestamp="2026-12-20T00:00:00Z")
+    first = service.grant(
+        intent_reference=intent_ref, plan_reference=plan_ref, context_reference=context_ref
+    )
+    second = service.grant(
+        intent_reference=intent_ref, plan_reference=plan_ref, context_reference=context_ref
+    )
+    assert first["status"] == second["status"] == APPROVED
+    assert first["grant"] == second["grant"]
+    # Even without an explicit timestamp a retry returns the same publication.
+    repeat = ScopeGrantService(contracts).grant(
+        intent_reference=intent_ref, plan_reference=plan_ref, context_reference=context_ref
+    )
+    assert repeat["status"] == APPROVED
+    assert repeat["grant"] == first["grant"]
+
+
+def test_v2_followup_rejects_unsupported_or_unverifiable_feedback_reference():
+    contracts, _, _, intent_ref, _, _, _ = _v2_setup()
+    proposal = {
+        "schemaVersion": "2.0.0", "contractType": "FOLLOWUP_PROPOSAL",
+        "workflowExecutionId": WORKFLOW, "taskExecutionId": TASK,
+        "repositoryRevision": REVISION, "intent": intent_ref,
+        "feedback": {
+            "artifactId": "generatedartifact-" + "e" * 24,
+            "contentDigest": content_digest({"feedback": "missing"}),
+            "contractType": "EXECUTION_FEEDBACK", "schemaVersion": "2.0.0",
+        },
+        "parentProposal": None, "attempt": 1, "limits": _followup_limits(),
+        "response": {"kind": "CONTEXT", "paths": ["README.md"], "reason": "Need context."},
+    }
+    with pytest.raises(IntentContractError, match="UNSUPPORTED_FEEDBACK"):
+        contracts.publish(_v2_metadata(proposal, "8"), proposal)
