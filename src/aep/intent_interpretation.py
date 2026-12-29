@@ -387,3 +387,110 @@ def validate_contract(contracts, payload, seen, active):
             context = contracts._load(p["context"], seen, active)
             if context["intent"] != p["intent"]:
                 raise IntentContractError("INTENT_BINDING_MISMATCH")
+    elif kind == "SCOPE_GRANT":
+        from aep.scope_grants import resolve_constraint_bounds
+        if (not authority.policy_refs or
+                {canonical_bytes(item) for item in p["policyRefs"]} !=
+                {canonical_bytes(dict(item)) for item in authority.policy_refs}):
+            raise IntentContractError("POLICY_BINDING_MISMATCH")
+        for field, expected in (("plan", "OUTCOME_PLAN"), ("context", "GROUNDED_CONTEXT")):
+            if p[field]["contractType"] != expected:
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+        plan = contracts._load(p["plan"], seen, active)
+        context = contracts._load(p["context"], seen, active)
+        if plan["intent"] != p["intent"] or context["intent"] != p["intent"]:
+            raise IntentContractError("INTENT_BINDING_MISMATCH")
+        if plan.get("context") is not None and plan["context"] != p["context"]:
+            raise IntentContractError("CONTEXT_BINDING_MISMATCH")
+        bounds = resolve_constraint_bounds(intent)
+        if bounds.review_reasons:
+            raise IntentContractError("AMBIGUOUS_INTENT")
+        targets = {target["id"]: target for target in context["targets"]}
+        unit_ids = [unit["groundingId"] for unit in p["units"]]
+        if len(set(unit_ids)) != len(unit_ids):
+            raise IntentContractError("DUPLICATE_IDENTITY")
+        for unit in p["units"]:
+            target = targets.get(unit["groundingId"])
+            if target is None or any(
+                unit[key] != target[key] for key in ("path", "preimageDigest", "span")
+            ):
+                raise IntentContractError("GROUNDING_BINDING_MISMATCH")
+            if not bounds.permits_path(unit["path"]) or not bounds.permits_operations(unit["operations"]):
+                raise IntentContractError("USER_RESTRICTION_VIOLATION")
+            if unit["preimageDigest"] is None and unit["operations"] != ["CREATE"]:
+                raise IntentContractError("INVALID_ABSENCE_BINDING")
+            if unit["preimageDigest"] is not None and "CREATE" in unit["operations"]:
+                raise IntentContractError("INVALID_ABSENCE_BINDING")
+            if set(unit["operations"]) & {"REWRITE_FILE", "DELETE_FILE"} and target["unitKind"] != "FILE":
+                raise IntentContractError("WHOLE_FILE_AUTHORITY_REQUIRED")
+        if p.get("supersedes") is not None:
+            if p["supersedes"]["contractType"] != "SCOPE_GRANT":
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+            previous = contracts.read_historical_grant(p["supersedes"])
+            if previous["intent"] != p["intent"]:
+                raise IntentContractError("INTENT_BINDING_MISMATCH")
+        plan_report = validate_plan(plan["proposal"], intent)
+        if not plan_report["proposalValid"]:
+            raise IntentContractError(plan_report["findings"][0]["code"])
+        if plan_report["routing"] == "REVIEW_REQUIRED":
+            raise IntentContractError("PLAN_REVIEW_REQUIRED")
+    elif kind == "FOLLOWUP_PROPOSAL":
+        if authority.followup_limits is None or p["limits"] != dict(authority.followup_limits):
+            raise IntentContractError("ATTEMPT_LIMIT_BINDING_MISMATCH")
+        response = p["response"]
+        response_kind = response["kind"].lower()
+        if p["attempt"] > p["limits"]["total"] or p["limits"][response_kind] == 0:
+            raise IntentContractError("ATTEMPTS_EXHAUSTED")
+        parent = None
+        if p["parentProposal"] is not None:
+            if p["parentProposal"]["contractType"] != "FOLLOWUP_PROPOSAL":
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+            parent = contracts._load(p["parentProposal"], seen, active)
+            if parent["intent"] != p["intent"]:
+                raise IntentContractError("INTENT_BINDING_MISMATCH")
+        if p["attempt"] != (1 if parent is None else parent["attempt"] + 1):
+            raise IntentContractError("ATTEMPT_LINEAGE_MISMATCH")
+        counts = {response_kind: 1}
+        while parent is not None:
+            name = parent["response"]["kind"].lower()
+            counts[name] = counts.get(name, 0) + 1
+            if parent["parentProposal"] is not None:
+                if parent["parentProposal"]["contractType"] != "FOLLOWUP_PROPOSAL":
+                    raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+                ancestor = contracts._load(parent["parentProposal"], seen, active)
+                if ancestor["intent"] != p["intent"]:
+                    raise IntentContractError("INTENT_BINDING_MISMATCH")
+                parent = ancestor
+            else:
+                parent = None
+        if any(count > p["limits"][name] for name, count in counts.items()):
+            raise IntentContractError("ATTEMPTS_EXHAUSTED")
+        if p.get("feedback") is not None:
+            if p["feedback"]["contractType"] != "EXECUTION_FEEDBACK":
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+            # v2 follow-up correction feedback is not defined yet; reject the
+            # reference explicitly rather than accepting an unverifiable link.
+            raise IntentContractError("UNSUPPORTED_FEEDBACK")
+        if response["kind"] == "SCOPE":
+            if response["context"]["contractType"] != "GROUNDED_CONTEXT":
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+            context = contracts._load(response["context"], seen, active)
+            if context["intent"] != p["intent"]:
+                raise IntentContractError("INTENT_BINDING_MISMATCH")
+            target_ids = {target["id"] for target in context["targets"]}
+            if not set(response["targetIds"]).issubset(target_ids):
+                raise IntentContractError("UNKNOWN_GROUNDING")
+        elif response["kind"] == "CLARIFICATION":
+            obligations = {
+                item["id"]
+                for field in ("requirements", "constraints")
+                for item in intent[field]
+            }
+            if not set(response["criterionIds"]).issubset(obligations):
+                raise IntentContractError("UNKNOWN_CRITERION")
+        elif response["kind"] == "CANDIDATE":
+            if response["candidate"]["contractType"] != "CANDIDATE_CHANGE":
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+            candidate = contracts._load(response["candidate"], seen, active)
+            if candidate["intent"] != p["intent"]:
+                raise IntentContractError("CANDIDATE_BINDING_MISMATCH")

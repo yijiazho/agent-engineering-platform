@@ -57,7 +57,7 @@ def _definitions() -> dict[str, Any]:
 def _validator(contract_type: str, version: str) -> Draft202012Validator:
     if version == "2.0.0":
         from aep.intent_interpretation import schema
-        if contract_type not in {"INTENT_CONTRACT", "GROUNDED_CONTEXT", "OUTCOME_PLAN"}:
+        if contract_type not in {"INTENT_CONTRACT", "GROUNDED_CONTEXT", "OUTCOME_PLAN", "SCOPE_GRANT", "FOLLOWUP_PROPOSAL"}:
             raise IntentContractError("UNSUPPORTED_CONTRACT_VERSION")
         return Draft202012Validator(schema(contract_type))
     definitions = _definitions()
@@ -120,13 +120,50 @@ class IntentContracts:
 
     def read(self, reference: Mapping[str, Any]) -> dict[str, Any]:
         """Read by exact historical type/version/digest, never by latest."""
+        self._validate_reference_shape(reference)
+        return self._load(reference, {}, set())
+
+    def read_historical_grant(self, reference: Mapping[str, Any]) -> dict[str, Any]:
+        """Read a superseded grant under its recorded Policy authority."""
+        self._validate_reference_shape(reference)
+        return self._load_historical_grant(reference, {}, set())
+
+    def _validate_reference_shape(self, reference: Mapping[str, Any]) -> None:
         schema = {"$defs": _definitions()["$defs"], "$ref": "#/$defs/artifactRef"}
         if reference.get("schemaVersion") == "2.0.0":
             from aep.intent_interpretation import schema as interpretation_schema
             schema = interpretation_schema("artifactRef")
         if not Draft202012Validator(schema).is_valid(dict(reference)):
             raise IntentContractError("SCHEMA_INVALID")
-        return self._load(reference, {}, set())
+
+    def _load_historical_grant(self, reference, seen, active):
+        metadata = self.store.get(reference["artifactId"])
+        if metadata is None or metadata["contentAddress"] != reference["contentDigest"]:
+            raise IntentContractError("STALE_ARTIFACT_BINDING")
+        raw = self.store.get_content(reference["artifactId"])
+        if content_digest(raw) != reference["contentDigest"]:
+            raise IntentContractError("STALE_ARTIFACT_BINDING")
+        try:
+            payload = json.loads(raw, object_pairs_hook=_unique_object)
+        except (ValueError, UnicodeError) as error:
+            raise IntentContractError("INVALID_ARTIFACT_JSON") from error
+        if not isinstance(payload, dict):
+            raise IntentContractError("SCHEMA_INVALID")
+        if canonical_bytes(payload) != raw:
+            raise IntentContractError("NONCANONICAL_ARTIFACT")
+        if (payload.get("contractType") != reference["contractType"] or
+                payload.get("schemaVersion") != reference["schemaVersion"] or
+                payload.get("contractType") != "SCOPE_GRANT"):
+            raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+        policy_refs = payload.get("policyRefs")
+        if not isinstance(policy_refs, list) or not policy_refs:
+            raise IntentContractError("POLICY_BINDING_MISMATCH")
+        from dataclasses import replace
+        historical = IntentContracts(
+            self.store,
+            replace(self.authority, policy_refs=tuple(dict(item) for item in policy_refs)),
+        )
+        return historical._load(reference, seen, active)
 
     def validate(self, metadata: Mapping[str, Any], payload: Mapping[str, Any]) -> None:
         self._validate(metadata, payload, {}, set())
@@ -197,7 +234,13 @@ class IntentContracts:
                 continue
             if reference["contractType"] != expected:
                 raise IntentContractError("REFERENCE_TYPE_MISMATCH")
-            loaded[name] = self._load(reference, seen, active)
+            if kind == "SCOPE_GRANT" and name == "supersedes":
+                # A superseded grant keeps the Policy authority it was issued
+                # under; the replacement itself is validated against the
+                # current authority above.
+                loaded[name] = self._load_historical_grant(reference, seen, active)
+            else:
+                loaded[name] = self._load(reference, seen, active)
         intent = loaded.get("intent")
         if intent is not None:
             for name in ("context", "plan", "grant", "candidate", "results", "parentProposal"):

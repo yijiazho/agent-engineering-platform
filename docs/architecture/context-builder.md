@@ -17,7 +17,7 @@ no grant authority. See [planning operations](../operations/intent-grounded-plan
 AEP-087 adds the opt-in `repository-relationships` category with strict Task
 `relationshipRetrieval` bounds, complete source materialization and persisted
 final selection reports. See [bounded relationships](repository-relationships.md).
-Grant resolution/follow-up scheduling remains AEP-088/AEP-092 work.
+AEP-088 implements controller-validated grant resolution; bounded follow-up scheduling remains AEP-092 work.
 
 **Project:** AI Agent Engineering Platform (AEP)
 

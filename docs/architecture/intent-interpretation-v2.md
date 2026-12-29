@@ -162,7 +162,7 @@ artifacts or weaken the production insertion route. Rebuilt replay normalizes
 known v2 execution ownership while retaining source/manifest/proposal meaning;
 historical evidence and sources remain immutable. Unknown versions fail closed.
 
-AEP-088 owns trusted constraint resolution and grants. AEP-072/AEP-090 own actual
+AEP-088 implements trusted constraint resolution and scope grants. AEP-072/AEP-090 own actual
 changed-path and candidate verification. AEP-096 adds opt-in versioned capability
 resolution; a strategy string alone does not certify capability availability.
 AEP-097 adds bounded proposal repair, AEP-091 owns the other follow-up kinds, and AEP-094 owns

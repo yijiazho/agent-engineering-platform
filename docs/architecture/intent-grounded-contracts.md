@@ -11,8 +11,9 @@ AEP-095 adds explicit `2.0.0` versions of INTENT_CONTRACT, GROUNDED_CONTEXT and
 OUTCOME_PLAN for an opt-in v2 interpretation boundary. See
 [v2 interpretation and findings](intent-interpretation-v2.md) for its separate
 collections, frozen identities, source authority and amendment/replay rules.
-Existing v1 payload interpretation below is unchanged; v2 grants, candidate
-verification and publication decisions are not implemented by this extension.
+Existing v1 payload interpretation below is unchanged; AEP-088 adds v2
+`SCOPE_GRANT` and `FOLLOWUP_PROPOSAL` contracts and the controller grant/context
+services. v2 candidate verification and publication decisions remain unimplemented.
 
 ## Payloads And Ownership
 

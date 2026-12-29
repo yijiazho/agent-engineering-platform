@@ -203,7 +203,7 @@ the approval foundation. Hard Policy denials cannot be overridden implicitly.
 ## Migration And Regression Requirements
 
 AEP-085 provides contracts, AEP-086 provides opt-in analysis/planning and AEP-087
-provides bounded structural context. AEP-088 through AEP-093 implement the remaining boundaries; AEP-094
+provides bounded structural context. AEP-088 provides context negotiation and scope grants; AEP-089 through AEP-093 implement the remaining boundaries; AEP-094
 integrates a new pinned production generation and controlled pilot. Preserve legacy
 readers/replay and never reinterpret historical REQUIRED_INSERTION plans. Completed
 remediation tasks retain their historical completion status.

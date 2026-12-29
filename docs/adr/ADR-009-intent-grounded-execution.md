@@ -4,8 +4,9 @@
 
 **Implementation Status:** AEP-085 provides versioned evidence contracts and
 AEP-086 provides opt-in grounded analysis/planning. AEP-087 provides bounded
-static relationship context. AEP-088 through AEP-094 remain
-Not Started; the production Resource route is unchanged.
+static relationship context. AEP-088 provides controller-validated context
+negotiation and scope grants. AEP-089 through AEP-094 remain Not Started; the
+production Resource route is unchanged.
 The issue #153 follow-up adds AEP-095 through AEP-097 prerequisites. AEP-095
 provides opt-in v2 intent/constraint/check separation and structured findings;
 AEP-096 capability resolution and AEP-097 early proposal repair remain planned.

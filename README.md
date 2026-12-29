@@ -906,13 +906,14 @@ for bounded issue-to-PR and evaluation-suite examples.
 ## Current Status
 
 This repository is in active MVP implementation. The declarative and runtime
-contracts are established, and 77 of the 98 implementation tasks are complete.
+contracts are established, and 78 of the 98 implementation tasks are complete.
 
 The accepted [intent-grounded execution design](docs/architecture/intent-grounded-execution.md)
 separates intent, context, edit authority and candidate verification. AEP-085's
 evidence contracts and AEP-086's opt-in grounded analysis/planning are complete.
-AEP-087's opt-in bounded relationship context is also complete. AEP-088 through
-AEP-094 remain Not Started; their target design retains hard safety boundaries
+AEP-087's opt-in bounded relationship context and AEP-088's controller-validated
+context negotiation and scope grants are also complete. AEP-089 through AEP-094
+remain Not Started; their target design retains hard safety boundaries
 while adding scope, editing, verification
 and correction/publication control. See [ADR-009](docs/adr/ADR-009-intent-grounded-execution.md).
 The production intent contract and historical evidence remain unchanged. Existing

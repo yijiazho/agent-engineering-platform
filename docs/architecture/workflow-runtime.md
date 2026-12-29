@@ -6,7 +6,8 @@ with outcome-based planning, controller-validated scope grants, candidate
 verification and bounded context/correction follow-ups. AEP-085 provides evidence
 contracts and AEP-086 provides an isolated opt-in two-Task analysis/planning route;
 AEP-087 adds bounded relationship context without changing that DAG.
-AEP-088 through AEP-094 remain Not Started. Current insert-oriented behavior
+AEP-088 implements controller-validated context negotiation and scope grants;
+AEP-089 through AEP-094 remain Not Started. Current insert-oriented behavior
 described below remains the production Resource route; historical artifacts are
 not reinterpreted. Follow-ups use Resource-declared templates and finite acyclic
 attempts, shared budgets and
