@@ -431,6 +431,21 @@ class ScopeGrantService:
                 "intent restrictions require review before a grant can be issued",
                 details={"reasons": list(bounds.review_reasons)},
             )
+        if intent["schemaVersion"] == "2.0.0":
+            from aep.intent_interpretation import validate_plan
+            plan_report = validate_plan(plan["proposal"], intent)
+            if not plan_report.get("proposalValid"):
+                return _decision(
+                    REVIEW, "INVALID_PLAN",
+                    "the outcome plan is not valid for this intent",
+                    details={"findings": [item.get("code") for item in plan_report.get("findings", ())]},
+                )
+            if plan_report.get("routing") == "REVIEW_REQUIRED":
+                return _decision(
+                    REVIEW, "PLAN_REVIEW_REQUIRED",
+                    "the outcome plan requires review before edit authority can be issued",
+                    details={"findings": [item.get("code") for item in plan_report.get("findings", ())]},
+                )
         targets = {target["id"]: target for target in context["targets"]}
         requests = (
             [dict(item) for item in unit_requests]
@@ -508,7 +523,7 @@ class ScopeGrantService:
             })
         ordered = _ordered_units(units)
         if supersedes is not None:
-            previous = self.contracts.read(supersedes)
+            previous = self.contracts.read_historical_grant(supersedes)
             if previous.get("contractType") != "SCOPE_GRANT" or previous.get("intent") != intent_reference:
                 raise ScopeGrantError("INTENT_BINDING_MISMATCH")
         task_id = task_execution_id or intent["taskExecutionId"]

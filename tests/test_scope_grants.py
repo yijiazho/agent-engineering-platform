@@ -93,10 +93,12 @@ def _v2_metadata(payload, suffix="a"):
     }
 
 
-def _v2_setup(*, constraints_change=None, targets=None):
+def _v2_setup(*, constraints_change=None, targets=None, plan_change=None):
     data = json.loads(V2_FIXTURE.read_text(encoding="utf-8"))
     if constraints_change is not None:
         constraints_change(data["analysis"])
+    if plan_change is not None:
+        plan_change(data["plan"])
     request = request_sources(data["event"])
     intent = freeze(
         data["analysis"], request,
@@ -683,3 +685,123 @@ def test_v2_followup_rejects_unsupported_or_unverifiable_feedback_reference():
     }
     with pytest.raises(IntentContractError, match="UNSUPPORTED_FEEDBACK"):
         contracts.publish(_v2_metadata(proposal, "8"), proposal)
+
+
+def test_v2_followup_parent_must_be_same_intent_followup_proposal():
+    contracts, _, _, intent_ref, _, context_ref, _ = _v2_setup()
+    # A non-followup artifact (the grounded context) is rejected before
+    # accessing attempt fields.
+    wrong_type = {
+        "schemaVersion": "2.0.0", "contractType": "FOLLOWUP_PROPOSAL",
+        "workflowExecutionId": WORKFLOW, "taskExecutionId": TASK,
+        "repositoryRevision": REVISION, "intent": intent_ref,
+        "feedback": None, "parentProposal": context_ref, "attempt": 2,
+        "limits": _followup_limits(),
+        "response": {"kind": "CONTEXT", "paths": ["README.md"], "reason": "More context."},
+    }
+    with pytest.raises(IntentContractError, match="REFERENCE_TYPE_MISMATCH"):
+        contracts.publish(_v2_metadata(wrong_type, "6"), wrong_type)
+
+    # A genuine follow-up proposal for a different intent cannot be a parent.
+    original_intent = contracts.read(intent_ref)
+    other_intent = deepcopy(original_intent)
+    other_intent["taskExecutionId"] = "taskexecution-cccccccccccc"
+    other_saved = contracts.publish(_v2_metadata(other_intent, "7"), other_intent)
+    other_ref = artifact_reference(other_saved, other_intent)
+    other_parent = {
+        "schemaVersion": "2.0.0", "contractType": "FOLLOWUP_PROPOSAL",
+        "workflowExecutionId": WORKFLOW, "taskExecutionId": "taskexecution-cccccccccccc",
+        "repositoryRevision": REVISION, "intent": other_ref,
+        "feedback": None, "parentProposal": None, "attempt": 1,
+        "limits": _followup_limits(),
+        "response": {"kind": "CONTEXT", "paths": ["README.md"], "reason": "Need context."},
+    }
+    parent_saved = contracts.publish(_v2_metadata(other_parent, "8"), other_parent)
+    child = {
+        "schemaVersion": "2.0.0", "contractType": "FOLLOWUP_PROPOSAL",
+        "workflowExecutionId": WORKFLOW, "taskExecutionId": TASK,
+        "repositoryRevision": REVISION, "intent": intent_ref,
+        "feedback": None, "parentProposal": artifact_reference(parent_saved, other_parent),
+        "attempt": 2, "limits": _followup_limits(),
+        "response": {"kind": "CONTEXT", "paths": ["README.md"], "reason": "More context."},
+    }
+    with pytest.raises(IntentContractError, match="INTENT_BINDING_MISMATCH"):
+        contracts.publish(_v2_metadata(child, "9"), child)
+
+
+def test_plan_review_routing_prevents_grant_issuance_and_publication():
+    def needs_review(plan):
+        plan["ambiguities"] = ["Choose a strategy before editing."]
+
+    contracts, _, _, intent_ref, plan_ref, context_ref, preimage = _v2_setup(
+        plan_change=needs_review
+    )
+    decision = ScopeGrantService(
+        contracts, timestamp="2026-12-20T00:00:00Z"
+    ).grant(
+        intent_reference=intent_ref, plan_reference=plan_ref, context_reference=context_ref
+    )
+    assert decision["status"] == REVIEW
+    assert decision["code"] == "PLAN_REVIEW_REQUIRED"
+    assert decision["grant"] is None
+
+    forged = {
+        "schemaVersion": "2.0.0", "contractType": "SCOPE_GRANT",
+        "workflowExecutionId": WORKFLOW, "taskExecutionId": TASK,
+        "repositoryRevision": REVISION, "intent": intent_ref,
+        "plan": plan_ref, "context": context_ref,
+        "units": [{"groundingId": "target-readme", "path": "README.md",
+                   "preimageDigest": preimage,
+                   "span": {"startByte": 0, "endByte": 17},
+                   "operations": ["INSERT"]}],
+        "policyRefs": [{"kind": "Policy", "name": "intent-safety", "version": "1.0.0"}],
+        "requiredApprovalIds": [], "supersedes": None,
+    }
+    with pytest.raises(IntentContractError, match="PLAN_REVIEW_REQUIRED"):
+        contracts.publish(_v2_metadata(forged, "5"), forged)
+
+
+def test_superseding_grant_validates_historical_policy_authority_and_chain():
+    contracts, _, _, intent_ref, plan_ref, context_ref, _ = _v2_setup()
+    first = ScopeGrantService(
+        contracts, timestamp="2026-12-20T00:00:00Z"
+    ).grant(
+        intent_reference=intent_ref, plan_reference=plan_ref, context_reference=context_ref
+    )
+    assert first["status"] == APPROVED
+
+    policy_v2 = ({"kind": "Policy", "name": "intent-safety", "version": "2.0.0"},)
+    second_contracts = IntentContracts(
+        contracts.store, replace(contracts.authority, policy_refs=policy_v2)
+    )
+    second = ScopeGrantService(
+        second_contracts, timestamp="2026-12-20T01:00:00Z"
+    ).grant(
+        intent_reference=intent_ref, plan_reference=plan_ref, context_reference=context_ref,
+        unit_requests=[{"groundingId": "target-readme", "operations": ["INSERT", "REPLACE"]}],
+        supersedes=first["grant"],
+    )
+    assert second["status"] == APPROVED
+    payload = second_contracts.read(second["grant"])
+    assert payload["policyRefs"] == [{"kind": "Policy", "name": "intent-safety", "version": "2.0.0"}]
+    assert payload["supersedes"] == first["grant"]
+    # Historical grant remains readable under its recorded Policy authority.
+    assert contracts.read_historical_grant(first["grant"])["policyRefs"] == [
+        {"kind": "Policy", "name": "intent-safety", "version": "1.0.0"}
+    ]
+
+    policy_v3 = ({"kind": "Policy", "name": "intent-safety", "version": "3.0.0"},)
+    third_contracts = IntentContracts(
+        contracts.store, replace(contracts.authority, policy_refs=policy_v3)
+    )
+    third = ScopeGrantService(
+        third_contracts, timestamp="2026-12-20T02:00:00Z"
+    ).grant(
+        intent_reference=intent_ref, plan_reference=plan_ref, context_reference=context_ref,
+        unit_requests=[{"groundingId": "target-readme", "operations": ["INSERT"]}],
+        supersedes=second["grant"],
+    )
+    assert third["status"] == APPROVED
+    chain = third_contracts.read(third["grant"])
+    assert chain["supersedes"] == second["grant"]
+    assert chain["policyRefs"] == [{"kind": "Policy", "name": "intent-safety", "version": "3.0.0"}]

@@ -426,9 +426,14 @@ def validate_contract(contracts, payload, seen, active):
         if p.get("supersedes") is not None:
             if p["supersedes"]["contractType"] != "SCOPE_GRANT":
                 raise IntentContractError("REFERENCE_TYPE_MISMATCH")
-            previous = contracts._load(p["supersedes"], seen, active)
+            previous = contracts.read_historical_grant(p["supersedes"])
             if previous["intent"] != p["intent"]:
                 raise IntentContractError("INTENT_BINDING_MISMATCH")
+        plan_report = validate_plan(plan["proposal"], intent)
+        if not plan_report["proposalValid"]:
+            raise IntentContractError(plan_report["findings"][0]["code"])
+        if plan_report["routing"] == "REVIEW_REQUIRED":
+            raise IntentContractError("PLAN_REVIEW_REQUIRED")
     elif kind == "FOLLOWUP_PROPOSAL":
         if authority.followup_limits is None or p["limits"] != dict(authority.followup_limits):
             raise IntentContractError("ATTEMPT_LIMIT_BINDING_MISMATCH")
@@ -436,14 +441,28 @@ def validate_contract(contracts, payload, seen, active):
         response_kind = response["kind"].lower()
         if p["attempt"] > p["limits"]["total"] or p["limits"][response_kind] == 0:
             raise IntentContractError("ATTEMPTS_EXHAUSTED")
-        parent = contracts._load(p["parentProposal"], seen, active) if p["parentProposal"] else None
+        parent = None
+        if p["parentProposal"] is not None:
+            if p["parentProposal"]["contractType"] != "FOLLOWUP_PROPOSAL":
+                raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+            parent = contracts._load(p["parentProposal"], seen, active)
+            if parent["intent"] != p["intent"]:
+                raise IntentContractError("INTENT_BINDING_MISMATCH")
         if p["attempt"] != (1 if parent is None else parent["attempt"] + 1):
             raise IntentContractError("ATTEMPT_LINEAGE_MISMATCH")
         counts = {response_kind: 1}
         while parent is not None:
             name = parent["response"]["kind"].lower()
             counts[name] = counts.get(name, 0) + 1
-            parent = contracts._load(parent["parentProposal"], seen, active) if parent["parentProposal"] else None
+            if parent["parentProposal"] is not None:
+                if parent["parentProposal"]["contractType"] != "FOLLOWUP_PROPOSAL":
+                    raise IntentContractError("REFERENCE_TYPE_MISMATCH")
+                ancestor = contracts._load(parent["parentProposal"], seen, active)
+                if ancestor["intent"] != p["intent"]:
+                    raise IntentContractError("INTENT_BINDING_MISMATCH")
+                parent = ancestor
+            else:
+                parent = None
         if any(count > p["limits"][name] for name, count in counts.items()):
             raise IntentContractError("ATTEMPTS_EXHAUSTED")
         if p.get("feedback") is not None:
